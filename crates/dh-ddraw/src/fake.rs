@@ -20,11 +20,11 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, GetDC, ReleaseDC, SelectObject, SetDIBColorTable,
+    CreateCompatibleDC, CreateDIBSection, ExcludeClipRect, GetDC, MapWindowPoints, ReleaseDC, SelectObject, SetDIBColorTable,
     SetDIBitsToDevice, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, RGBQUAD,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRectEx, GetSystemMetrics, SetWindowLongA, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
+    AdjustWindowRectEx, EnumChildWindows, GetClassNameA, GetSystemMetrics, GetWindowRect, IsWindowVisible, SetWindowLongA, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
     HWND_NOTOPMOST, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED, SWP_SHOWWINDOW, WS_CAPTION,
     WS_EX_APPWINDOW, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
 };
@@ -1082,6 +1082,32 @@ fn snapshot(src: *const Surface, path: &str) -> std::io::Result<()> {
     std::fs::write(path, b)
 }
 
+/// Most of the game's child windows (buttons, dialogs) are drawn by the game into its
+/// surfaces, so the frame must cover them. Standard Windows controls, such as the
+/// hunter name Edit box, paint themselves; leave their area out or the frame hides them.
+unsafe fn exclude_native_controls(hwnd: HWND, dc: HDC) {
+    unsafe extern "system" fn each(child: HWND, l: isize) -> i32 {
+        unsafe {
+            let (main, dc) = *(l as *const (HWND, HDC));
+            let mut name = [0u8; 32];
+            let n = GetClassNameA(child, name.as_mut_ptr(), name.len() as i32) as usize;
+            let class = &name[..n];
+            let native = [&b"Edit"[..], b"ComboBox", b"ListBox", b"RichEdit20A"]
+                .iter()
+                .any(|c| class.eq_ignore_ascii_case(c));
+            if native && IsWindowVisible(child) != 0 {
+                let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                GetWindowRect(child, &mut r);
+                MapWindowPoints(core::ptr::null_mut(), main, &mut r as *mut RECT as *mut POINT, 2);
+                ExcludeClipRect(dc, r.left, r.top, r.right, r.bottom);
+            }
+        }
+        1
+    }
+    let ctx = (hwnd, dc);
+    unsafe { EnumChildWindows(hwnd, Some(each), &ctx as *const _ as isize) };
+}
+
 fn present(src: *mut Surface) {
     if src.is_null() {
         return;
@@ -1113,6 +1139,7 @@ fn present(src: *mut Surface) {
         bmi.h.biCompression = BI_RGB;
         bmi.h.biClrUsed = 256;
         let dc = GetDC(hwnd);
+        exclude_native_controls(hwnd, dc);
         SetDIBitsToDevice(dc, 0, 0, s.width, s.height, 0, 0, 0, s.height, s.bits as *const c_void,
             &bmi as *const Bmi as *const _, DIB_RGB_COLORS);
         ReleaseDC(hwnd, dc);

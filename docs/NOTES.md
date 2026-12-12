@@ -84,3 +84,4 @@ it) is the first step for replacement / HD sprites.
 - The WM_ACTIVATEAPP handler (0x406410 -> 0x41d570) calls `SetDisplayMode(0,0,0)` on a screen object that never set a mode. Real DirectDraw fails it and the game skips the restore; succeeding crashed on a null surface (fault 0x41d5a9).
 - 0x41d510 (focus lost) spins forever (`jmp $`) if the busy flag at +0x384 is set. Worth remembering if the game ever hangs on alt-tab.
 - Debug aids: a file `dh_snap.req` in the game folder makes the DLL write the current frame to `dh_snap.bmp`; `dh_trace.req` turns call tracing on from that moment.
+- Native controls (the hunter name `Edit` box in the options dialog) paint themselves; `present` clips them out so the frame doesn't cover them.
