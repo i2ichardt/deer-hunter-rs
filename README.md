@@ -76,3 +76,5 @@ See `docs/PROGRESS.md` (regenerate with `dh-analyze progress --md`).
 ## Art
 
 `cargo run -p dh-sprites --target x86_64-pc-windows-msvc -- export` writes every sprite of the game's art DLLs to `orig/sprites` as PNG. The format is in docs/SPRITEMAP.md.
+
+Replacement art goes in `mods\<DLL>\<SPRITE>.png`; see docs/MODDING.md.

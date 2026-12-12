@@ -35,7 +35,7 @@ const IAT_GETMESSAGEPOS: u32 = 0x00453a8c;
 const IAT_WINDOWFROMPOINT: u32 = 0x00453a98;
 const IAT_CREATEWINDOWEXA: u32 = 0x00453960;
 
-unsafe fn patch_iat(slot: u32, f: usize) {
+pub(crate) unsafe fn patch_iat(slot: u32, f: usize) {
     let p = slot as usize as *mut usize;
     let mut old = 0u32;
     unsafe {
@@ -64,6 +64,7 @@ pub fn install_iat() {
         patch_iat(IAT_WINDOWFROMPOINT, window_from_point as *const () as usize);
         patch_iat(IAT_CREATEWINDOWEXA, create_window_ex as *const () as usize);
     }
+    crate::art::install_iat();
 }
 
 fn origin() -> POINT {

@@ -49,6 +49,7 @@ name = "dh-ddraw"
 version = "0.1.0"
 dependencies = [
  "dh-game",
+ "png",
  "windows-sys",
 ]
 

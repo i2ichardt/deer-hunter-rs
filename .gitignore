@@ -7,3 +7,4 @@
 # Local analysis databases
 /analysis/ghidra/
 /target/
+/mods/
