@@ -184,6 +184,7 @@ struct Surface {
     src_key: Option<(u8, u8)>,
     caps: u32,
     back: *mut Surface,
+    clipper: *mut Clipper,
 }
 
 #[repr(C)]
@@ -191,6 +192,8 @@ struct Clipper {
     vtbl: *const usize,
     refs: u32,
     hwnd: usize,
+    /// SetClipList rectangles; Blt only writes inside them. Empty means no clipping.
+    rects: Vec<(i32, i32, i32, i32)>,
 }
 
 struct Interfaces {
@@ -282,7 +285,7 @@ unsafe extern "system" fn dd_compact(_this: P) -> i32 {
 }
 unsafe extern "system" fn dd_create_clipper(_this: P, _flags: u32, out: *mut P, _outer: P) -> i32 {
     unsafe {
-        *out = Box::into_raw(Box::new(Clipper { vtbl: CLIPPER_VTBL.as_ptr(), refs: 1, hwnd: 0 })) as P;
+        *out = Box::into_raw(Box::new(Clipper { vtbl: CLIPPER_VTBL.as_ptr(), refs: 1, hwnd: 0, rects: Vec::new() })) as P;
     }
     DD_OK
 }
@@ -330,6 +333,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             src_key: None,
             caps,
             back: core::ptr::null_mut(),
+        clipper: core::ptr::null_mut(),
         }))
     }
 }
@@ -615,7 +619,19 @@ unsafe extern "system" fn clip_is_changed(_this: P, b: *mut i32) -> i32 {
     unsafe { *b = 0 };
     DD_OK
 }
-unsafe extern "system" fn clip_set_clip_list(_this: P, _l: P, _f: u32) -> i32 {
+unsafe extern "system" fn clip_set_clip_list(this: P, l: P, _f: u32) -> i32 {
+    // RGNDATA: a 32-byte header (dwSize, iType, nCount, nRgnSize, rcBound), then nCount RECTs.
+    let rects: Vec<(i32, i32, i32, i32)> = if l.is_null() {
+        Vec::new()
+    } else {
+        unsafe {
+            let n = *(l as *const u32).add(2) as usize;
+            let r = (l as *const u8).add(32) as *const RECT;
+            (0..n).map(|i| { let x = *r.add(i); (x.left, x.top, x.right, x.bottom) }).collect()
+        }
+    };
+    trace(|| format!("Clipper::SetClipList {rects:?}"));
+    unsafe { (*(this as *mut Clipper)).rects = rects };
     DD_OK
 }
 unsafe extern "system" fn clip_set_hwnd(this: P, _f: u32, h: usize) -> i32 {
@@ -671,8 +687,17 @@ fn clip_rect(r: *const RECT, w: u32, h: u32) -> (i32, i32, i32, i32) {
     }
 }
 
-/// Copy (and scale) src_rect of src into dst_rect of dst, skipping colour-keyed pixels.
 unsafe fn copy_rect(dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, sr: (i32, i32, i32, i32), key: Option<(u8, u8)>) {
+    unsafe { copy_rect_clipped(dst, dr, src, sr, key, &[]) }
+}
+
+/// Copy (and scale) src_rect of src into dst_rect of dst, skipping colour-keyed pixels
+/// and, when `clip` is not empty, pixels outside every clip rectangle (the game clips
+/// the raised rifle to the view above the toolbar this way).
+unsafe fn copy_rect_clipped(
+    dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, sr: (i32, i32, i32, i32), key: Option<(u8, u8)>,
+    clip: &[(i32, i32, i32, i32)],
+) {
     let (dw, dh) = (dr.2 - dr.0, dr.3 - dr.1);
     let (sw, sh) = (sr.2 - sr.0, sr.3 - sr.1);
     if dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0 {
@@ -700,6 +725,9 @@ unsafe fn copy_rect(dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, 
         for x in 0..dw {
             let tx = dr.0 + x;
             if tx < 0 || tx >= dst.width as i32 {
+                continue;
+            }
+            if !clip.is_empty() && !clip.iter().any(|c| tx >= c.0 && tx < c.2 && ty >= c.1 && ty < c.3) {
                 continue;
             }
             let sx = if sw == dw { sr.0 + x } else { sr.0 + (x as i64 * sw as i64 / dw as i64) as i32 };
@@ -745,7 +773,8 @@ unsafe extern "system" fn s_blt(this: P, dr: *const RECT, src: P, sr: *const REC
                 None
             };
             let srect = clip_rect(sr, s.width, s.height);
-            copy_rect(d, drect, s, srect, key);
+            let clip: &[(i32, i32, i32, i32)] = if d.clipper.is_null() { &[] } else { &(*d.clipper).rects };
+            copy_rect_clipped(d, drect, s, srect, key, clip);
         } else {
             return unsupported("Blt without source or colour fill");
         }
@@ -957,7 +986,8 @@ unsafe extern "system" fn s_release_dc(this: P, _dc: HDC) -> i32 {
 unsafe extern "system" fn s_restore(_this: P) -> i32 {
     DD_OK
 }
-unsafe extern "system" fn s_set_clipper(_this: P, _c: P) -> i32 {
+unsafe extern "system" fn s_set_clipper(this: P, c: P) -> i32 {
+    surf(this).clipper = c as *mut Clipper;
     DD_OK
 }
 unsafe extern "system" fn s_set_color_key(this: P, flags: u32, key: *const u32) -> i32 {

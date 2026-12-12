@@ -1,6 +1,6 @@
-[workspace]
+﻿[workspace]
 resolver = "3"
-members = ["crates/dh-ddraw","crates/dh-game","tools/dh-analyze","tools/dh-extract"]
+members = ["crates/dh-ddraw","crates/dh-game","tools/dh-analyze","tools/dh-extract","tools/dh-sprites"]
 
 [workspace.package]
 edition = "2024"

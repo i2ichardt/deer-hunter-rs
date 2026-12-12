@@ -72,3 +72,7 @@ compared against the original). `lib` = statically linked MFC 4.2 / MSVC 5 C run
 ## Progress
 
 See `docs/PROGRESS.md` (regenerate with `dh-analyze progress --md`).
+
+## Art
+
+`cargo run -p dh-sprites --target x86_64-pc-windows-msvc -- export` writes every sprite of the game's art DLLs to `orig/sprites` as PNG. The format is in docs/SPRITEMAP.md.

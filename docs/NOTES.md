@@ -85,3 +85,4 @@ it) is the first step for replacement / HD sprites.
 - 0x41d510 (focus lost) spins forever (`jmp $`) if the busy flag at +0x384 is set. Worth remembering if the game ever hangs on alt-tab.
 - Debug aids: a file `dh_snap.req` in the game folder makes the DLL write the current frame to `dh_snap.bmp`; `dh_trace.req` turns call tracing on from that moment.
 - Native controls (the hunter name `Edit` box in the options dialog) paint themselves; `present` clips them out so the frame doesn't cover them.
+- The hunt view clips the raised rifle with `IDirectDrawClipper::SetClipList` on the back buffer (it attaches and removes the clipper around each draw). `Blt` honours the clip rectangles; without them the rifle covered the toolbar.
