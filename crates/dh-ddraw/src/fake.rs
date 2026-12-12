@@ -1429,6 +1429,8 @@ unsafe fn draw_native_controls_scaled(hwnd: HWND, dc: HDC, k: i32) {
                 // region: give the class its own DCs so typing and the caret stay hidden too.
                 let st = windows_sys::Win32::UI::WindowsAndMessaging::GetClassLongA(child, -26);
                 windows_sys::Win32::UI::WindowsAndMessaging::SetClassLongA(child, -26, (st & !0x80) as i32);
+                // It may already have painted itself unscaled: draw the frame over that again.
+                SCREEN.lock().unwrap().dirty = true;
             }
             let mem = CreateCompatibleDC(dc);
             let bm = CreateCompatibleBitmap(dc, w, h);
