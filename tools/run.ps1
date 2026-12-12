@@ -1,4 +1,4 @@
-# Build the Rust code and start the game with it, in a window.
+﻿# Build the Rust code and start the game with it, in a window.
 #   tools\run.ps1                        Rust ports active, windowed
 #   tools\run.ps1 -Original              no Rust ports (original game code), still windowed
 #   tools\run.ps1 -Skip 4044e0,4199f0    leave these original functions in place (A/B a port)
@@ -8,7 +8,7 @@
 param([switch]$Original, [string]$Skip = "", [int]$AutoQuit = 0, [switch]$Fullscreen, [switch]$Trace)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
-cargo build --release -p dh-ddraw
+$ErrorActionPreference = "Continue"; cargo build --release -p dh-ddraw 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern "^(error|warning)" | ForEach-Object { "$_" }; if ($LASTEXITCODE -ne 0) { throw "build failed" }; $ErrorActionPreference = "Stop"
 $game = Resolve-Path orig/game
 Get-Process DEERHUNT -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 300

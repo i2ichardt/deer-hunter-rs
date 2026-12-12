@@ -1,4 +1,4 @@
-//! Our own DirectDraw, implemented in Rust.
+﻿//! Our own DirectDraw, implemented in Rust.
 //!
 //! Instead of handing the game the system's DirectDraw (which on Windows 11 forces an
 //! exclusive 8-bit fullscreen mode through a compatibility shim), the game gets objects
@@ -111,11 +111,15 @@ static SCREEN: Mutex<Screen> =
 
 static UNSUPPORTED_SEEN: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
 
-/// Debug trace (DH_TRACE=1): the first 400 interesting calls.
+static TRACE_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Debug trace (DH_TRACE=1, or a `dh_trace.req` file): the first 4000 interesting calls.
 fn trace(msg: impl FnOnce() -> String) {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("DH_TRACE").is_ok_and(|v| v == "1"));
-    if *ON && N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4000 {
+    if (*ON || TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed))
+        && N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4000
+    {
         log::line(&msg());
     }
 }
@@ -472,6 +476,14 @@ unsafe extern "system" fn dd1_set_display_mode(this: P, w: u32, h: u32, bpp: u32
     unsafe { dd2_set_display_mode(this, w, h, bpp, 0, 0) }
 }
 unsafe extern "system" fn dd2_set_display_mode(_this: P, w: u32, h: u32, bpp: u32, _rate: u32, _flags: u32) -> i32 {
+    if w == 0 || h == 0 || bpp != 8 {
+        // The game's WM_ACTIVATEAPP handler (0x41d570) calls this with a
+        // screen object that never set a mode (all zeros). Real DirectDraw
+        // fails that call, and the game then skips restoring the surfaces.
+        // Succeeding here made it touch a null surface and crash.
+        log::line(&format!("SetDisplayMode({w}x{h}x{bpp}) rejected: invalid mode"));
+        return DDERR_INVALIDPARAMS;
+    }
     log::line(&format!("SetDisplayMode({w}x{h}x{bpp}) -> {w}x{h} window"));
     let hwnd = {
         let mut s = SCREEN.lock().unwrap();
@@ -785,9 +797,19 @@ unsafe extern "system" fn s_enum_overlay_z(_this: P, _f: u32, _c: P, _cb: P) -> 
 }
 unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
     trace(|| format!("Flip {}", surf_name(this)));
+    let front = this as *mut Surface;
     let back = surf(this).back;
-    // No swap: the back buffer keeps the frame just shown, a superset of what a real flip gives.
-    present(if back.is_null() { this as *mut Surface } else { back });
+    // Copy instead of swap: the front buffer gets the new frame (the game later draws
+    // small updates straight onto it, so it must hold the whole picture), and the back
+    // buffer keeps it too, a superset of what a real flip leaves there.
+    if !back.is_null() {
+        unsafe {
+            let (f, b) = (&*front, &*back);
+            let n = (f.pitch as usize * f.height as usize).min(b.pitch as usize * b.height as usize);
+            core::ptr::copy_nonoverlapping(b.bits, f.bits, n);
+        }
+    }
+    present(front);
     DD_OK
 }
 unsafe extern "system" fn s_get_attached(this: P, caps: *const u32, out: *mut P) -> i32 {
@@ -1018,6 +1040,46 @@ pub fn tick() {
     if dirty {
         present(f as *mut Surface);
     }
+    // Debug: `dh_snap.req` in the game folder asks for the frame as dh_snap.bmp.
+    // This captures what the game drew, whatever window covers it on screen.
+    // Debug: `dh_trace.req` turns on call tracing from now on (as DH_TRACE=1 would).
+    if std::fs::remove_file("dh_trace.req").is_ok() {
+        log::line("--- trace on");
+        TRACE_NOW.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    if f != 0 && std::fs::remove_file("dh_snap.req").is_ok() {
+        let _ = snapshot(f as *const Surface, "dh_snap.bmp");
+    }
+}
+
+fn snapshot(src: *const Surface, path: &str) -> std::io::Result<()> {
+    let s = unsafe { &*src };
+    let pal = palette_rgbquads(s.palette as *const Palette);
+    let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
+    let row = (w + 3) & !3;
+    let off = 14 + 40 + 1024;
+    let mut b = Vec::with_capacity(off + row * h);
+    b.extend_from_slice(b"BM");
+    b.extend_from_slice(&((off + row * h) as u32).to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&(off as u32).to_le_bytes());
+    for v in [40u32, w as u32, (-(h as i32)) as u32] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&8u16.to_le_bytes());
+    for v in [0u32, (row * h) as u32, 0, 0, 256, 0] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    for q in pal.iter() {
+        b.extend_from_slice(&[q.rgbBlue, q.rgbGreen, q.rgbRed, 0]);
+    }
+    for y in 0..h {
+        let line = unsafe { std::slice::from_raw_parts(s.bits.add(y * pitch), w) };
+        b.extend_from_slice(line);
+        b.resize(b.len() + (row - w), 0);
+    }
+    std::fs::write(path, b)
 }
 
 fn present(src: *mut Surface) {

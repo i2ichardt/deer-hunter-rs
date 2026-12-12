@@ -1,4 +1,4 @@
-//! Mouse, coordinate and safety glue for windowed mode.
+﻿//! Mouse, coordinate and safety glue for windowed mode.
 //!
 //! The game was written for fullscreen, where its window sits at the screen's top-left and
 //! screen coordinates double as drawing coordinates (it draws dialogs at their
@@ -16,7 +16,7 @@ use windows_sys::Win32::System::Memory::{VirtualProtect, PAGE_READWRITE};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_F12, VK_SHIFT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ClipCursor, GetCursorPos, GetForegroundWindow, GetMessagePos, GetSystemMetrics, GetWindowRect,
+    ClipCursor, CreateWindowExA, GetCursorPos, GetForegroundWindow, GetMessagePos, GetSystemMetrics, GetWindowRect,
     MoveWindow, SetCursorPos, SetWindowPos, WindowFromPoint, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
 };
 
@@ -33,6 +33,7 @@ const IAT_MAPWINDOWPOINTS: u32 = 0x00453a5c;
 const IAT_GETWINDOWRECT: u32 = 0x00453a6c;
 const IAT_GETMESSAGEPOS: u32 = 0x00453a8c;
 const IAT_WINDOWFROMPOINT: u32 = 0x00453a98;
+const IAT_CREATEWINDOWEXA: u32 = 0x00453960;
 
 unsafe fn patch_iat(slot: u32, f: usize) {
     let p = slot as usize as *mut usize;
@@ -61,6 +62,7 @@ pub fn install_iat() {
         patch_iat(IAT_GETWINDOWRECT, get_window_rect as *const () as usize);
         patch_iat(IAT_GETMESSAGEPOS, get_message_pos as *const () as usize);
         patch_iat(IAT_WINDOWFROMPOINT, window_from_point as *const () as usize);
+        patch_iat(IAT_CREATEWINDOWEXA, create_window_ex as *const () as usize);
     }
 }
 
@@ -193,7 +195,26 @@ unsafe extern "system" fn set_window_pos(h: HWND, after: HWND, x: i32, y: i32, w
     unsafe { SetWindowPos(h, after, x, y, w, ht, flags) }
 }
 
-pub static MAIN_TID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// The game opens some screens (the scouting map, for one) as full-screen popup
+/// windows at screen position 0,0. In a window that is the desktop's top-left corner,
+/// away from the game. Such a popup owned by the game window becomes a child of it
+/// instead: child coordinates are relative to our client area, which is exactly the
+/// virtual screen, and the frame we draw into the game window shows through it.
+unsafe extern "system" fn create_window_ex(
+    ex: u32, class: *const u8, name: *const u8, mut style: u32, x: i32, y: i32, w: i32, h: i32,
+    parent: HWND, menu: *mut c_void, inst: *mut c_void, param: *const c_void,
+) -> HWND {
+    const WS_POPUP: u32 = 0x8000_0000;
+    const WS_CHILD: u32 = 0x4000_0000;
+    let main = dd::game_hwnd();
+    if !main.is_null() && parent == main && style & WS_POPUP != 0 && style & WS_CHILD == 0 {
+        style = (style & !WS_POPUP) | WS_CHILD;
+        log::line(&format!("popup window at {x},{y} {w}x{h} -> child of the game window"));
+    }
+    unsafe { CreateWindowExA(ex, class, name, style, x, y, w, h, parent, menu as _, inst as _, param) }
+}
+
+pub static MAIN_TID:std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// Debug aid (DH_SAMPLE=1): log where the main thread is, once a second.
 unsafe fn sample_main_thread() {

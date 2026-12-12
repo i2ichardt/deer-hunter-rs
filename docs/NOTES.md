@@ -76,3 +76,11 @@ it) is the first step for replacement / HD sprites.
 |---|---|---|
 | 0x4199f0 | SRegion::GetRect | copies a RECT* member or zeroes the output; class name guessed |
 | 0x4044e0 | SDeer::RandomTimerElapsed | 2-4 s random event timer used by the AI state machine at 0x4038d0 |
+
+## Map and hunt screens (windowed mode)
+
+- The scouting map and the hunt view are popup windows (WS_POPUP, 640x480 at screen 0,0) owned by the main window. In a window that is the desktop's corner, so `CreateWindowExA` (IAT 0x453960) is hooked: such popups become children of the game window, whose client area is the virtual screen.
+- `Flip` must leave the new frame in the front buffer: the map screen draws small updates (toolbar buttons) straight onto the primary afterwards.
+- The WM_ACTIVATEAPP handler (0x406410 -> 0x41d570) calls `SetDisplayMode(0,0,0)` on a screen object that never set a mode. Real DirectDraw fails it and the game skips the restore; succeeding crashed on a null surface (fault 0x41d5a9).
+- 0x41d510 (focus lost) spins forever (`jmp $`) if the busy flag at +0x384 is set. Worth remembering if the game ever hangs on alt-tab.
+- Debug aids: a file `dh_snap.req` in the game folder makes the DLL write the current frame to `dh_snap.bmp`; `dh_trace.req` turns call tracing on from that moment.
