@@ -1,0 +1,6 @@
+# The game is a 32-bit (x86) program, so everything that runs inside it (and the
+# tools, for simplicity) builds for 32-bit Windows by default.
+[build]
+target = "i686-pc-windows-msvc"
+# Build output lives outside OneDrive so sync doesn't churn on gigabytes of objects.
+target-dir = "C:/dev/cargo-target/deer-hunter-rs"

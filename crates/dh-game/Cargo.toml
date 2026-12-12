@@ -1,0 +1,8 @@
+[package]
+name = "dh-game"
+description = "Deer Hunter (1997) game code, reimplemented in Rust one function at a time"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]

@@ -1,0 +1,9 @@
+# Original game files: your own copy, never committed or shared.
+/orig/
+*.bin
+*.cue
+*.exe
+*.dll
+# Local analysis databases
+/analysis/ghidra/
+/target/

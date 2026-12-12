@@ -1,0 +1,13 @@
+[package]
+name = "dh-ddraw"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+dh-game = { version = "0.1.0", path = "../dh-game" }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_Memory", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_SystemServices", "Win32_System_Diagnostics_Debug", "Win32_System_Threading"] }
+
+[lib]
+name = "ddraw"
+crate-type = ["cdylib"]
