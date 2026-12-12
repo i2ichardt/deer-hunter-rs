@@ -43,7 +43,8 @@ Build output goes to `C:\dev\cargo-target\deer-hunter-rs` (outside OneDrive; see
 
 ```powershell
 tools\run.ps1                                  # play with the Rust ports active
-tools\run.ps1 -Original                        # play the original code only
+tools\run.ps1 -Original                        # original game code only (still windowed)
+# Ctrl+Shift+F12 always quits the game
 cargo run -q --release -p dh-analyze -- disasm 0x4044e0   # read a function
 cargo run -q --release -p dh-analyze -- xrefs 0x4044e0    # who calls it
 cargo run -q --release -p dh-analyze -- progress          # how far along we are

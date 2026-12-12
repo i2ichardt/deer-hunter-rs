@@ -1,0 +1,1118 @@
+//! Our own DirectDraw, implemented in Rust.
+//!
+//! Instead of handing the game the system's DirectDraw (which on Windows 11 forces an
+//! exclusive 8-bit fullscreen mode through a compatibility shim), the game gets objects
+//! made here. Every surface is a plain 8-bit buffer (a GDI DIB section, so GetDC works
+//! for the game's text). Whenever the game shows a frame (Flip, or drawing straight onto
+//! the primary surface) we convert it with the current palette and draw it into the
+//! game's window. The game never changes the display mode.
+//!
+//! Owning every pixel is also what the graphics upgrade needs: upscaling, filtering and
+//! replacement art all hook in at `present`.
+
+#![allow(clippy::too_many_arguments)]
+
+use crate::log;
+use core::ffi::c_void;
+use std::cell::UnsafeCell;
+use std::collections::HashSet;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
+use windows_sys::Win32::Graphics::Gdi::{
+    CreateCompatibleDC, CreateDIBSection, GetDC, ReleaseDC, SelectObject, SetDIBColorTable,
+    SetDIBitsToDevice, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, RGBQUAD,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AdjustWindowRectEx, GetSystemMetrics, SetWindowLongA, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
+    HWND_NOTOPMOST, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED, SWP_SHOWWINDOW, WS_CAPTION,
+    WS_EX_APPWINDOW, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
+};
+
+type P = *mut c_void;
+
+const DD_OK: i32 = 0;
+const E_NOINTERFACE: i32 = 0x8000_4002u32 as i32;
+const DDERR_UNSUPPORTED: i32 = 0x8000_4001u32 as i32;
+const DDERR_INVALIDPARAMS: i32 = 0x8007_0057u32 as i32;
+const DDERR_NOTFOUND: i32 = 0x8876_00ffu32 as i32;
+
+const DDSD_CAPS: u32 = 0x1;
+const DDSD_HEIGHT: u32 = 0x2;
+const DDSD_WIDTH: u32 = 0x4;
+const DDSD_PITCH: u32 = 0x8;
+const DDSD_BACKBUFFERCOUNT: u32 = 0x20;
+const DDSD_LPSURFACE: u32 = 0x800;
+const DDSD_PIXELFORMAT: u32 = 0x1000;
+const DDSD_CKSRCBLT: u32 = 0x10000;
+
+const CAPS_BACKBUFFER: u32 = 0x4;
+const CAPS_COMPLEX: u32 = 0x8;
+const CAPS_FLIP: u32 = 0x10;
+const CAPS_FRONTBUFFER: u32 = 0x20;
+const CAPS_PRIMARY: u32 = 0x200;
+const CAPS_VISIBLE: u32 = 0x8000;
+
+const DDBLT_COLORFILL: u32 = 0x400;
+const DDBLT_KEYSRC: u32 = 0x8000;
+const DDBLT_KEYSRCOVERRIDE: u32 = 0x10000;
+const DDBLTFAST_SRCCOLORKEY: u32 = 0x1;
+const DDCKEY_SRCBLT: u32 = 0x8;
+
+// ------------------------------------------------------------------ descriptors
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct PixelFormat {
+    size: u32,
+    flags: u32,
+    fourcc: u32,
+    bits: u32,
+    masks: [u32; 4],
+}
+const PF_8BIT: PixelFormat = PixelFormat { size: 32, flags: 0x20 | 0x40, fourcc: 0, bits: 8, masks: [0; 4] };
+
+/// DDSURFACEDESC (DirectX 5), 108 bytes.
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct SurfaceDesc {
+    size: u32,
+    flags: u32,
+    height: u32,
+    width: u32,
+    pitch: i32,
+    back_buffer_count: u32,
+    refresh: u32,
+    alpha_bits: u32,
+    reserved: u32,
+    surface: *mut u8,
+    ck_dest_overlay: [u32; 2],
+    ck_dest_blt: [u32; 2],
+    ck_src_overlay: [u32; 2],
+    ck_src_blt: [u32; 2],
+    pf: PixelFormat,
+    caps: u32,
+}
+
+// ------------------------------------------------------------------ global state
+
+struct Screen {
+    hwnd: usize,
+    width: u32,
+    height: u32,
+    front: usize,
+    back: usize,
+    dirty: bool,
+    last_present: Option<Instant>,
+}
+
+static SCREEN: Mutex<Screen> =
+    Mutex::new(Screen { hwnd: 0, width: 640, height: 480, front: 0, back: 0, dirty: false, last_present: None });
+
+static UNSUPPORTED_SEEN: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
+
+/// Debug trace (DH_TRACE=1): the first 400 interesting calls.
+fn trace(msg: impl FnOnce() -> String) {
+    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("DH_TRACE").is_ok_and(|v| v == "1"));
+    if *ON && N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4000 {
+        log::line(&msg());
+    }
+}
+
+fn surf_name(p: P) -> String {
+    let s = SCREEN.lock().unwrap();
+    if p as usize == s.front { "FRONT".into() } else if p as usize == s.back { "BACK".into() } else if p.is_null() { "null".into() } else {
+        let x = unsafe { &*(p as *const Surface) };
+        format!("{}x{}@{:x}", x.width, x.height, p as usize & 0xffff)
+    }
+}
+
+fn unsupported(name: &'static str) -> i32 {
+    let mut g = UNSUPPORTED_SEEN.lock().unwrap();
+    if g.get_or_insert_with(HashSet::new).insert(name) {
+        log::line(&format!("unsupported DirectDraw call: {name}"));
+    }
+    DDERR_UNSUPPORTED
+}
+
+pub fn windowed() -> bool {
+    !std::env::var("DH_FULLSCREEN").is_ok_and(|v| v == "1")
+}
+
+pub fn screen_size() -> (i32, i32) {
+    let s = SCREEN.lock().unwrap();
+    (s.width as i32, s.height as i32)
+}
+
+pub fn game_hwnd() -> HWND {
+    SCREEN.lock().unwrap().hwnd as HWND
+}
+
+// ------------------------------------------------------------------ objects
+
+#[repr(C)]
+struct DirectDraw {
+    vtbl: *const usize,
+    refs: u32,
+}
+
+#[repr(C)]
+struct Palette {
+    vtbl: *const usize,
+    refs: u32,
+    /// PALETTEENTRY as u32: r | g<<8 | b<<16 | flags<<24
+    entries: [u32; 256],
+}
+
+#[repr(C)]
+struct Surface {
+    vtbl: *const usize,
+    refs: u32,
+    width: u32,
+    height: u32,
+    pitch: u32,
+    bits: *mut u8,
+    hbm: HBITMAP,
+    dc: HDC,
+    dc_palette_stamp: u64,
+    palette: *mut Palette,
+    src_key: Option<(u8, u8)>,
+    caps: u32,
+    back: *mut Surface,
+}
+
+#[repr(C)]
+struct Clipper {
+    vtbl: *const usize,
+    refs: u32,
+    hwnd: usize,
+}
+
+struct Interfaces {
+    dd1: *mut DirectDraw,
+    dd2: *mut DirectDraw,
+}
+
+struct Sync<T>(UnsafeCell<T>);
+unsafe impl<T> core::marker::Sync for Sync<T> {}
+static IFACES: Sync<Interfaces> = Sync(UnsafeCell::new(Interfaces { dd1: core::ptr::null_mut(), dd2: core::ptr::null_mut() }));
+static PALETTE_STAMP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn guid(a: u32, b: u16, c: u16, d: [u8; 8]) -> [u8; 16] {
+    let a = a.to_le_bytes();
+    let b = b.to_le_bytes();
+    let c = c.to_le_bytes();
+    [a[0], a[1], a[2], a[3], b[0], b[1], c[0], c[1], d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]]
+}
+fn iid_unknown() -> [u8; 16] {
+    guid(0, 0, 0, [0xc0, 0, 0, 0, 0, 0, 0, 0x46])
+}
+fn iid_dd1() -> [u8; 16] {
+    guid(0x6C14DB80, 0xA733, 0x11CE, [0xA5, 0x21, 0x00, 0x20, 0xAF, 0x0B, 0xE5, 0x60])
+}
+fn iid_dd2() -> [u8; 16] {
+    guid(0xB3A6F3E0, 0x2B43, 0x11CF, [0xA2, 0xDE, 0x00, 0xAA, 0x00, 0xB9, 0x33, 0x56])
+}
+fn iid_dds1() -> [u8; 16] {
+    guid(0x6C14DB81, 0xA733, 0x11CE, [0xA5, 0x21, 0x00, 0x20, 0xAF, 0x0B, 0xE5, 0x60])
+}
+fn iid_dds2() -> [u8; 16] {
+    guid(0x57805885, 0x6EEC, 0x11CF, [0x94, 0x41, 0xA8, 0x23, 0x03, 0xC1, 0x0E, 0x27])
+}
+fn iid_dds3() -> [u8; 16] {
+    guid(0xDA044E00, 0x69B2, 0x11D0, [0xA1, 0xD5, 0x00, 0xAA, 0x00, 0xB8, 0xDF, 0xBB])
+}
+
+/// Entry point: replaces the system DirectDrawCreate.
+pub unsafe fn create(out: *mut P) -> i32 {
+    unsafe {
+        let ifs = &mut *IFACES.0.get();
+        if ifs.dd1.is_null() {
+            ifs.dd1 = Box::into_raw(Box::new(DirectDraw { vtbl: DD1_VTBL.as_ptr(), refs: 0 }));
+            ifs.dd2 = Box::into_raw(Box::new(DirectDraw { vtbl: DD2_VTBL.as_ptr(), refs: 0 }));
+        }
+        (*ifs.dd1).refs += 1;
+        *out = ifs.dd1 as P;
+    }
+    log::line("DirectDrawCreate -> Rust DirectDraw (windowed)");
+    DD_OK
+}
+
+// ------------------------------------------------------------------ IDirectDraw / IDirectDraw2
+
+unsafe extern "system" fn dd_qi(_this: P, iid: *const [u8; 16], out: *mut P) -> i32 {
+    unsafe {
+        let id = *iid;
+        let ifs = &*IFACES.0.get();
+        let p = if id == iid_dd2() {
+            ifs.dd2
+        } else if id == iid_dd1() || id == iid_unknown() {
+            ifs.dd1
+        } else {
+            log::line(&format!("IDirectDraw::QueryInterface for unknown {:02x?}", &id[..4]));
+            *out = core::ptr::null_mut();
+            return E_NOINTERFACE;
+        };
+        (*p).refs += 1;
+        *out = p as P;
+    }
+    DD_OK
+}
+unsafe extern "system" fn dd_addref(this: P) -> u32 {
+    unsafe {
+        let d = this as *mut DirectDraw;
+        (*d).refs += 1;
+        (*d).refs
+    }
+}
+unsafe extern "system" fn dd_release(this: P) -> u32 {
+    unsafe {
+        let d = this as *mut DirectDraw;
+        (*d).refs = (*d).refs.saturating_sub(1);
+        (*d).refs
+    }
+}
+unsafe extern "system" fn dd_compact(_this: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn dd_create_clipper(_this: P, _flags: u32, out: *mut P, _outer: P) -> i32 {
+    unsafe {
+        *out = Box::into_raw(Box::new(Clipper { vtbl: CLIPPER_VTBL.as_ptr(), refs: 1, hwnd: 0 })) as P;
+    }
+    DD_OK
+}
+unsafe extern "system" fn dd_create_palette(_this: P, _flags: u32, entries: *const u32, out: *mut P, _outer: P) -> i32 {
+    unsafe {
+        let mut p = Box::new(Palette { vtbl: PALETTE_VTBL.as_ptr(), refs: 1, entries: [0; 256] });
+        if !entries.is_null() {
+            core::ptr::copy_nonoverlapping(entries, p.entries.as_mut_ptr(), 256);
+        }
+        *out = Box::into_raw(p) as P;
+    }
+    PALETTE_STAMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    DD_OK
+}
+
+unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
+    let pitch = (w + 3) & !3;
+    #[repr(C)]
+    struct Bmi {
+        h: BITMAPINFOHEADER,
+        c: [RGBQUAD; 256],
+    }
+    unsafe {
+        let mut bmi: Bmi = core::mem::zeroed();
+        bmi.h.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.h.biWidth = w as i32;
+        bmi.h.biHeight = -(h as i32);
+        bmi.h.biPlanes = 1;
+        bmi.h.biBitCount = 8;
+        bmi.h.biCompression = BI_RGB;
+        bmi.h.biClrUsed = 256;
+        let mut bits: *mut c_void = core::ptr::null_mut();
+        let hbm = CreateDIBSection(core::ptr::null_mut(), &bmi as *const Bmi as *const _, DIB_RGB_COLORS, &mut bits, core::ptr::null_mut(), 0);
+        Box::into_raw(Box::new(Surface {
+            vtbl: SURF_VTBL.as_ptr(),
+            refs: 1,
+            width: w,
+            height: h,
+            pitch,
+            bits: bits as *mut u8,
+            hbm,
+            dc: core::ptr::null_mut(),
+            dc_palette_stamp: 0,
+            palette: core::ptr::null_mut(),
+            src_key: None,
+            caps,
+            back: core::ptr::null_mut(),
+        }))
+    }
+}
+
+unsafe extern "system" fn dd_create_surface(_this: P, desc: *const SurfaceDesc, out: *mut P, _outer: P) -> i32 {
+    unsafe {
+        let d = *desc;
+        let caps = if d.flags & DDSD_CAPS != 0 { d.caps } else { 0 };
+        let (sw, sh) = {
+            let s = SCREEN.lock().unwrap();
+            (s.width, s.height)
+        };
+        if caps & CAPS_PRIMARY != 0 {
+            let front = new_surface(sw, sh, caps | CAPS_FRONTBUFFER | CAPS_VISIBLE);
+            if d.flags & DDSD_BACKBUFFERCOUNT != 0 && d.back_buffer_count > 0 {
+                let back = new_surface(sw, sh, (caps & !(CAPS_PRIMARY | CAPS_FRONTBUFFER | CAPS_VISIBLE)) | CAPS_BACKBUFFER);
+                (*front).back = back;
+            }
+            let mut s = SCREEN.lock().unwrap();
+            s.front = front as usize;
+            s.back = (*front).back as usize;
+            *out = front as P;
+            log::line(&format!("primary surface {sw}x{sh}x8 (back buffer: {})", !(*front).back.is_null()));
+            return DD_OK;
+        }
+        let w = if d.flags & DDSD_WIDTH != 0 { d.width } else { sw };
+        let h = if d.flags & DDSD_HEIGHT != 0 { d.height } else { sh };
+        if w == 0 || h == 0 {
+            return DDERR_INVALIDPARAMS;
+        }
+        let s = new_surface(w, h, caps);
+        if d.flags & DDSD_CKSRCBLT != 0 {
+            (*s).src_key = Some((d.ck_src_blt[0] as u8, d.ck_src_blt[1] as u8));
+        }
+        *out = s as P;
+        log::line(&format!("surface {w}x{h} caps 0x{caps:x}"));
+    }
+    DD_OK
+}
+unsafe extern "system" fn dd_duplicate_surface(_this: P, _s: P, _out: P) -> i32 {
+    unsupported("DuplicateSurface")
+}
+
+fn mode_desc(w: u32, h: u32) -> SurfaceDesc {
+    let mut d: SurfaceDesc = unsafe { core::mem::zeroed() };
+    d.size = 108;
+    d.flags = DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH | DDSD_PIXELFORMAT;
+    d.width = w;
+    d.height = h;
+    d.pitch = w as i32;
+    d.refresh = 60;
+    d.pf = PF_8BIT;
+    d
+}
+
+type EnumModesCb = unsafe extern "system" fn(*mut SurfaceDesc, P) -> i32;
+unsafe extern "system" fn dd_enum_display_modes(_this: P, _flags: u32, _filter: P, ctx: P, cb: Option<EnumModesCb>) -> i32 {
+    if let Some(cb) = cb {
+        for (w, h) in [(640, 480), (800, 600), (1024, 768)] {
+            let mut d = mode_desc(w, h);
+            if unsafe { cb(&mut d, ctx) } == 0 {
+                break;
+            }
+        }
+    }
+    DD_OK
+}
+unsafe extern "system" fn dd_enum_surfaces(_this: P, _f: u32, _d: P, _c: P, _cb: P) -> i32 {
+    unsupported("EnumSurfaces")
+}
+unsafe extern "system" fn dd_flip_to_gdi(_this: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn dd_get_caps(_this: P, drv: *mut u32, hel: *mut u32) -> i32 {
+    for caps in [drv, hel] {
+        if caps.is_null() {
+            continue;
+        }
+        unsafe {
+            let size = (*caps).max(4) as usize;
+            core::ptr::write_bytes(caps as *mut u8, 0, size);
+            *caps = size as u32;
+            let set = |i: usize, v: u32| {
+                if (i + 1) * 4 <= size {
+                    *caps.add(i) = v;
+                }
+            };
+            // dwCaps: BLT | BLTSTRETCH | COLORKEY | PALETTE | BLTCOLORFILL
+            set(1, 0x40 | 0x200 | 0x40_0000 | 0x8000 | 0x0400_0000);
+            set(3, 0x200); // dwCKeyCaps: SRCBLT
+            set(6, 0x4 | 0x40); // dwPalCaps: 8BIT | ALLOW256
+            set(15, 64 << 20); // dwVidMemTotal
+            set(16, 64 << 20); // dwVidMemFree
+        }
+    }
+    DD_OK
+}
+unsafe extern "system" fn dd_get_display_mode(_this: P, d: *mut SurfaceDesc) -> i32 {
+    let s = SCREEN.lock().unwrap();
+    unsafe { *d = mode_desc(s.width, s.height) };
+    DD_OK
+}
+unsafe extern "system" fn dd_get_fourcc(_this: P, n: *mut u32, _c: P) -> i32 {
+    if !n.is_null() {
+        unsafe { *n = 0 };
+    }
+    DD_OK
+}
+unsafe extern "system" fn dd_get_gdi_surface(_this: P, out: *mut P) -> i32 {
+    let f = SCREEN.lock().unwrap().front as *mut Surface;
+    if f.is_null() {
+        return DDERR_NOTFOUND;
+    }
+    unsafe {
+        (*f).refs += 1;
+        *out = f as P;
+    }
+    DD_OK
+}
+unsafe extern "system" fn dd_get_monitor_frequency(_this: P, f: *mut u32) -> i32 {
+    unsafe { *f = 60 };
+    DD_OK
+}
+unsafe extern "system" fn dd_get_scan_line(_this: P, l: *mut u32) -> i32 {
+    unsafe { *l = 0 };
+    DD_OK
+}
+unsafe extern "system" fn dd_get_vb_status(_this: P, b: *mut i32) -> i32 {
+    unsafe { *b = 1 };
+    DD_OK
+}
+unsafe extern "system" fn dd_initialize(_this: P, _g: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn dd_restore_display_mode(_this: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn dd_set_cooperative_level(_this: P, hwnd: HWND, flags: u32) -> i32 {
+    SCREEN.lock().unwrap().hwnd = hwnd as usize;
+    log::line(&format!("SetCooperativeLevel(flags 0x{flags:x}): staying windowed"));
+    DD_OK
+}
+unsafe extern "system" fn dd1_set_display_mode(this: P, w: u32, h: u32, bpp: u32) -> i32 {
+    unsafe { dd2_set_display_mode(this, w, h, bpp, 0, 0) }
+}
+unsafe extern "system" fn dd2_set_display_mode(_this: P, w: u32, h: u32, bpp: u32, _rate: u32, _flags: u32) -> i32 {
+    log::line(&format!("SetDisplayMode({w}x{h}x{bpp}) -> {w}x{h} window"));
+    let hwnd = {
+        let mut s = SCREEN.lock().unwrap();
+        s.width = w;
+        s.height = h;
+        s.hwnd as HWND
+    };
+    if !hwnd.is_null() {
+        unsafe { make_window(hwnd, w as i32, h as i32) };
+    }
+    DD_OK
+}
+unsafe extern "system" fn dd_wait_for_vblank(_this: P, _flags: u32, _ev: P) -> i32 {
+    // Pace to ~60 Hz like a real vertical blank.
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    let frame = Duration::from_micros(16_667);
+    if let Some(t) = *last {
+        let next = t + frame;
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        }
+    }
+    *last = Some(Instant::now());
+    DD_OK
+}
+unsafe extern "system" fn dd_get_available_vidmem(_this: P, _caps: P, total: *mut u32, free: *mut u32) -> i32 {
+    unsafe {
+        if !total.is_null() {
+            *total = 64 << 20;
+        }
+        if !free.is_null() {
+            *free = 64 << 20;
+        }
+    }
+    DD_OK
+}
+
+unsafe fn make_window(hwnd: HWND, w: i32, h: i32) {
+    unsafe {
+        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE;
+        SetWindowLongA(hwnd, GWL_STYLE, style as i32);
+        SetWindowLongA(hwnd, GWL_EXSTYLE, WS_EX_APPWINDOW as i32);
+        let mut r = RECT { left: 0, top: 0, right: w, bottom: h };
+        AdjustWindowRectEx(&mut r, style, 0, WS_EX_APPWINDOW);
+        let (ww, wh) = (r.right - r.left, r.bottom - r.top);
+        let x = (GetSystemMetrics(SM_CXSCREEN) - ww) / 2;
+        let y = (GetSystemMetrics(SM_CYSCREEN) - wh) / 2;
+        SetWindowPos(hwnd, HWND_NOTOPMOST, x.max(0), y.max(0), ww, wh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    }
+}
+
+// ------------------------------------------------------------------ IDirectDrawPalette
+
+unsafe extern "system" fn pal_qi(_this: P, _iid: P, out: *mut P) -> i32 {
+    unsafe { *out = core::ptr::null_mut() };
+    E_NOINTERFACE
+}
+unsafe extern "system" fn pal_addref(this: P) -> u32 {
+    unsafe {
+        let p = this as *mut Palette;
+        (*p).refs += 1;
+        (*p).refs
+    }
+}
+unsafe extern "system" fn pal_release(this: P) -> u32 {
+    unsafe {
+        let p = this as *mut Palette;
+        (*p).refs = (*p).refs.saturating_sub(1);
+        (*p).refs // never freed: surfaces may still point at it
+    }
+}
+unsafe extern "system" fn pal_get_caps(_this: P, c: *mut u32) -> i32 {
+    unsafe { *c = 0x4 | 0x40 };
+    DD_OK
+}
+unsafe extern "system" fn pal_get_entries(this: P, _f: u32, start: u32, n: u32, out: *mut u32) -> i32 {
+    unsafe {
+        let p = this as *const Palette;
+        for i in 0..n.min(256u32.saturating_sub(start)) {
+            *out.add(i as usize) = (*p).entries[(start + i) as usize];
+        }
+    }
+    DD_OK
+}
+unsafe extern "system" fn pal_initialize(_this: P, _a: P, _b: u32, _c: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn pal_set_entries(this: P, _f: u32, start: u32, n: u32, src: *const u32) -> i32 {
+    unsafe {
+        let p = this as *mut Palette;
+        for i in 0..n.min(256u32.saturating_sub(start)) {
+            (*p).entries[(start + i) as usize] = *src.add(i as usize);
+        }
+    }
+    PALETTE_STAMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    // Palette fades change the picture without drawing.
+    let front = SCREEN.lock().unwrap().front as *mut Surface;
+    if !front.is_null() && unsafe { (*front).palette } == this as *mut Palette {
+        mark_dirty(true);
+    }
+    DD_OK
+}
+
+// ------------------------------------------------------------------ IDirectDrawClipper
+
+unsafe extern "system" fn clip_qi(_this: P, _iid: P, out: *mut P) -> i32 {
+    unsafe { *out = core::ptr::null_mut() };
+    E_NOINTERFACE
+}
+unsafe extern "system" fn clip_addref(_this: P) -> u32 {
+    1
+}
+unsafe extern "system" fn clip_release(_this: P) -> u32 {
+    0
+}
+unsafe extern "system" fn clip_get_clip_list(_this: P, _r: P, _l: P, _s: P) -> i32 {
+    unsupported("Clipper::GetClipList")
+}
+unsafe extern "system" fn clip_get_hwnd(this: P, h: *mut usize) -> i32 {
+    unsafe { *h = (*(this as *mut Clipper)).hwnd };
+    DD_OK
+}
+unsafe extern "system" fn clip_initialize(_this: P, _a: P, _b: u32) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn clip_is_changed(_this: P, b: *mut i32) -> i32 {
+    unsafe { *b = 0 };
+    DD_OK
+}
+unsafe extern "system" fn clip_set_clip_list(_this: P, _l: P, _f: u32) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn clip_set_hwnd(this: P, _f: u32, h: usize) -> i32 {
+    unsafe { (*(this as *mut Clipper)).hwnd = h };
+    DD_OK
+}
+
+// ------------------------------------------------------------------ IDirectDrawSurface 1/2/3
+
+fn surf<'a>(p: P) -> &'a mut Surface {
+    unsafe { &mut *(p as *mut Surface) }
+}
+
+fn is_front(p: P) -> bool {
+    p as usize != 0 && SCREEN.lock().unwrap().front == p as usize
+}
+
+unsafe extern "system" fn s_qi(this: P, iid: *const [u8; 16], out: *mut P) -> i32 {
+    unsafe {
+        let id = *iid;
+        if id == iid_dds1() || id == iid_dds2() || id == iid_dds3() || id == iid_unknown() {
+            surf(this).refs += 1;
+            *out = this;
+            return DD_OK;
+        }
+        log::line(&format!("Surface::QueryInterface for unknown {:02x?}", &id[..4]));
+        *out = core::ptr::null_mut();
+    }
+    E_NOINTERFACE
+}
+unsafe extern "system" fn s_addref(this: P) -> u32 {
+    let s = surf(this);
+    s.refs += 1;
+    s.refs
+}
+unsafe extern "system" fn s_release(this: P) -> u32 {
+    let s = surf(this);
+    s.refs = s.refs.saturating_sub(1);
+    s.refs // kept alive: cheap, and avoids use-after-free if the game over-releases
+}
+unsafe extern "system" fn s_add_attached(_this: P, _s: P) -> i32 {
+    unsupported("AddAttachedSurface")
+}
+unsafe extern "system" fn s_add_overlay_dirty(_this: P, _r: P) -> i32 {
+    unsupported("AddOverlayDirtyRect")
+}
+
+fn clip_rect(r: *const RECT, w: u32, h: u32) -> (i32, i32, i32, i32) {
+    if r.is_null() {
+        (0, 0, w as i32, h as i32)
+    } else {
+        unsafe { ((*r).left, (*r).top, (*r).right, (*r).bottom) }
+    }
+}
+
+/// Copy (and scale) src_rect of src into dst_rect of dst, skipping colour-keyed pixels.
+unsafe fn copy_rect(dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, sr: (i32, i32, i32, i32), key: Option<(u8, u8)>) {
+    let (dw, dh) = (dr.2 - dr.0, dr.3 - dr.1);
+    let (sw, sh) = (sr.2 - sr.0, sr.3 - sr.1);
+    if dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0 {
+        return;
+    }
+    // Same surface: read from a copy so overlapping moves work.
+    let tmp: Vec<u8>;
+    let (sbits, spitch) = if core::ptr::eq(dst as *const Surface, src as *const Surface) {
+        tmp = unsafe { std::slice::from_raw_parts(src.bits, (src.pitch * src.height) as usize).to_vec() };
+        (tmp.as_ptr(), src.pitch as i32)
+    } else {
+        (src.bits as *const u8, src.pitch as i32)
+    };
+    for y in 0..dh {
+        let ty = dr.1 + y;
+        if ty < 0 || ty >= dst.height as i32 {
+            continue;
+        }
+        let sy = sr.1 + (y as i64 * sh as i64 / dh as i64) as i32;
+        if sy < 0 || sy >= src.height as i32 {
+            continue;
+        }
+        let drow = unsafe { dst.bits.add((ty * dst.pitch as i32) as usize) };
+        let srow = unsafe { sbits.add((sy * spitch) as usize) };
+        for x in 0..dw {
+            let tx = dr.0 + x;
+            if tx < 0 || tx >= dst.width as i32 {
+                continue;
+            }
+            let sx = if sw == dw { sr.0 + x } else { sr.0 + (x as i64 * sw as i64 / dw as i64) as i32 };
+            if sx < 0 || sx >= src.width as i32 {
+                continue;
+            }
+            let px = unsafe { *srow.add(sx as usize) };
+            if let Some((lo, hi)) = key {
+                if px >= lo && px <= hi {
+                    continue;
+                }
+            }
+            unsafe { *drow.add(tx as usize) = px };
+        }
+    }
+}
+
+unsafe fn fill_rect(dst: &mut Surface, r: (i32, i32, i32, i32), color: u8) {
+    let l = r.0.clamp(0, dst.width as i32);
+    let rr = r.2.clamp(0, dst.width as i32);
+    for y in r.1.clamp(0, dst.height as i32)..r.3.clamp(0, dst.height as i32) {
+        if rr > l {
+            unsafe { core::ptr::write_bytes(dst.bits.add((y as u32 * dst.pitch + l as u32) as usize), color, (rr - l) as usize) };
+        }
+    }
+}
+
+unsafe extern "system" fn s_blt(this: P, dr: *const RECT, src: P, sr: *const RECT, flags: u32, fx: *const u32) -> i32 {
+    trace(|| format!("Blt {} {:?} <- {} {:?} flags {:x}", surf_name(this), clip_rect(dr, 0, 0), surf_name(src), clip_rect(sr, 0, 0), flags));
+    unsafe {
+        let d = surf(this);
+        let drect = clip_rect(dr, d.width, d.height);
+        if flags & DDBLT_COLORFILL != 0 {
+            let color = if fx.is_null() { 0 } else { *fx.add(20) as u8 }; // DDBLTFX.dwFillColor
+            fill_rect(d, drect, color);
+        } else if !src.is_null() {
+            let s = surf(src);
+            let key = if flags & DDBLT_KEYSRCOVERRIDE != 0 && !fx.is_null() {
+                Some((*fx.add(23) as u8, *fx.add(24) as u8)) // DDBLTFX.ddckSrcColorkey
+            } else if flags & DDBLT_KEYSRC != 0 {
+                s.src_key
+            } else {
+                None
+            };
+            let srect = clip_rect(sr, s.width, s.height);
+            copy_rect(d, drect, s, srect, key);
+        } else {
+            return unsupported("Blt without source or colour fill");
+        }
+    }
+    if is_front(this) {
+        mark_dirty(false);
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_blt_batch(_this: P, _a: P, _n: u32, _f: u32) -> i32 {
+    unsupported("BltBatch")
+}
+unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const RECT, trans: u32) -> i32 {
+    trace(|| format!("BltFast {} {x},{y} <- {} {:?} {trans:x}", surf_name(this), surf_name(src), clip_rect(sr, 0, 0)));
+    if src.is_null() {
+        return DDERR_INVALIDPARAMS;
+    }
+    unsafe {
+        let d = surf(this);
+        let s = surf(src);
+        let srect = clip_rect(sr, s.width, s.height);
+        let (x, y) = (x as i32, y as i32);
+        let drect = (x, y, x + srect.2 - srect.0, y + srect.3 - srect.1);
+        let key = if trans & DDBLTFAST_SRCCOLORKEY != 0 { s.src_key } else { None };
+        copy_rect(d, drect, s, srect, key);
+    }
+    if is_front(this) {
+        mark_dirty(false);
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_delete_attached(_this: P, _f: u32, _s: P) -> i32 {
+    unsupported("DeleteAttachedSurface")
+}
+type EnumSurfCb = unsafe extern "system" fn(P, *mut SurfaceDesc, P) -> i32;
+unsafe extern "system" fn s_enum_attached(this: P, ctx: P, cb: Option<EnumSurfCb>) -> i32 {
+    let back = surf(this).back;
+    if let (Some(cb), false) = (cb, back.is_null()) {
+        unsafe {
+            (*back).refs += 1;
+            let mut d = desc_of(&*back, false);
+            cb(back as P, &mut d, ctx);
+        }
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_enum_overlay_z(_this: P, _f: u32, _c: P, _cb: P) -> i32 {
+    unsupported("EnumOverlayZOrders")
+}
+unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
+    trace(|| format!("Flip {}", surf_name(this)));
+    let back = surf(this).back;
+    // No swap: the back buffer keeps the frame just shown, a superset of what a real flip gives.
+    present(if back.is_null() { this as *mut Surface } else { back });
+    DD_OK
+}
+unsafe extern "system" fn s_get_attached(this: P, caps: *const u32, out: *mut P) -> i32 {
+    let back = surf(this).back;
+    unsafe {
+        if !back.is_null() && *caps & (CAPS_BACKBUFFER | CAPS_FLIP) != 0 {
+            (*back).refs += 1;
+            *out = back as P;
+            return DD_OK;
+        }
+        *out = core::ptr::null_mut();
+    }
+    DDERR_NOTFOUND
+}
+unsafe extern "system" fn s_get_blt_status(_this: P, _f: u32) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn s_get_caps(this: P, caps: *mut u32) -> i32 {
+    unsafe { *caps = surf(this).caps };
+    DD_OK
+}
+unsafe extern "system" fn s_get_clipper(_this: P, out: *mut P) -> i32 {
+    unsafe { *out = core::ptr::null_mut() };
+    DDERR_NOTFOUND
+}
+unsafe extern "system" fn s_get_color_key(this: P, flags: u32, key: *mut u32) -> i32 {
+    match (flags & DDCKEY_SRCBLT != 0, surf(this).src_key) {
+        (true, Some((lo, hi))) => {
+            unsafe {
+                *key = lo as u32;
+                *key.add(1) = hi as u32;
+            }
+            DD_OK
+        }
+        _ => DDERR_NOTFOUND,
+    }
+}
+
+fn palette_rgbquads(p: *const Palette) -> [RGBQUAD; 256] {
+    let mut q = [RGBQUAD { rgbBlue: 0, rgbGreen: 0, rgbRed: 0, rgbReserved: 0 }; 256];
+    for (i, c) in q.iter_mut().enumerate() {
+        let e = if p.is_null() { (i as u32) * 0x010101 } else { unsafe { (*p).entries[i] } };
+        *c = RGBQUAD { rgbRed: e as u8, rgbGreen: (e >> 8) as u8, rgbBlue: (e >> 16) as u8, rgbReserved: 0 };
+    }
+    q
+}
+
+/// The palette a surface's pixels mean: its own, or the screen's.
+fn effective_palette(s: &Surface) -> *const Palette {
+    if !s.palette.is_null() {
+        return s.palette;
+    }
+    let front = SCREEN.lock().unwrap().front as *const Surface;
+    if front.is_null() { core::ptr::null() } else { unsafe { (*front).palette } }
+}
+
+unsafe extern "system" fn s_get_dc(this: P, out: *mut HDC) -> i32 {
+    trace(|| format!("GetDC {}", surf_name(this)));
+    let s = surf(this);
+    unsafe {
+        if s.dc.is_null() {
+            s.dc = CreateCompatibleDC(core::ptr::null_mut());
+            SelectObject(s.dc, s.hbm);
+        }
+        let stamp = PALETTE_STAMP.load(std::sync::atomic::Ordering::Relaxed);
+        if s.dc_palette_stamp != stamp {
+            let q = palette_rgbquads(effective_palette(s));
+            SetDIBColorTable(s.dc, 0, 256, q.as_ptr());
+            s.dc_palette_stamp = stamp;
+        }
+        *out = s.dc;
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_get_flip_status(_this: P, _f: u32) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn s_get_overlay_pos(_this: P, _x: P, _y: P) -> i32 {
+    unsupported("GetOverlayPosition")
+}
+unsafe extern "system" fn s_get_palette(this: P, out: *mut P) -> i32 {
+    let p = surf(this).palette;
+    unsafe {
+        *out = p as P;
+        if p.is_null() {
+            return DDERR_NOTFOUND;
+        }
+        (*p).refs += 1;
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_get_pixel_format(_this: P, pf: *mut PixelFormat) -> i32 {
+    unsafe { *pf = PF_8BIT };
+    DD_OK
+}
+
+fn desc_of(s: &Surface, with_ptr: bool) -> SurfaceDesc {
+    let mut d: SurfaceDesc = unsafe { core::mem::zeroed() };
+    d.size = 108;
+    d.flags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PITCH | DDSD_PIXELFORMAT;
+    d.width = s.width;
+    d.height = s.height;
+    d.pitch = s.pitch as i32;
+    d.pf = PF_8BIT;
+    d.caps = s.caps;
+    if let Some((lo, hi)) = s.src_key {
+        d.flags |= DDSD_CKSRCBLT;
+        d.ck_src_blt = [lo as u32, hi as u32];
+    }
+    if with_ptr {
+        d.flags |= DDSD_LPSURFACE;
+        d.surface = s.bits;
+    }
+    d
+}
+
+unsafe extern "system" fn s_get_surface_desc(this: P, d: *mut SurfaceDesc) -> i32 {
+    unsafe { *d = desc_of(surf(this), false) };
+    DD_OK
+}
+unsafe extern "system" fn s_initialize(_this: P, _dd: P, _d: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn s_is_lost(_this: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn s_lock(this: P, r: *const RECT, d: *mut SurfaceDesc, _flags: u32, _ev: P) -> i32 {
+    let s = surf(this);
+    unsafe {
+        let mut desc = desc_of(s, true);
+        if !r.is_null() {
+            let off = (*r).top.max(0) as u32 * s.pitch + (*r).left.max(0) as u32;
+            desc.surface = s.bits.add(off as usize);
+        }
+        *d = desc;
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_release_dc(this: P, _dc: HDC) -> i32 {
+    if is_front(this) {
+        mark_dirty(false);
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_restore(_this: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn s_set_clipper(_this: P, _c: P) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn s_set_color_key(this: P, flags: u32, key: *const u32) -> i32 {
+    if flags & DDCKEY_SRCBLT != 0 {
+        surf(this).src_key = if key.is_null() { None } else { unsafe { Some((*key as u8, *key.add(1) as u8)) } };
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_set_overlay_pos(_this: P, _x: i32, _y: i32) -> i32 {
+    unsupported("SetOverlayPosition")
+}
+unsafe extern "system" fn s_set_palette(this: P, pal: P) -> i32 {
+    let s = surf(this);
+    s.palette = pal as *mut Palette;
+    if !pal.is_null() {
+        unsafe { (*(pal as *mut Palette)).refs += 1 };
+    }
+    PALETTE_STAMP.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if is_front(this) {
+        // The back buffer shares the screen palette.
+        if !s.back.is_null() {
+            unsafe { (*s.back).palette = pal as *mut Palette };
+        }
+        mark_dirty(true);
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_unlock(this: P, _p: P) -> i32 {
+    if is_front(this) {
+        mark_dirty(false);
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_update_overlay(_this: P, _a: P, _b: P, _c: P, _f: u32, _fx: P) -> i32 {
+    unsupported("UpdateOverlay")
+}
+unsafe extern "system" fn s_update_overlay_display(_this: P, _f: u32) -> i32 {
+    unsupported("UpdateOverlayDisplay")
+}
+unsafe extern "system" fn s_update_overlay_z(_this: P, _f: u32, _s: P) -> i32 {
+    unsupported("UpdateOverlayZOrder")
+}
+unsafe extern "system" fn s_get_dd_interface(_this: P, out: *mut P) -> i32 {
+    unsafe {
+        let dd = (*IFACES.0.get()).dd1;
+        (*dd).refs += 1;
+        *out = dd as P;
+    }
+    DD_OK
+}
+unsafe extern "system" fn s_page_lock(_this: P, _f: u32) -> i32 {
+    DD_OK
+}
+unsafe extern "system" fn s_set_surface_desc(_this: P, _d: P, _f: u32) -> i32 {
+    unsupported("SetSurfaceDesc")
+}
+
+// ------------------------------------------------------------------ presenting
+
+/// Something changed on the visible surface. Present now if it's been a frame since the
+/// last present (or `force`), otherwise leave it for the watchdog tick.
+fn mark_dirty(force: bool) {
+    let due = {
+        let mut s = SCREEN.lock().unwrap();
+        s.dirty = true;
+        force || s.last_present.is_none_or(|t| t.elapsed() >= Duration::from_millis(15))
+    };
+    if due {
+        let f = SCREEN.lock().unwrap().front as *mut Surface;
+        present(f);
+    }
+}
+
+/// Called from the watchdog thread every few ms.
+pub fn tick() {
+    let (dirty, f) = {
+        let s = SCREEN.lock().unwrap();
+        (s.dirty && s.last_present.is_none_or(|t| t.elapsed() >= Duration::from_millis(15)), s.front)
+    };
+    if dirty {
+        present(f as *mut Surface);
+    }
+}
+
+fn present(src: *mut Surface) {
+    if src.is_null() {
+        return;
+    }
+    let (hwnd, front) = {
+        let mut s = SCREEN.lock().unwrap();
+        s.dirty = false;
+        s.last_present = Some(Instant::now());
+        (s.hwnd as HWND, s.front as *const Surface)
+    };
+    if hwnd.is_null() {
+        return;
+    }
+    #[repr(C)]
+    struct Bmi {
+        h: BITMAPINFOHEADER,
+        c: [RGBQUAD; 256],
+    }
+    unsafe {
+        let s = &*src;
+        let pal = if front.is_null() { s.palette as *const Palette } else { (*front).palette as *const Palette };
+        let mut bmi: Bmi = core::mem::zeroed();
+        bmi.c = palette_rgbquads(pal);
+        bmi.h.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.h.biWidth = s.pitch as i32;
+        bmi.h.biHeight = -(s.height as i32);
+        bmi.h.biPlanes = 1;
+        bmi.h.biBitCount = 8;
+        bmi.h.biCompression = BI_RGB;
+        bmi.h.biClrUsed = 256;
+        let dc = GetDC(hwnd);
+        SetDIBitsToDevice(dc, 0, 0, s.width, s.height, 0, 0, 0, s.height, s.bits as *const c_void,
+            &bmi as *const Bmi as *const _, DIB_RGB_COLORS);
+        ReleaseDC(hwnd, dc);
+    }
+    let _ = POINT { x: 0, y: 0 };
+}
+
+// ------------------------------------------------------------------ vtables
+
+macro_rules! f {
+    ($e:expr) => {
+        $e as *const () as usize
+    };
+}
+
+struct Vt<const N: usize>([usize; N]);
+impl<const N: usize> Vt<N> {
+    fn as_ptr(&'static self) -> *const usize {
+        self.0.as_ptr()
+    }
+}
+
+static DD1_VTBL: std::sync::LazyLock<Vt<24>> = std::sync::LazyLock::new(|| Vt(dd_vtbl(f!(dd1_set_display_mode))));
+static DD2_VTBL: std::sync::LazyLock<Vt<24>> = std::sync::LazyLock::new(|| Vt(dd_vtbl(f!(dd2_set_display_mode))));
+
+fn dd_vtbl(set_mode: usize) -> [usize; 24] {
+    [
+        f!(dd_qi), f!(dd_addref), f!(dd_release), f!(dd_compact), f!(dd_create_clipper),
+        f!(dd_create_palette), f!(dd_create_surface), f!(dd_duplicate_surface),
+        f!(dd_enum_display_modes), f!(dd_enum_surfaces), f!(dd_flip_to_gdi), f!(dd_get_caps),
+        f!(dd_get_display_mode), f!(dd_get_fourcc), f!(dd_get_gdi_surface),
+        f!(dd_get_monitor_frequency), f!(dd_get_scan_line), f!(dd_get_vb_status),
+        f!(dd_initialize), f!(dd_restore_display_mode), f!(dd_set_cooperative_level), set_mode,
+        f!(dd_wait_for_vblank), f!(dd_get_available_vidmem),
+    ]
+}
+
+static PALETTE_VTBL: std::sync::LazyLock<Vt<7>> = std::sync::LazyLock::new(|| {
+    Vt([f!(pal_qi), f!(pal_addref), f!(pal_release), f!(pal_get_caps), f!(pal_get_entries), f!(pal_initialize), f!(pal_set_entries)])
+});
+
+static CLIPPER_VTBL: std::sync::LazyLock<Vt<9>> = std::sync::LazyLock::new(|| {
+    Vt([
+        f!(clip_qi), f!(clip_addref), f!(clip_release), f!(clip_get_clip_list), f!(clip_get_hwnd),
+        f!(clip_initialize), f!(clip_is_changed), f!(clip_set_clip_list), f!(clip_set_hwnd),
+    ])
+});
+
+/// IDirectDrawSurface3 layout; versions 1 and 2 are prefixes of it.
+static SURF_VTBL: std::sync::LazyLock<Vt<40>> = std::sync::LazyLock::new(|| {
+    Vt([
+        f!(s_qi), f!(s_addref), f!(s_release), f!(s_add_attached), f!(s_add_overlay_dirty),
+        f!(s_blt), f!(s_blt_batch), f!(s_blt_fast), f!(s_delete_attached), f!(s_enum_attached),
+        f!(s_enum_overlay_z), f!(s_flip), f!(s_get_attached), f!(s_get_blt_status), f!(s_get_caps),
+        f!(s_get_clipper), f!(s_get_color_key), f!(s_get_dc), f!(s_get_flip_status),
+        f!(s_get_overlay_pos), f!(s_get_palette), f!(s_get_pixel_format), f!(s_get_surface_desc),
+        f!(s_initialize), f!(s_is_lost), f!(s_lock), f!(s_release_dc), f!(s_restore),
+        f!(s_set_clipper), f!(s_set_color_key), f!(s_set_overlay_pos), f!(s_set_palette),
+        f!(s_unlock), f!(s_update_overlay), f!(s_update_overlay_display), f!(s_update_overlay_z),
+        f!(s_get_dd_interface), f!(s_page_lock), f!(s_page_lock), f!(s_set_surface_desc),
+    ])
+});
+
+#[allow(dead_code)]
+const _UNUSED: (u32, u32) = (CAPS_COMPLEX, DDSD_LPSURFACE);

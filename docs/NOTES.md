@@ -14,7 +14,21 @@ Supported build: US retail CD, 1997-10-16. `DEERHUNT.EXE` SHA-1
   surfaces with an 8-bit palette (`SPalette`). This is why a `ddraw.dll` proxy is the natural
   place to take over presentation for the graphics upgrade.
 - Sound: DirectSound (`DirectSoundCreate`), WAVE resources, `PlaySoundA`.
-- Runs on Windows 11 as-is (tested: window opens, DirectDrawCreate succeeds).
+- On Windows 11 the original exclusive 640x480x8 fullscreen is unusable: Windows attaches its
+  `DWM8And16BitMitigation` shim to the EXE, the screen gets stuck and the menu ignores clicks.
+
+## Windowed mode (crates/dh-ddraw)
+
+- The game's DirectDrawCreate thunk (0x430bf0) is patched to jump to our Rust DirectDraw
+  (`fake.rs`), so neither the system DirectDraw nor the compatibility shim is involved.
+- Every surface is an 8-bit DIB section; Flip / drawing on the primary presents to the window
+  with the current palette (SetDIBitsToDevice). Upscaling and HD art will hook in at `present`.
+- The game uses screen coordinates as drawing coordinates (dialogs are drawn at their
+  GetWindowRect position). USER32 imports that deal in screen coordinates are patched to a
+  "virtual screen" whose origin is our client area (`input.rs`).
+- DirectDraw usage seen so far: primary + 1 back buffer, offscreen sprite sheets (800x1000,
+  1200x3383, 666x3476, ...), colour-fill Blt, BltFast with WAIT, Blt with KEYSRC.
+- Safety: Ctrl+Shift+F12 kills the game; the mouse clip is released when the game loses focus.
 
 ## Code layout (.text = 0x401000-0x440210, 258 KB)
 

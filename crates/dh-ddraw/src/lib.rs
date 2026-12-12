@@ -12,10 +12,16 @@
 //! Environment switches, for A/B testing a port against the original:
 //!   DH_HOOKS=0            install no hooks (pure original game, still logged)
 //!   DH_SKIP=4044e0,...    leave these original functions in place
+//!   DH_FULLSCREEN=1       original exclusive fullscreen instead of a window
+//!   DH_AUTOQUIT=20        close the game automatically after 20 seconds (for tests)
+//!
+//! Ctrl+Shift+F12 always kills the game.
 
 #![cfg(target_arch = "x86")]
 
+mod fake;
 mod hook;
+mod input;
 mod log;
 
 use core::ffi::c_void;
@@ -48,6 +54,11 @@ fn real_create() -> Option<DirectDrawCreateFn> {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn DirectDrawCreate(guid: *mut c_void, out: *mut *mut c_void, outer: *mut c_void) -> i32 {
+    // Re-apply: a compatibility shim may have rewritten the import table since load.
+    input::install_iat();
+    if fake::windowed() {
+        return unsafe { fake::create(out) };
+    }
     match real_create() {
         Some(f) => {
             let hr = unsafe { f(guid, out, outer) };
@@ -63,7 +74,11 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
     if reason == DLL_PROCESS_ATTACH {
         // The EXE is mapped but its entry point has not run yet: safe to patch code.
         // Only kernel32 calls here (loader lock is held).
+        input::MAIN_TID.store(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }, std::sync::atomic::Ordering::Relaxed);
+        log::line("--- dh ddraw.dll loaded (Ctrl+Shift+F12 quits the game at any time)");
         hook::install_all();
+        input::install_iat();
+        input::start_watchdog();
     }
     TRUE
 }

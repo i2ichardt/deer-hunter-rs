@@ -1,16 +1,23 @@
-# Build the Rust code and start the game with it.
-#   tools\run.ps1              Rust ports active
-#   tools\run.ps1 -Original    same proxy, but no hooks (the untouched original code)
-#   tools\run.ps1 -Skip 4044e0,4199f0   leave these originals in place (A/B a port)
-param([switch]$Original, [string]$Skip = "")
+# Build the Rust code and start the game with it, in a window.
+#   tools\run.ps1                        Rust ports active, windowed
+#   tools\run.ps1 -Original              no Rust ports (original game code), still windowed
+#   tools\run.ps1 -Skip 4044e0,4199f0    leave these original functions in place (A/B a port)
+#   tools\run.ps1 -AutoQuit 30           close the game by itself after 30 seconds
+#   tools\run.ps1 -Fullscreen            the game's original exclusive fullscreen (not recommended on Windows 11)
+# Ctrl+Shift+F12 always kills the game.
+param([switch]$Original, [string]$Skip = "", [int]$AutoQuit = 0, [switch]$Fullscreen, [switch]$Trace)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
 cargo build --release -p dh-ddraw
 $game = Resolve-Path orig/game
+Get-Process DEERHUNT -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep -Milliseconds 300
 Copy-Item "C:\dev\cargo-target\deer-hunter-rs\i686-pc-windows-msvc\release\ddraw.dll" $game -Force
 Remove-Item "$game\dh_ddraw.log" -ErrorAction SilentlyContinue
 $env:DH_HOOKS = if ($Original) { "0" } else { "1" }
 $env:DH_SKIP = $Skip
+$env:DH_AUTOQUIT = if ($AutoQuit -gt 0) { "$AutoQuit" } else { "" }
+$env:DH_FULLSCREEN = if ($Fullscreen) { "1" } else { "" }
+$env:DH_TRACE = if ($Trace) { "1" } else { "" }
 Start-Process -FilePath "$game\DEERHUNT.EXE" -WorkingDirectory $game
-Start-Sleep 3
-Get-Content "$game\dh_ddraw.log"
+Write-Host "Deer Hunter started. Ctrl+Shift+F12 quits it at any time. Log: $game\dh_ddraw.log"

@@ -17,7 +17,7 @@ unsafe fn exe_timestamp() -> u32 {
     }
 }
 
-unsafe fn patch_jmp(at: u32, to: *const ()) -> bool {
+pub unsafe fn patch_jmp(at: u32, to: *const ()) -> bool {
     let p = at as usize as *mut u8;
     let mut old = 0u32;
     unsafe {
@@ -38,6 +38,13 @@ pub fn install_all() {
     if ts != EXPECTED_TIMESTAMP {
         log::line(&format!("DEERHUNT.EXE timestamp {ts} is not the supported build; no hooks installed"));
         return;
+    }
+    // Send the game's own DirectDrawCreate call straight to us. Patching the code (not the
+    // import table) matters: Windows may attach its 8-bit compatibility shim to this EXE,
+    // which rewrites the import table and would otherwise handle fullscreen itself.
+    if crate::fake::windowed() {
+        let ok = unsafe { patch_jmp(0x0043_0bf0, crate::DirectDrawCreate as *const ()) };
+        log::line(&format!("DirectDrawCreate thunk -> Rust: {}", if ok { "ok" } else { "FAILED" }));
     }
     if std::env::var("DH_HOOKS").is_ok_and(|v| v == "0") {
         log::line("DH_HOOKS=0: running the original code only");
