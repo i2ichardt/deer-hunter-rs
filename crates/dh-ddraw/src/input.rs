@@ -16,7 +16,7 @@ use windows_sys::Win32::System::Memory::{VirtualProtect, PAGE_READWRITE};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_F12, VK_SHIFT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ChildWindowFromPointEx, ClipCursor, CreateWindowExA, GetCursorPos, GetMessageA, IsChild, PeekMessageA, CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, GetForegroundWindow, GetMessagePos, GetSystemMetrics, GetWindowRect,
+    ClipCursor, GetWindow, IsWindowVisible, GW_CHILD, GW_HWNDNEXT, CreateWindowExA, GetCursorPos, GetMessageA, IsChild, PeekMessageA, GetForegroundWindow, GetMessagePos, GetSystemMetrics, GetWindowRect,
     MoveWindow, SetCursorPos, SetWindowPos, WindowFromPoint, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
 };
 
@@ -156,15 +156,22 @@ unsafe fn remap_mouse(m: *mut Msg) {
             cap
         } else {
             // Deepest visible game window under the point.
+            // By rectangle, not ChildWindowFromPointEx: that honours window regions, and
+            // the name box has an empty one in a scaled window (see fake.rs).
             let mut w = main;
-            loop {
-                let mut c = screen;
-                ScreenToClient(w, &mut c);
-                let child = ChildWindowFromPointEx(w, c, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED);
-                if child.is_null() || child == w {
-                    break;
+            'down: loop {
+                let mut child = GetWindow(w, GW_CHILD);
+                while !child.is_null() {
+                    let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+                    GetWindowRect(child, &mut r);
+                    let inside = screen.x >= r.left && screen.x < r.right && screen.y >= r.top && screen.y < r.bottom;
+                    if inside && IsWindowVisible(child) != 0 && windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(child) != 0 {
+                        w = child;
+                        continue 'down;
+                    }
+                    child = GetWindow(child, GW_HWNDNEXT);
                 }
-                w = child;
+                break;
             }
             w
         };

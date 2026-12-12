@@ -1425,6 +1425,10 @@ unsafe fn draw_native_controls_scaled(hwnd: HWND, dc: HDC, k: i32) {
             let mut rg = [0u8; 64];
             if GetWindowRgnBox(child, rg.as_mut_ptr() as *mut RECT) == 0 {
                 SetWindowRgn(child, CreateRectRgn(0, 0, 0, 0), 1);
+                // Edit controls draw with their parent's DC (CS_PARENTDC), which ignores the
+                // region: give the class its own DCs so typing and the caret stay hidden too.
+                let st = windows_sys::Win32::UI::WindowsAndMessaging::GetClassLongA(child, -26);
+                windows_sys::Win32::UI::WindowsAndMessaging::SetClassLongA(child, -26, (st & !0x80) as i32);
             }
             let mem = CreateCompatibleDC(dc);
             let bm = CreateCompatibleBitmap(dc, w, h);
