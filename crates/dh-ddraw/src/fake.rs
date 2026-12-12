@@ -20,7 +20,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, ExcludeClipRect, GetDC, MapWindowPoints, ReleaseDC, SelectObject, SetDIBColorTable,
+    CreateCompatibleBitmap, CreateCompatibleDC, CreateRectRgn, GetWindowRgnBox, SetWindowRgn, CreateDIBSection, DeleteDC, DeleteObject, SetStretchBltMode, StretchBlt, COLORONCOLOR, SRCCOPY, ExcludeClipRect, GetDC, MapWindowPoints, ReleaseDC, SelectObject, SetDIBColorTable,
     SetDIBitsToDevice, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, RGBQUAD,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -185,6 +185,9 @@ struct Surface {
     caps: u32,
     back: *mut Surface,
     clipper: *mut Clipper,
+    /// HD layer, scale() times the size: 0xFFRRGGBB where HD art was drawn, 0 where the
+    /// 8-bit pixel shows through. None until HD art reaches this surface.
+    hd: Option<Vec<u32>>,
 }
 
 #[repr(C)]
@@ -334,6 +337,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             caps,
             back: core::ptr::null_mut(),
         clipper: core::ptr::null_mut(),
+            hd: None,
         }))
     }
 }
@@ -496,7 +500,8 @@ unsafe extern "system" fn dd2_set_display_mode(_this: P, w: u32, h: u32, bpp: u3
         s.hwnd as HWND
     };
     if !hwnd.is_null() {
-        unsafe { make_window(hwnd, w as i32, h as i32) };
+        let k = scale() as i32;
+        unsafe { make_window(hwnd, w as i32 * k, h as i32 * k) };
     }
     DD_OK
 }
@@ -1156,25 +1161,139 @@ fn present(src: *mut Surface) {
         h: BITMAPINFOHEADER,
         c: [RGBQUAD; 256],
     }
+    let k = scale();
     unsafe {
         let s = &*src;
         let pal = if front.is_null() { s.palette as *const Palette } else { (*front).palette as *const Palette };
-        let mut bmi: Bmi = core::mem::zeroed();
-        bmi.c = palette_rgbquads(pal);
-        bmi.h.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
-        bmi.h.biWidth = s.pitch as i32;
-        bmi.h.biHeight = -(s.height as i32);
-        bmi.h.biPlanes = 1;
-        bmi.h.biBitCount = 8;
-        bmi.h.biCompression = BI_RGB;
-        bmi.h.biClrUsed = 256;
+        let quads = palette_rgbquads(pal);
+        if k == 1 {
+            let mut bmi: Bmi = core::mem::zeroed();
+            bmi.c = quads;
+            bmi.h.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            bmi.h.biWidth = s.pitch as i32;
+            bmi.h.biHeight = -(s.height as i32);
+            bmi.h.biPlanes = 1;
+            bmi.h.biBitCount = 8;
+            bmi.h.biCompression = BI_RGB;
+            bmi.h.biClrUsed = 256;
+            let dc = GetDC(hwnd);
+            exclude_native_controls(hwnd, dc);
+            SetDIBitsToDevice(dc, 0, 0, s.width, s.height, 0, 0, 0, s.height, s.bits as *const c_void,
+                &bmi as *const Bmi as *const _, DIB_RGB_COLORS);
+            ReleaseDC(hwnd, dc);
+            return;
+        }
+        // Scaled: compose a 32-bit frame k times the size. Each pixel is the HD layer's
+        // colour where it has one, else the 8-bit pixel through the palette.
+        let pal32: [u32; 256] = core::array::from_fn(|i| {
+            let q = quads[i];
+            (q.rgbRed as u32) << 16 | (q.rgbGreen as u32) << 8 | q.rgbBlue as u32
+        });
+        let (fw, fh) = (s.width as usize * k, s.height as usize * k);
+        let mut frame = FRAME.lock().unwrap();
+        frame.resize(fw * fh, 0);
+        let hd = s.hd.as_deref();
+        for y in 0..fh {
+            let low = core::slice::from_raw_parts(s.bits.add((y / k) * s.pitch as usize), s.width as usize);
+            let row = &mut frame[y * fw..(y + 1) * fw];
+            match hd {
+                Some(hd) => {
+                    let hrow = &hd[y * fw..(y + 1) * fw];
+                    for x in 0..fw {
+                        let v = hrow[x];
+                        row[x] = if v >> 24 == 0xFF { v & 0xFF_FFFF } else { pal32[low[x / k] as usize] };
+                    }
+                }
+                None => {
+                    for x in 0..fw {
+                        row[x] = pal32[low[x / k] as usize];
+                    }
+                }
+            }
+        }
+        let mut bmi: BITMAPINFOHEADER = core::mem::zeroed();
+        bmi.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.biWidth = fw as i32;
+        bmi.biHeight = -(fh as i32);
+        bmi.biPlanes = 1;
+        bmi.biBitCount = 32;
+        bmi.biCompression = BI_RGB;
         let dc = GetDC(hwnd);
-        exclude_native_controls(hwnd, dc);
-        SetDIBitsToDevice(dc, 0, 0, s.width, s.height, 0, 0, 0, s.height, s.bits as *const c_void,
-            &bmi as *const Bmi as *const _, DIB_RGB_COLORS);
+        SetDIBitsToDevice(dc, 0, 0, fw as u32, fh as u32, 0, 0, 0, fh as u32, frame.as_ptr() as *const c_void,
+            &bmi as *const BITMAPINFOHEADER as *const _, DIB_RGB_COLORS);
+        if is_main_thread() {
+            draw_native_controls_scaled(hwnd, dc, k as i32);
+        }
         ReleaseDC(hwnd, dc);
     }
-    let _ = POINT { x: 0, y: 0 };
+}
+
+static FRAME: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+fn is_main_thread() -> bool {
+    let me = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
+    me == crate::input::MAIN_TID.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Redraws the standard controls (the name box) in a scaled window. Main thread only.
+pub fn overlay_controls() {
+    let k = scale() as i32;
+    let hwnd = game_hwnd();
+    if k == 1 || hwnd.is_null() || !is_main_thread() {
+        return;
+    }
+    unsafe {
+        let dc = GetDC(hwnd);
+        draw_native_controls_scaled(hwnd, dc, k);
+        ReleaseDC(hwnd, dc);
+    }
+}
+
+/// The display scale (DH_SCALE, 1 to 4): the window shows the game's 640x480 picture
+/// this many times larger, with HD art where a mod provides it.
+pub fn scale() -> usize {
+    static S: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
+        std::env::var("DH_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 4)
+    });
+    *S
+}
+
+/// In a scaled window the game's real child windows stay at their unscaled positions
+/// (input is remapped, see input.rs). Standard controls paint themselves there, so we
+/// copy their picture, enlarged, to where they appear on screen.
+unsafe fn draw_native_controls_scaled(hwnd: HWND, dc: HDC, k: i32) {
+    unsafe extern "system" fn each(child: HWND, l: isize) -> i32 {
+        unsafe {
+            let (main, dc, k) = *(l as *const (HWND, HDC, i32));
+            let mut name = [0u8; 32];
+            let n = GetClassNameA(child, name.as_mut_ptr(), name.len() as i32) as usize;
+            if !name[..n].eq_ignore_ascii_case(b"Edit") || IsWindowVisible(child) == 0 {
+                return 1;
+            }
+            let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            GetWindowRect(child, &mut r);
+            MapWindowPoints(core::ptr::null_mut(), main, &mut r as *mut RECT as *mut POINT, 2);
+            let (w, h) = (r.right - r.left, r.bottom - r.top);
+            // Hide the real, unscaled control; we show its enlarged copy instead.
+            let mut rg = [0u8; 64];
+            if GetWindowRgnBox(child, rg.as_mut_ptr() as *mut RECT) == 0 {
+                SetWindowRgn(child, CreateRectRgn(0, 0, 0, 0), 1);
+            }
+            let mem = CreateCompatibleDC(dc);
+            let bm = CreateCompatibleBitmap(dc, w, h);
+            let old = SelectObject(mem, bm);
+            // WM_PRINT: the control paints itself into our DC (its window region is empty).
+            windows_sys::Win32::UI::WindowsAndMessaging::SendMessageA(child, 0x317, mem as usize, 0x2 | 0x4 | 0x8);
+            SetStretchBltMode(dc, COLORONCOLOR);
+            StretchBlt(dc, r.left * k, r.top * k, w * k, h * k, mem, 0, 0, w, h, SRCCOPY);
+            SelectObject(mem, old);
+            DeleteObject(bm);
+            DeleteDC(mem);
+        }
+        1
+    }
+    let ctx = (hwnd, dc, k);
+    unsafe { EnumChildWindows(hwnd, Some(each), &ctx as *const _ as isize) };
 }
 
 // ------------------------------------------------------------------ vtables

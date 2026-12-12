@@ -16,7 +16,7 @@ use windows_sys::Win32::System::Memory::{VirtualProtect, PAGE_READWRITE};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_F12, VK_SHIFT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ClipCursor, CreateWindowExA, GetCursorPos, GetForegroundWindow, GetMessagePos, GetSystemMetrics, GetWindowRect,
+    ChildWindowFromPointEx, ClipCursor, CreateWindowExA, GetCursorPos, GetMessageA, IsChild, PeekMessageA, CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, GetForegroundWindow, GetMessagePos, GetSystemMetrics, GetWindowRect,
     MoveWindow, SetCursorPos, SetWindowPos, WindowFromPoint, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
 };
 
@@ -34,6 +34,9 @@ const IAT_GETWINDOWRECT: u32 = 0x00453a6c;
 const IAT_GETMESSAGEPOS: u32 = 0x00453a8c;
 const IAT_WINDOWFROMPOINT: u32 = 0x00453a98;
 const IAT_CREATEWINDOWEXA: u32 = 0x00453960;
+const IAT_GETMESSAGEA: u32 = 0x00453a20;
+const IAT_GETCLIENTRECT: u32 = 0x00453a0c;
+const IAT_PEEKMESSAGEA: u32 = 0x00453a1c;
 
 pub(crate) unsafe fn patch_iat(slot: u32, f: usize) {
     let p = slot as usize as *mut usize;
@@ -63,6 +66,9 @@ pub fn install_iat() {
         patch_iat(IAT_GETMESSAGEPOS, get_message_pos as *const () as usize);
         patch_iat(IAT_WINDOWFROMPOINT, window_from_point as *const () as usize);
         patch_iat(IAT_CREATEWINDOWEXA, create_window_ex as *const () as usize);
+        patch_iat(IAT_GETMESSAGEA, get_message as *const () as usize);
+        patch_iat(IAT_GETCLIENTRECT, get_client_rect as *const () as usize);
+        patch_iat(IAT_PEEKMESSAGEA, peek_message as *const () as usize);
     }
     crate::art::install_iat();
 }
@@ -76,12 +82,24 @@ fn origin() -> POINT {
     p
 }
 
+/// Display scale: the window shows the game k times larger (DH_SCALE). The game itself
+/// and its child windows keep working in 640x480 coordinates; only the physical mouse
+/// position is scaled, here and in the message hooks below.
+fn k() -> i32 {
+    dd::scale() as i32
+}
+
+/// Physical screen point -> the game's client coordinates.
+fn to_game(p: POINT) -> POINT {
+    let o = origin();
+    POINT { x: (p.x - o.x).div_euclid(k()), y: (p.y - o.y).div_euclid(k()) }
+}
+
 unsafe extern "system" fn get_cursor_pos(p: *mut POINT) -> i32 {
     unsafe {
         let r = GetCursorPos(p);
-        let h = dd::game_hwnd();
-        if r != 0 && !h.is_null() {
-            ScreenToClient(h, p);
+        if r != 0 && !dd::game_hwnd().is_null() {
+            *p = to_game(*p);
         }
         r
     }
@@ -89,7 +107,7 @@ unsafe extern "system" fn get_cursor_pos(p: *mut POINT) -> i32 {
 
 unsafe extern "system" fn set_cursor_pos(x: i32, y: i32) -> i32 {
     let o = origin();
-    unsafe { SetCursorPos(x + o.x, y + o.y) }
+    unsafe { SetCursorPos(x * k() + o.x + k() / 2, y * k() + o.y + k() / 2) }
 }
 
 unsafe extern "system" fn clip_cursor(r: *const RECT) -> i32 {
@@ -97,10 +115,85 @@ unsafe extern "system" fn clip_cursor(r: *const RECT) -> i32 {
         if r.is_null() || GetForegroundWindow() != dd::game_hwnd() {
             return ClipCursor(core::ptr::null());
         }
-        let o = origin();
-        let t = RECT { left: (*r).left + o.x, top: (*r).top + o.y, right: (*r).right + o.x, bottom: (*r).bottom + o.y };
+        let (o, k) = (origin(), k());
+        let t = RECT { left: (*r).left * k + o.x, top: (*r).top * k + o.y, right: (*r).right * k + o.x, bottom: (*r).bottom * k + o.y };
         ClipCursor(&t)
     }
+}
+
+#[repr(C)]
+struct Msg {
+    hwnd: HWND,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+    time: u32,
+    pt: POINT,
+}
+
+/// In a scaled window, mouse messages arrive for whatever real window is under the
+/// physical cursor. Send each one to the game window that is under the cursor in game
+/// coordinates instead (or to the window that has the mouse captured), with matching
+/// coordinates.
+unsafe fn remap_mouse(m: *mut Msg) {
+    const WM_MOUSEFIRST: u32 = 0x200;
+    const WM_MOUSELAST: u32 = 0x209; // up to WM_MBUTTONDBLCLK; the wheel uses screen coordinates
+    unsafe {
+        let msg = &mut *m;
+        let main = dd::game_hwnd();
+        if k() == 1 || main.is_null() || !(WM_MOUSEFIRST..=WM_MOUSELAST).contains(&msg.message) {
+            return;
+        }
+        let o = origin();
+        // Where the mouse physically is: lParam in the receiving window's client area
+        // (msg.pt would do for real input, but not for posted messages).
+        let mut phys = POINT { x: (msg.lparam & 0xffff) as i16 as i32, y: ((msg.lparam >> 16) & 0xffff) as i16 as i32 };
+        ClientToScreen(msg.hwnd, &mut phys);
+        let g = to_game(phys);
+        let screen = POINT { x: g.x + o.x, y: g.y + o.y };
+        let cap = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetCapture();
+        let target = if !cap.is_null() && (cap == main || IsChild(main, cap) != 0) {
+            cap
+        } else {
+            // Deepest visible game window under the point.
+            let mut w = main;
+            loop {
+                let mut c = screen;
+                ScreenToClient(w, &mut c);
+                let child = ChildWindowFromPointEx(w, c, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED);
+                if child.is_null() || child == w {
+                    break;
+                }
+                w = child;
+            }
+            w
+        };
+        let mut c = screen;
+        ScreenToClient(target, &mut c);
+        msg.hwnd = target;
+        msg.lparam = ((c.y as u16 as u32) << 16 | c.x as u16 as u32) as isize;
+        msg.pt = screen;
+        if msg.message == 0x201 && std::env::var("DH_TRACE").is_ok_and(|v| v == "1") {
+            log::line(&format!("mouse down at game {},{} -> window {:?} ({},{})", g.x, g.y, target, c.x, c.y));
+        }
+    }
+}
+
+unsafe extern "system" fn get_message(m: *mut Msg, h: HWND, a: u32, b: u32) -> i32 {
+    let r = unsafe { GetMessageA(m as _, h, a, b) };
+    if r > 0 {
+        unsafe { remap_mouse(m) };
+        dd::overlay_controls();
+    }
+    r
+}
+
+unsafe extern "system" fn peek_message(m: *mut Msg, h: HWND, a: u32, b: u32, remove: u32) -> i32 {
+    let r = unsafe { PeekMessageA(m as _, h, a, b, remove) };
+    if r != 0 {
+        unsafe { remap_mouse(m) };
+    }
+    r
 }
 
 unsafe extern "system" fn client_to_screen(h: HWND, p: *mut POINT) -> i32 {
@@ -143,6 +236,19 @@ unsafe extern "system" fn map_window_points(from: HWND, to: HWND, pts: *mut POIN
     }
 }
 
+/// In a scaled window the main window's client area is k times the game's screen;
+/// the game must keep seeing 640x480 (it centres dialogs with it).
+unsafe extern "system" fn get_client_rect(h: HWND, r: *mut RECT) -> i32 {
+    unsafe {
+        if h == dd::game_hwnd() && !h.is_null() && !r.is_null() {
+            let (w, ht) = dd::screen_size();
+            *r = RECT { left: 0, top: 0, right: w, bottom: ht };
+            return 1;
+        }
+        windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect(h, r)
+    }
+}
+
 unsafe extern "system" fn get_window_rect(h: HWND, r: *mut RECT) -> i32 {
     unsafe {
         if h == dd::game_hwnd() && !h.is_null() {
@@ -171,9 +277,8 @@ unsafe extern "system" fn get_system_metrics(i: i32) -> i32 {
 
 unsafe extern "system" fn get_message_pos() -> u32 {
     let v = unsafe { GetMessagePos() };
-    let o = origin();
-    let x = (v & 0xffff) as i16 as i32 - o.x;
-    let y = (v >> 16) as i16 as i32 - o.y;
+    let g = to_game(POINT { x: (v & 0xffff) as i16 as i32, y: (v >> 16) as i16 as i32 });
+    let (x, y) = (g.x, g.y);
     (x as u16 as u32) | ((y as u16 as u32) << 16)
 }
 

@@ -4,9 +4,10 @@
 #   tools\run.ps1 -Skip 4044e0,4199f0    leave these original functions in place (A/B a port)
 #   tools\run.ps1 -AutoQuit 30           close the game by itself after 30 seconds
 #   tools\run.ps1 -Mods D:\my-art         load replacement sprites from this folder (default: mods\)
+#   tools\run.ps1 -Scale 2              show the game twice as large (HD art from mods\<DLL>\hd\)
 #   tools\run.ps1 -Fullscreen            the game's original exclusive fullscreen (not recommended on Windows 11)
 # Ctrl+Shift+F12 always kills the game.
-param([switch]$Original, [string]$Skip = "", [int]$AutoQuit = 0, [switch]$Fullscreen, [switch]$Trace, [string]$Mods = "")
+param([switch]$Original, [string]$Skip = "", [int]$AutoQuit = 0, [switch]$Fullscreen, [switch]$Trace, [string]$Mods = "", [int]$Scale = 1)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
 $ErrorActionPreference = "Continue"; cargo build --release -p dh-ddraw 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern "^(error|warning)" | ForEach-Object { "$_" }; if ($LASTEXITCODE -ne 0) { throw "build failed" }; $ErrorActionPreference = "Stop"
@@ -22,5 +23,6 @@ $env:DH_FULLSCREEN = if ($Fullscreen) { "1" } else { "" }
 $env:DH_TRACE = if ($Trace) { "1" } else { "" }
 # Replacement art: mods\<DLL>\<SPRITE>.png, e.g. mods\CTRLS\CREDITS_N.png (see docs/MODDING.md)
 $env:DH_MODS = if ($Mods) { (Resolve-Path $Mods).Path } else { Join-Path (Get-Location) "mods" }
+$env:DH_SCALE = "$Scale"
 Start-Process -FilePath "$game\DEERHUNT.EXE" -WorkingDirectory $game
 Write-Host "Deer Hunter started. Ctrl+Shift+F12 quits it at any time. Log: $game\dh_ddraw.log"
