@@ -1,4 +1,4 @@
-# Replacing the game's art
+﻿# Replacing the game's art
 
 1. Export the original sprites (they stay private in `orig/`):
 
@@ -18,4 +18,16 @@ Rules for now:
 - Any PNG works. Colours are matched to the nearest colour of the game's 256-colour palette for that art file; pixels with alpha below 128 are transparent. To control the colours exactly, edit the exported indexed PNG without changing its palette.
 - `mods/` is git-ignored, because edits of original art are derived from the game. Art you made yourself can be committed elsewhere.
 
-Next step (not built yet): sprites at a higher resolution than the original, drawn at present time into a high-resolution frame.
+## High-resolution art
+
+Start the game with `tools\run.ps1 -Scale 2` (or 3, 4): the window shows the game that many times larger. The game still runs at 640x480; only the picture is bigger.
+
+Put full-colour art in `mods/<DLL>/hd/<SPRITE>.png`, for example `mods/CTRLS/hd/CREDITS_N.png`. Any size works: it is resized to the scale times the sprite's size, so a 4x picture stays sharp up to `-Scale 4`. Pixels with alpha below 128 are transparent.
+
+How it works: every surface can carry an HD layer next to its 8-bit pixels. Sprite atlases get theirs from the HD files; every blit carries it along (also through the game's intermediate surfaces), and `present` shows the HD colour wherever there is one and the 8-bit pixel through the palette everywhere else. Whatever the game draws straight into memory or with GDI shows its 8-bit pixels again.
+
+Limits for now:
+
+- The sprite's 8-bit shape decides where it is drawn: HD art can be transparent inside it, but cannot reach outside it.
+- HD colours ignore palette effects (if the game fades by changing the palette, HD art does not fade).
+- Without HD art, `-Scale` just enlarges the original pixels.

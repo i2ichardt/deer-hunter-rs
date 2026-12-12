@@ -91,6 +91,7 @@ unsafe extern "system" fn lock_resource(h: usize) -> *const u8 {
     let size = unsafe { SizeofResource(m as _, r as _) } as usize;
     let data = unsafe { std::slice::from_raw_parts(orig, size) };
     let stem = module_stem(m);
+    remember_layout(&stem, data);
     match patch(&stem, data) {
         Some(copy) => {
             let leaked: &'static [u8] = Box::leak(copy.into_boxed_slice());
@@ -159,6 +160,122 @@ fn patch(stem: &str, data: &[u8]) -> Option<Vec<u8>> {
     }
     log::line(&format!("mods: {stem}: {replaced} sprite(s) replaced from {}", dir.display()));
     (replaced > 0).then_some(out)
+}
+
+/// Where each sprite sits in a sprite map's atlas surface.
+struct Layout {
+    stem: String,
+    atlas: (u32, u32),
+    sprites: Vec<(String, u32, u32, u32, u32)>, // name, x, y, w, h
+}
+
+static LAYOUTS: Mutex<Vec<Layout>> = Mutex::new(Vec::new());
+
+fn remember_layout(stem: &str, data: &[u8]) {
+    if data.len() < HEADER {
+        return;
+    }
+    let count = u32le(data, 12) as usize;
+    if HEADER + count * ENTRY > data.len() {
+        return;
+    }
+    let sprites = (0..count)
+        .map(|k| {
+            let e = HEADER + k * ENTRY;
+            let n = |o: usize| u32le(data, e + o);
+            (cstr(&data[e + 4 + 64..e + 4 + 96]), n(0xF8), n(0xFC), n(0x100), n(0x104))
+        })
+        .collect();
+    let atlas = (u32le(data, 0x20), u32le(data, 0x24));
+    let mut l = LAYOUTS.lock().unwrap();
+    l.retain(|x| x.stem != stem);
+    l.push(Layout { stem: stem.to_string(), atlas, sprites });
+}
+
+/// The HD layer for a surface of this size, if it is a sprite atlas and the mods
+/// folder has HD art (`<mods>/<DLL>/hd/<SPRITE>.png`, any size, full colour) for any
+/// of its sprites. Each picture is resized to k times the sprite's size.
+pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
+    let layouts = LAYOUTS.lock().unwrap();
+    let l = layouts.iter().find(|l| l.atlas == (w, h))?;
+    let dir = mods_dir().join(&l.stem).join("hd");
+    if !dir.is_dir() {
+        return None;
+    }
+    let aw = w as usize * k;
+    let mut hd = vec![0u32; aw * h as usize * k];
+    let mut n = 0;
+    for (name, x, y, sw, sh) in &l.sprites {
+        let file = dir.join(format!("{name}.png"));
+        if !file.is_file() {
+            continue;
+        }
+        let (tw, th) = (*sw as usize * k, *sh as usize * k);
+        match load_rgba(&file) {
+            Ok((iw, ih, px)) => {
+                for ty in 0..th {
+                    let ay = *y as usize * k + ty;
+                    if ay >= h as usize * k {
+                        break;
+                    }
+                    for tx in 0..tw {
+                        let ax = *x as usize * k + tx;
+                        if ax >= aw {
+                            break;
+                        }
+                        let c = sample(&px, iw, ih, (tx as f32 + 0.5) / tw as f32, (ty as f32 + 0.5) / th as f32);
+                        hd[ay * aw + ax] = if c[3] < 128 {
+                            crate::fake::HD_CLEAR
+                        } else {
+                            0xFF00_0000 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
+                        };
+                    }
+                }
+                n += 1;
+            }
+            Err(e) => log::line(&format!("mods: {}: {e}", file.display())),
+        }
+    }
+    log::line(&format!("mods: {}: {n} HD sprite(s) at {k}x", l.stem));
+    (n > 0).then_some(hd)
+}
+
+/// Bilinear sample at (u, v) in 0..1.
+fn sample(px: &[[u8; 4]], w: usize, h: usize, u: f32, v: f32) -> [u8; 4] {
+    let fx = (u * w as f32 - 0.5).clamp(0.0, (w - 1) as f32);
+    let fy = (v * h as f32 - 0.5).clamp(0.0, (h - 1) as f32);
+    let (x0, y0) = (fx as usize, fy as usize);
+    let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+    let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
+    let p = |x: usize, y: usize| px[y * w + x];
+    let mut out = [0u8; 4];
+    for (c, o) in out.iter_mut().enumerate() {
+        let top = p(x0, y0)[c] as f32 * (1.0 - ax) + p(x1, y0)[c] as f32 * ax;
+        let bot = p(x0, y1)[c] as f32 * (1.0 - ax) + p(x1, y1)[c] as f32 * ax;
+        *o = (top * (1.0 - ay) + bot * ay).round() as u8;
+    }
+    out
+}
+
+/// Any PNG as RGBA.
+fn load_rgba(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>), String> {
+    let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut dec = png::Decoder::new(std::io::BufReader::new(f));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut rd = dec.read_info().map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; rd.output_buffer_size()];
+    let fr = rd.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let (w, h) = (fr.width as usize, fr.height as usize);
+    let b = &buf[..fr.buffer_size()];
+    let px = (0..w * h)
+        .map(|i| match fr.color_type {
+            png::ColorType::Rgba => [b[4 * i], b[4 * i + 1], b[4 * i + 2], b[4 * i + 3]],
+            png::ColorType::Rgb => [b[3 * i], b[3 * i + 1], b[3 * i + 2], 255],
+            png::ColorType::GrayscaleAlpha => [b[2 * i], b[2 * i], b[2 * i], b[2 * i + 1]],
+            _ => [b[i], b[i], b[i], 255],
+        })
+        .collect();
+    Ok((w, h, px))
 }
 
 fn cstr(b: &[u8]) -> String {

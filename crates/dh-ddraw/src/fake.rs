@@ -188,6 +188,12 @@ struct Surface {
     /// HD layer, scale() times the size: 0xFFRRGGBB where HD art was drawn, 0 where the
     /// 8-bit pixel shows through. None until HD art reaches this surface.
     hd: Option<Vec<u32>>,
+    /// Whether we looked for HD sprite art for this surface (atlases only).
+    hd_checked: bool,
+    /// A sprite atlas with HD art: its HD layer is fixed.
+    atlas: bool,
+    /// The 8-bit pixels at Lock/GetDC time, to find what the game drew directly.
+    snap: Option<Vec<u8>>,
 }
 
 #[repr(C)]
@@ -338,6 +344,9 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             back: core::ptr::null_mut(),
         clipper: core::ptr::null_mut(),
             hd: None,
+            hd_checked: false,
+            atlas: false,
+            snap: None,
         }))
     }
 }
@@ -716,6 +725,18 @@ unsafe fn copy_rect_clipped(
     } else {
         (src.bits as *const u8, src.pitch as i32)
     };
+    // HD layer: carried along when the source has one (a copy if it is the destination).
+    let k = scale();
+    let src_hd: Option<std::borrow::Cow<[u32]>> = match &src.hd {
+        Some(h) if core::ptr::eq(dst as *const Surface, src as *const Surface) => Some(std::borrow::Cow::Owned(h.clone())),
+        Some(h) => Some(std::borrow::Cow::Borrowed(unsafe { &*(h.as_slice() as *const [u32]) })),
+        None => None,
+    };
+    let mut dst_hd = dst.hd.take();
+    if dst_hd.is_none() && src_hd.is_some() {
+        dst_hd = Some(vec![0u32; dst.width as usize * k * dst.height as usize * k]);
+    }
+    let pal = if dst_hd.is_some() { screen_pal32() } else { [0; 256] };
     for y in 0..dh {
         let ty = dr.1 + y;
         if ty < 0 || ty >= dst.height as i32 {
@@ -745,12 +766,131 @@ unsafe fn copy_rect_clipped(
                     continue;
                 }
             }
+            let old = unsafe { *drow.add(tx as usize) };
             unsafe { *drow.add(tx as usize) = px };
+            if let Some(dh_buf) = dst_hd.as_deref_mut() {
+                hd_block(dh_buf, dst.width as usize, tx, ty, src_hd.as_deref().map(|b| (b, src.width as usize, src.height as usize)),
+                    (x, y, dw, dh), sr, old, &pal);
+            }
+        }
+    }
+    if let Some(h) = dst_hd {
+        dst.hd = Some(h);
+    }
+}
+
+/// Clears the HD layer under an 8-bit rectangle (the game filled it with a colour).
+fn hd_clear_rect(s: &mut Surface, r: (i32, i32, i32, i32)) {
+    let k = scale();
+    let (w, h) = (s.width as i32, s.height as i32);
+    let Some(hd) = s.hd.as_mut() else { return };
+    let (l, rr) = (r.0.clamp(0, w) as usize * k, r.2.clamp(0, w) as usize * k);
+    for y in r.1.clamp(0, h) as usize * k..r.3.clamp(0, h) as usize * k {
+        hd[y * w as usize * k + l..y * w as usize * k + rr].fill(0);
+    }
+}
+
+/// Before the game draws into a surface's memory or DC: remember its pixels.
+fn hd_snapshot(s: &mut Surface) {
+    if s.hd.is_some() && !s.hd_checked_atlas() {
+        let n = (s.pitch * s.height) as usize;
+        s.snap = Some(unsafe { std::slice::from_raw_parts(s.bits, n) }.to_vec());
+    }
+}
+
+/// After it: every 8-bit pixel the game changed shows through the HD layer again.
+fn hd_sync(s: &mut Surface) {
+    let Some(snap) = s.snap.take() else { return };
+    let k = scale();
+    let (w, pitch) = (s.width as usize, s.pitch as usize);
+    let now = unsafe { std::slice::from_raw_parts(s.bits, snap.len()) };
+    let Some(hd) = s.hd.as_mut() else { return };
+    for y in 0..s.height as usize {
+        for x in 0..w {
+            if now[y * pitch + x] != snap[y * pitch + x] {
+                for j in 0..k {
+                    let row = (y * k + j) * w * k + x * k;
+                    hd[row..row + k].fill(0);
+                }
+            }
+        }
+    }
+}
+
+impl Surface {
+    /// Sprite atlases keep their HD art whatever the game writes into them.
+    fn hd_checked_atlas(&self) -> bool {
+        self.atlas
+    }
+}
+
+/// The first time a surface is drawn from: if it is a sprite atlas with HD art in the
+/// mods folder, give it its HD layer.
+unsafe fn ensure_atlas_hd(s: *mut Surface) {
+    if scale() == 1 {
+        return;
+    }
+    unsafe {
+        if (*s).hd_checked {
+            return;
+        }
+        (*s).hd_checked = true;
+        if (*s).hd.is_none() {
+            (*s).hd = crate::art::atlas_hd((*s).width, (*s).height, scale());
+            (*s).atlas = (*s).hd.is_some();
+        }
+    }
+}
+
+/// HD layer value: an HD art pixel that is transparent (only in sprite atlases).
+pub const HD_CLEAR: u32 = 0x0100_0000;
+
+/// The current screen palette as 0xRRGGBB.
+fn screen_pal32() -> [u32; 256] {
+    let f = SCREEN.lock().unwrap().front as *const Surface;
+    let p = if f.is_null() { core::ptr::null() } else { unsafe { (*f).palette as *const Palette } };
+    let q = palette_rgbquads(p);
+    core::array::from_fn(|i| (q[i].rgbRed as u32) << 16 | (q[i].rgbGreen as u32) << 8 | q[i].rgbBlue as u32)
+}
+
+/// Writes the k x k HD pixels behind the 8-bit pixel (tx, ty) that a blit just wrote.
+/// `pos` is the pixel's place in the blit (x, y of dw x dh); `sr` the source rectangle.
+#[allow(clippy::too_many_arguments)]
+fn hd_block(
+    dst: &mut [u32], dst_w: usize, tx: i32, ty: i32, src: Option<(&[u32], usize, usize)>,
+    pos: (i32, i32, i32, i32), sr: (i32, i32, i32, i32), old: u8, pal: &[u32; 256],
+) {
+    let k = scale();
+    let dwk = dst_w * k;
+    let (x, y, dw, dh) = pos;
+    let (sw, sh) = ((sr.2 - sr.0) as i64, (sr.3 - sr.1) as i64);
+    for j in 0..k {
+        let row = (ty as usize * k + j) * dwk + tx as usize * k;
+        for i in 0..k {
+            let di = row + i;
+            let Some((sbuf, s_w, s_h)) = src else {
+                dst[di] = 0;
+                continue;
+            };
+            let hx = sr.0 as i64 * k as i64 + (x as i64 * k as i64 + i as i64) * sw / dw as i64;
+            let hy = sr.1 as i64 * k as i64 + (y as i64 * k as i64 + j as i64) * sh / dh as i64;
+            let hx = hx.clamp(0, (s_w * k) as i64 - 1) as usize;
+            let hy = hy.clamp(0, (s_h * k) as i64 - 1) as usize;
+            let v = sbuf[hy * s_w * k + hx];
+            if v == HD_CLEAR {
+                // Transparent in the HD art but not in the 8-bit sprite: keep what was there.
+                if dst[di] == 0 {
+                    dst[di] = 0xFF00_0000 | pal[old as usize];
+                }
+            } else {
+                dst[di] = v;
+            }
         }
     }
 }
 
 unsafe fn fill_rect(dst: &mut Surface, r: (i32, i32, i32, i32), color: u8) {
+    hd_clear_rect(dst, r);
     let l = r.0.clamp(0, dst.width as i32);
     let rr = r.2.clamp(0, dst.width as i32);
     for y in r.1.clamp(0, dst.height as i32)..r.3.clamp(0, dst.height as i32) {
@@ -769,6 +909,7 @@ unsafe extern "system" fn s_blt(this: P, dr: *const RECT, src: P, sr: *const REC
             let color = if fx.is_null() { 0 } else { *fx.add(20) as u8 }; // DDBLTFX.dwFillColor
             fill_rect(d, drect, color);
         } else if !src.is_null() {
+            ensure_atlas_hd(src as *mut Surface);
             let s = surf(src);
             let key = if flags & DDBLT_KEYSRCOVERRIDE != 0 && !fx.is_null() {
                 Some((*fx.add(23) as u8, *fx.add(24) as u8)) // DDBLTFX.ddckSrcColorkey
@@ -798,6 +939,7 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
         return DDERR_INVALIDPARAMS;
     }
     unsafe {
+        ensure_atlas_hd(src as *mut Surface);
         let d = surf(this);
         let s = surf(src);
         let srect = clip_rect(sr, s.width, s.height);
@@ -841,6 +983,7 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
             let (f, b) = (&*front, &*back);
             let n = (f.pitch as usize * f.height as usize).min(b.pitch as usize * b.height as usize);
             core::ptr::copy_nonoverlapping(b.bits, f.bits, n);
+            (*front).hd = (*back).hd.clone();
         }
     }
     present(front);
@@ -903,6 +1046,7 @@ fn effective_palette(s: &Surface) -> *const Palette {
 unsafe extern "system" fn s_get_dc(this: P, out: *mut HDC) -> i32 {
     trace(|| format!("GetDC {}", surf_name(this)));
     let s = surf(this);
+    hd_snapshot(s);
     unsafe {
         if s.dc.is_null() {
             s.dc = CreateCompatibleDC(core::ptr::null_mut());
@@ -972,6 +1116,7 @@ unsafe extern "system" fn s_is_lost(_this: P) -> i32 {
 }
 unsafe extern "system" fn s_lock(this: P, r: *const RECT, d: *mut SurfaceDesc, _flags: u32, _ev: P) -> i32 {
     let s = surf(this);
+    hd_snapshot(s);
     unsafe {
         let mut desc = desc_of(s, true);
         if !r.is_null() {
@@ -983,6 +1128,7 @@ unsafe extern "system" fn s_lock(this: P, r: *const RECT, d: *mut SurfaceDesc, _
     DD_OK
 }
 unsafe extern "system" fn s_release_dc(this: P, _dc: HDC) -> i32 {
+    hd_sync(surf(this));
     if is_front(this) {
         mark_dirty(false);
     }
@@ -1021,6 +1167,7 @@ unsafe extern "system" fn s_set_palette(this: P, pal: P) -> i32 {
     DD_OK
 }
 unsafe extern "system" fn s_unlock(this: P, _p: P) -> i32 {
+    hd_sync(surf(this));
     if is_front(this) {
         mark_dirty(false);
     }
