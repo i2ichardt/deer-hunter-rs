@@ -176,7 +176,7 @@ address,size,status,name,notes
 0x0040b620,18,ported,child98_1a4,(thiscall): `this->field_98 ? this->field_98->field_1a4 : 0`.
 0x0040b640,7,ported,getter +0x90,returns `this->field_90` (getter).
 0x0040b650,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4417d8 (MFC GetRuntimeClass).
-0x0040b660,217,todo,,
+0x0040b660,217,ported,ctor_hunt,"(thiscall, ret 8): hunt constructor: base 0x41f2c0, object lists at +0x2c"
 0x0040b740,16,ported,member0c_4362d5,"(thiscall, ret 4): `(this + 0x0c)->fn_4362d5(a)` (MFC member at +0x0c)."
 0x0040b750,30,ported,sdd_0040b750,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40b770,"
 0x0040b770,156,ported,dtor_40b770,"(thiscall): destructor: vtable 0x441838, deletes field_1c, clears (0x40b8b0),"
@@ -413,7 +413,7 @@ address,size,status,name,notes
 0x00418430,1402,todo,,
 0x004189b0,235,todo,,
 0x00418aa0,55,ported,child34_v5c,"(thiscall, ret 8): `if (!field_34 || !field_34->vfunc_5c(a, b)) return 0;"
-0x00418ae0,222,todo,,
+0x00418ae0,222,ported,replace_image,"(thiscall, ret 12): replaces image `index` of this sprite (below field_40)"
 0x00418bc0,144,ported,make_frames,"(thiscall, ret 4): gives this sprite `n` empty frames: deletes the old ones,"
 0x00418c50,61,ported,delete_array_38,"(thiscall): deletes every object in the array at +0x38 (data field_3c, count"
 0x00418c90,9,ported,sum_1c_2c,(thiscall): returns `this->field_1c + this->field_2c` (a right or bottom
@@ -422,7 +422,7 @@ address,size,status,name,notes
 0x00418cc0,110,ported,ctor_418cc0,"(thiscall): sound bank base constructor: base 0x420b90, a CDWordArray member at"
 0x00418d30,30,ported,sdd_00418d30,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x418d50,"
 0x00418d50,108,ported,dtor_418d50,"(thiscall): destructor: vtable 0x442488, releases its COM object (0x4194d0),"
-0x00418dc0,221,todo,,
+0x00418dc0,221,ported,open_dsound,"(thiscall): opens DirectSound for the music stream (Windows 9x only, else"
 0x00418ea0,138,ported,start_stream,"(thiscall, ret 24): starts streaming sound `data` (length `len`, arg 5 into"
 0x00418f30,246,todo,,
 0x00419030,88,ported,sound_play,"(thiscall, ret 8): when the bank is loaded and enabled (field_38, field_34),"
@@ -595,7 +595,7 @@ address,size,status,name,notes
 0x0041eac0,30,ported,sdd_0041eac0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41eae0,"
 0x0041eae0,11,ported,destructor (vtable reset),"`*this = vtable 0x442a80`, then the base destructor at 0x420f30."
 0x0041eaf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442a98 (MFC GetRuntimeClass).
-0x0041eb00,217,todo,,
+0x0041eb00,217,ported,ctor_41eb00,"(thiscall): constructor: base 0x41e140, four CStrings at +4..+0x10 (the"
 0x0041ebe0,30,ported,sdd_0041ebe0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41ec00,"
 0x0041ec00,121,ported,dtor_41ec00,"(thiscall): destructor: vtable 0x442ab0, the four CString members at +0x10,"
 0x0041ec80,252,todo,,

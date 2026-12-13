@@ -5427,3 +5427,123 @@ pub unsafe extern "thiscall" fn climb_step(this: *mut u8) -> u32 {
         y as u32
     }
 }
+
+// --- batch 37 --------------------------------------------------------------------------
+
+/// 0x0040b660 (thiscall, ret 8): hunt constructor: base 0x41f2c0, object lists at +0x2c
+/// (vtable 0x4418b0), +0x4c and +0x6c (0x441898), vector +0xa0, map size (+0x10/+0x14 =
+/// 10000.0f), `a` in field_24, the view `b` in field_9c, the double at +0xc0 = 100.0,
+/// vtable 0x441838.
+pub unsafe extern "thiscall" fn ctor_hunt(this: *mut u8, a: u32, b: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_f2c0, this);
+        for (o, vt) in [(0x2c, 0x0044_18b0u32), (0x4c, 0x0044_1898), (0x6c, 0x0044_1898)] {
+            orig::thiscall1(0x0043_17d3, this.add(o), 10);
+            wr(this, o, vt);
+        }
+        ctor_vector(this.add(0xa0), 0x0044_1548);
+        wr(this, 0x10, 0x461c_4000u32);
+        wr(this, 0x14, 0x461c_4000u32);
+        wr(this, 0x24, a);
+        wr(this, 0x9c, b);
+        wr(this, 0xc0, 0u32);
+        wr(this, 0, 0x0044_1838u32);
+        wr(this, 0x1c, 0u32);
+        wr(this, 0xc4, 0x4059_0000u32);
+    }
+    this
+}
+
+/// 0x0041eb00 (thiscall): constructor: base 0x41e140, four CStrings at +4..+0x10 (the
+/// first three empty, the last "Unknown"), vtable 0x442ab0, and the tables at +0x14 (37
+/// dwords), +0xa8 (9) and +0xcc (8) cleared.
+pub unsafe extern "thiscall" fn ctor_41eb00(this: *mut u8) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_e140, this);
+        for o in [4, 8, 0x0c, 0x10] {
+            orig::thiscall0(0x0043_6087, this.add(o));
+        }
+        wr(this, 0, 0x0044_2ab0u32);
+        for o in [4, 8, 0x0c] {
+            orig::thiscall1(0x0043_62d5, this.add(o), 0x0044_f700);
+        }
+        orig::thiscall1(0x0043_62d5, this.add(0x10), 0x0044_b678);
+        core::ptr::write_bytes(this.add(0x14) as *mut u32, 0, 0x25);
+        core::ptr::write_bytes(this.add(0xa8) as *mut u32, 0, 9);
+        core::ptr::write_bytes(this.add(0xcc) as *mut u32, 0, 8);
+    }
+    this
+}
+
+/// 0x00418dc0 (thiscall): opens DirectSound for the music stream (Windows 9x only, else
+/// field_38 = 0): DirectSoundCreate(field_0c) into field_04, cooperative level 1 with the
+/// main window, then 0x418f30; on failure closes it (0x4194d0) and returns 0.
+pub unsafe extern "thiscall" fn open_dsound(this: *mut u8) -> u32 {
+    unsafe {
+        let mut vi = [0u32; 0x94 / 4];
+        vi[0] = 0x94;
+        let ver: unsafe extern "system" fn(*mut u32) -> i32 = transmute(orig::import(0x0045_387c));
+        if ver(vi.as_mut_ptr()) == 0 || vi[4] != 1 {
+            wr(this, 0x38, 0u32);
+            return 0;
+        }
+        wr(this, 0x38, 1u32);
+        if rd::<u32>(this, 4) != 0 {
+            orig::thiscall0(0x0041_94d0, this);
+        }
+        let create: unsafe extern "system" fn(u32, *mut u8, u32) -> i32 = transmute(0x0043_0bf6usize);
+        if create(rd(this, 0x0c), this.add(4), rd(this, 0x2c)) != 0 {
+            orig::thiscall0(0x0041_94d0, this);
+            wr(this, 0x38, 0u32);
+            return 0;
+        }
+        let thread: unsafe extern "C" fn() -> *mut u8 = transmute(0x0043_25d0usize);
+        let wnd: *const u8 = if thread().is_null() {
+            core::ptr::null()
+        } else {
+            let t = thread();
+            let main: unsafe extern "thiscall" fn(*mut u8) -> *const u8 = transmute(vfn(t, 0x7c));
+            main(t)
+        };
+        let hwnd: u32 = if wnd.is_null() { 0 } else { rd(wnd, 0x1c) };
+        let ds: *mut u8 = rd(this, 4);
+        let coop: unsafe extern "system" fn(*mut u8, u32, u32) -> i32 = transmute(vfn(ds, 0x18));
+        if coop(ds, hwnd, 1) != 0 {
+            orig::thiscall0(0x0041_94d0, this);
+            return 0;
+        }
+        orig::thiscall0(0x0041_8f30, this);
+    }
+    1
+}
+
+/// 0x00418ae0 (thiscall, ret 12): replaces image `index` of this sprite (below field_40)
+/// with a new DIB loaded from resource (`id`, `module`) through vfunc_5c, makes it current
+/// for vfunc_68, stores it and re-selects the current image (field_4c); 1 on success.
+pub unsafe extern "thiscall" fn replace_image(this: *mut u8, id: u32, index: i32, module: u32) -> u32 {
+    unsafe {
+        if index > rd::<i32>(this, 0x40) - 1 {
+            return 0;
+        }
+        let data: *mut u32 = rd(this, 0x3c);
+        let old = *data.add(index as usize) as *mut u8;
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let p = orig::cdecl1(0x0043_31a5, 0x18) as *mut u8;
+        let d = if p.is_null() { p } else { ctor_41ffd0(p) };
+        let load: unsafe extern "thiscall" fn(*mut u8, u32, u32) -> u32 = transmute(vfn(d, 0x5c));
+        if load(d, id, module) == 0 {
+            return 0;
+        }
+        wr(this, 0x34, d as u32);
+        let f68: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x68));
+        f68(this);
+        let data: *mut u32 = rd(this, 0x3c);
+        *data.add(index as usize) = rd(this, 0x34);
+        let cur: usize = rd::<u32>(this, 0x4c) as usize;
+        let data: *const u32 = rd(this, 0x3c);
+        wr(this, 0x34, *data.add(cur));
+    }
+    1
+}
