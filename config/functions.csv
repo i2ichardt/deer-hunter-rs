@@ -38,7 +38,7 @@ address,size,status,name,notes
 0x004024e0,55,ported,alloc_48,"(thiscall): field_44 = 0, field_40 = 8, field_48 = a new zeroed 16-byte block"
 0x00402520,30,ported,sdd_00402520,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x402640,"
 0x00402540,102,ported,ctor_402540,"(thiscall, ret 16): constructor: vtable 0x441258, setup 0x4025b0(a, b, c, d)."
-0x004025b0,138,todo,,
+0x004025b0,138,ported,setup_compass,"(thiscall, ret 16): sets up the compass control (""SCompassCtrl"") around"
 0x00402640,125,ported,dtor_402640,"(thiscall): destructor: vtable 0x441258 (frees +0x48, owned window +0x44)."
 0x004026c0,43,ported,wnd_proc_4026c0,"(thiscall, ret 12): window procedure: on WM_PAINT first redraws"
 0x004026f0,168,todo,,
@@ -160,7 +160,7 @@ address,size,status,name,notes
 0x0040adb0,699,todo,,
 0x0040b070,8,ported,field +0xb4 += 10,`this->field_b4 += 10`.
 0x0040b080,8,ported,field +0xb8 += 10,`this->field_b8 += 10`.
-0x0040b090,140,todo,,
+0x0040b090,140,ported,set_range_band,"(thiscall, ret 4): sets the range band field_68 from distance `d`: 7 (up to"
 0x0040b120,72,ported,start_move_40b120,"(thiscall, ret 16): starts a move: field_88 = 10.0 (double), field_a8 += 100,"
 0x0040b170,163,todo,,
 0x0040b220,375,todo,,
@@ -423,7 +423,7 @@ address,size,status,name,notes
 0x00418d30,30,ported,sdd_00418d30,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x418d50,"
 0x00418d50,108,ported,dtor_418d50,"(thiscall): destructor: vtable 0x442488, releases its COM object (0x4194d0),"
 0x00418dc0,221,todo,,
-0x00418ea0,138,todo,,
+0x00418ea0,138,ported,start_stream,"(thiscall, ret 24): starts streaming sound `data` (length `len`, arg 5 into"
 0x00418f30,246,todo,,
 0x00419030,88,ported,sound_play,"(thiscall, ret 8): when the bank is loaded and enabled (field_38, field_34),"
 0x00419090,162,todo,,
@@ -537,7 +537,7 @@ address,size,status,name,notes
 0x0041ca10,365,todo,,
 0x0041cb80,30,ported,sdd_0041cb80,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41cba0,"
 0x0041cba0,155,todo,,
-0x0041cc40,139,todo,,
+0x0041cc40,139,ported,shutdown_display,"(thiscall): shuts the display down: 0x41d970, deletes the three surfaces at"
 0x0041ccd0,711,todo,,
 0x0041cfa0,154,todo,,
 0x0041d040,154,todo,,
@@ -574,7 +574,7 @@ address,size,status,name,notes
 0x0041e260,44,ported,delete_all_34,(thiscall): deletes every object in the list at +0x34 and empties it.
 0x0041e290,321,todo,,
 0x0041e3e0,443,todo,,
-0x0041e5a0,142,todo,,
+0x0041e5a0,142,ported,image_pixel,"(thiscall, ret 12): pixel (palette index) at (x, y) of the image with id `id`"
 0x0041e630,112,ported,palette_entries,"(thiscall, ret 12): copies `count` colours from the BGRx table at field_50"
 0x0041e6a0,288,todo,,
 0x0041e7c0,246,todo,,
@@ -667,7 +667,7 @@ address,size,status,name,notes
 0x00420840,93,ported,draw_dib_dds,"(thiscall, ret 16): draws this DIB at (x, y) onto DirectDraw surface `dds`"
 0x004208a0,66,ported,draw_dib,"(thiscall, ret 16): draws this DIB (header field_0c, bits field_10) unscaled at"
 0x004208f0,41,ported,copy_palette,"(thiscall, ret 12): copies `count` palette entries from `index` of the bitmap"
-0x00420920,138,todo,,
+0x00420920,138,ported,dib_palette_entries,"(thiscall, ret 12): copies `count` colours from the BGRx table of the bitmap"
 0x004209b0,70,ported,pixel_addr,"(thiscall, ret 8): address of pixel (x, y) in this bottom-up DIB"
 0x00420a00,215,todo,,
 0x00420ae0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442f38 (MFC GetRuntimeClass).

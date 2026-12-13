@@ -3511,6 +3511,15 @@ pub unsafe extern "thiscall" fn setup_ctrl_415bb0(this: *mut u8, a: u32, sprite:
     unsafe {
         wr(this, 0x44, sprite as u32);
         orig::thiscall1(0x0041_8130, sprite, rd(this, 0x40));
+        create_ctrl(this, a, parent, id, 0x0044_b510)
+    }
+}
+
+/// Rest of a control window's setup: flags the sprite (field_44 + 0xd8), places it at rect
+/// field_48 (vfunc_30), keeps `a` in field_3c, registers a window class with the arrow cursor
+/// (AfxRegisterWndClass 0x43435e) and creates the WS_CHILD window `name` (CWnd::Create).
+unsafe fn create_ctrl(this: *mut u8, a: u32, parent: u32, id: u32, name: u32) -> u32 {
+    unsafe {
         let sp: *mut u8 = rd(this, 0x44);
         wr(sp, 0xd8, 1u32);
         let sp: *mut u8 = rd(this, 0x44);
@@ -3526,7 +3535,7 @@ pub unsafe extern "thiscall" fn setup_ctrl_415bb0(this: *mut u8, a: u32, sprite:
         let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
         let class = reg(3, cursor, 0, 0);
         let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32, u32) -> u32 = transmute(0x0043_3d4busize);
-        (create(this, class, 0x0044_b510, 0x4000_0000, rd(this, 0x48), parent, id, 0) != 0) as u32
+        (create(this, class, name, 0x4000_0000, rd(this, 0x48), parent, id, 0) != 0) as u32
     }
 }
 
@@ -3567,5 +3576,133 @@ pub unsafe extern "thiscall" fn dtor_40c7b0(this: *mut u8) -> u32 {
             vdelete(s);
         }
         orig::thiscall0(0x0041_f440, this)
+    }
+}
+
+// --- batch 24 --------------------------------------------------------------------------
+
+/// 0x004025b0 (thiscall, ret 16): sets up the compass control ("SCompassCtrl") around
+/// `sprite` (frame chosen by 0x4026f0(field_40)); see `create_ctrl`.
+pub unsafe extern "thiscall" fn setup_compass(this: *mut u8, a: u32, sprite: *mut u8, parent: u32, id: u32) -> u32 {
+    unsafe {
+        wr(this, 0x44, sprite as u32);
+        orig::thiscall1(0x0040_26f0, this, rd(this, 0x40));
+        create_ctrl(this, a, parent, id, 0x0044_b0e4)
+    }
+}
+
+/// 0x00418ea0 (thiscall, ret 24): starts streaming sound `data` (length `len`, arg 5 into
+/// field_0c) on Windows 9x only (GetVersionEx platform 1): field_38 = 1, resets the position,
+/// frees the previous buffer and hands over to 0x418dc0; elsewhere field_38 = 0 and 0.
+pub unsafe extern "thiscall" fn start_stream(this: *mut u8, data: u32, len: u32, _c: u32, _d: u32, e: u32, _f: u32) -> u32 {
+    unsafe {
+        let mut vi = [0u32; 0x94 / 4];
+        vi[0] = 0x94;
+        let ver: unsafe extern "system" fn(*mut u32) -> i32 = transmute(orig::import(0x0045_387c));
+        if ver(vi.as_mut_ptr()) == 0 || vi[4] != 1 {
+            wr(this, 0x38, 0u32);
+            return 0;
+        }
+        wr(this, 0x38, 1u32);
+        wr(this, 4, 0u32);
+        wr(this, 0x2c, 0u32);
+        wr(this, 0x0c, e);
+        let old: u32 = rd(this, 8);
+        if old != 0 {
+            orig::cdecl1(0x0043_31e1, old);
+        }
+        wr(this, 0x28, len);
+        wr(this, 8, data);
+        orig::thiscall0(0x0041_8dc0, this)
+    }
+}
+
+/// 0x00420920 (thiscall, ret 12): copies `count` colours from the BGRx table of the bitmap
+/// info at field_0c (+0x28), starting at entry `start`, to `dst` as PALETTEENTRY.
+pub unsafe extern "thiscall" fn dib_palette_entries(this: *const u8, start: i32, count: i32, dst: *mut u8) {
+    unsafe {
+        if dst.is_null() || start < 0 || count < 1 {
+            return;
+        }
+        let bi: *const u8 = rd(this, 0x0c);
+        let src = bi.add(0x28 + start as usize * 4);
+        for i in 0..count as usize {
+            let s = src.add(i * 4);
+            let d = dst.add(i * 4);
+            *d = *s.add(2);
+            *d.add(1) = *s.add(1);
+            *d.add(2) = *s;
+            *d.add(3) = 0;
+        }
+    }
+}
+
+/// 0x0041cc40 (thiscall): shuts the display down: 0x41d970, deletes the three surfaces at
+/// +0x2e4/+0x2e8/+0x2ec, releases the COM objects at +8 and +4 and clears the fields.
+pub unsafe extern "thiscall" fn shutdown_display(this: *mut u8) {
+    unsafe {
+        orig::thiscall0(0x0041_d970, this);
+        for o in [0x2e4, 0x2e8, 0x2ec] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        for o in [8, 4] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                let rel: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(p, 8));
+                rel(p);
+            }
+        }
+        for o in [0x2e4, 0x2e8, 0x2ec, 4, 8, 0x2f0, 0x2f4, 0x2f8, 0x380] {
+            wr(this, o, 0u32);
+        }
+    }
+}
+
+/// 0x0040b090 (thiscall, ret 4): sets the range band field_68 from distance `d`: 7 (up to
+/// 480) down to 1 (over 2080), 0 when d <= 160 or d > 2400.
+pub unsafe extern "thiscall" fn set_range_band(this: *mut u8, d: i32) {
+    let band = match d {
+        _ if d > 0x960 || d <= 0xa0 => 0,
+        _ if d <= 0x1e0 => 7,
+        _ if d <= 0x320 => 6,
+        _ if d <= 0x460 => 5,
+        _ if d <= 0x5a0 => 4,
+        _ if d <= 0x6e0 => 3,
+        _ if d <= 0x820 => 2,
+        _ => 1,
+    };
+    unsafe { wr(this, 0x68, band as u32) }
+}
+
+/// 0x0041e5a0 (thiscall, ret 12): pixel (palette index) at (x, y) of the image with id `id`
+/// (+0xe8) in the list at field_38 (bottom-up 8-bit rows, stride rounded to 4); -1 when the
+/// image is missing or the point is outside it.
+pub unsafe extern "thiscall" fn image_pixel(this: *const u8, id: i32, x: i32, y: i32) -> i32 {
+    unsafe {
+        let mut node: *const u8 = rd(this, 0x38);
+        while !node.is_null() {
+            let img: *const u8 = rd(node, 8);
+            node = rd(node, 0);
+            if rd::<i32>(img, 0xe8) != id {
+                continue;
+            }
+            let w: i32 = rd(img, 0x104);
+            let h: i32 = rd(img, 0x108);
+            if x < 0 || x > w || y < 0 || y > h {
+                return -1;
+            }
+            let stride = (w + 3) & !3;
+            let b: u32 = rd(this, 0x50);
+            let base = if b != 0 { b.wrapping_add(rd(this, 0x1c)) } else { 0 };
+            let a = ((h - y - 1).wrapping_mul(stride) as u32)
+                .wrapping_add(rd(img, 0xf8))
+                .wrapping_add(base)
+                .wrapping_add(x as u32);
+            return *(a as *const u8) as i32;
+        }
+        -1
     }
 }
