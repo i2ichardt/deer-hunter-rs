@@ -70,4 +70,6 @@ pub fn install_all() {
     }
     log::line(&format!("{n} Rust functions active"));
     crate::hits::install();
+    crate::help::install();
+    crate::settings::install();
 }

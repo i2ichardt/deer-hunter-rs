@@ -44,3 +44,20 @@ Limits for now:
 
 To paint masks, open `tools/hitmask-editor.html` in a browser: open the sprite from `orig/sprites/<DLL>/`, press *Start from the sprite's shape*, paint the kill zone red or erase gaps, then *Save mask PNG* and move the file into `mods/<DLL>/hit/`. Nothing leaves the computer.
 
+
+## Pictures (splash, menus, hunt panoramas, ground)
+
+`python tools/extract_pictures.py` saves them to `orig/pictures/<FILE>/<ID>.png`. New art goes in `mods/pictures/<FILE>/<ID>.png` (any size) and shows at `-Scale 2` and up.
+
+## New art with Grok Imagine
+
+Set your xAI API key in `XAI_API_KEY`, then `python tools/grok_art.py --list pictures` / `python tools/grok_art.py DEER/STANDE01`. Each call is billed by xAI; it prints the cost.
+
+## Settings (F9)
+
+F9 in the game opens the mod settings: hunt view scroll speed (25% to 400%), saved in `mods/settings.ini`.
+
+## Help
+
+How to Play and the in-hunt Help open the offline copy of the old Sunstorm website (`python tools/archive_site.py` saves it to `orig/website`) instead of the WinHelp file Windows can no longer show.
+

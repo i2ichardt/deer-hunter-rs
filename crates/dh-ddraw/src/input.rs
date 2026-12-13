@@ -359,6 +359,7 @@ pub fn start_watchdog() {
         log::line(&format!("DH_AUTOQUIT: the game will close itself after {s} s"));
     }
     let start = std::time::Instant::now();
+    let mut f9_was = false;
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(10));
         if dd::windowed() {
@@ -379,6 +380,11 @@ pub fn start_watchdog() {
                 ClipCursor(core::ptr::null());
                 TerminateProcess(GetCurrentProcess(), 0);
             }
+            let f9 = down(0x78); // F9: mod settings, while the game has focus
+            if f9 && !f9_was && GetForegroundWindow() == dd::game_hwnd() {
+                crate::settings::open();
+            }
+            f9_was = f9;
             let h = dd::game_hwnd();
             if dd::windowed() && !h.is_null() && GetForegroundWindow() != h {
                 ClipCursor(core::ptr::null());

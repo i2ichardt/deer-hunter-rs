@@ -20,11 +20,13 @@
 #![cfg(target_arch = "x86")]
 
 mod art;
+mod help;
 mod hits;
 mod fake;
 mod hook;
 mod input;
 mod live;
+mod settings;
 mod log;
 
 use core::ffi::c_void;
