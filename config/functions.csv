@@ -50,7 +50,7 @@ address,size,status,name,notes
 0x00402ad0,1761,todo,,
 0x004031c0,400,ported,hunt_panel_wndproc,"(thiscall, ret 12): window procedure of the hunt screen's panel: WM_SHOWWINDOW"
 0x00403440,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4413f0 (MFC GetRuntimeClass).
-0x00403450,444,todo,,
+0x00403450,444,ported,ctor_animal,"(thiscall, ret 4): animal constructor for hunt `hunt` (field_58): position"
 0x00403610,105,ported,point_assign_441560,"(thiscall, ret 8): `*out = (*this = *src)` for points of vtable 0x441560."
 0x00403680,30,ported,sdd_00403680,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41e110,"
 0x004036a0,32,ported,ctor_004036a0,"(thiscall): constructor: base 0x41e140, vtable 0x441548, `field_8 = 0`, `field_10 = 0`, `field_c = 0`, `field_14 = 0`."
@@ -332,7 +332,7 @@ address,size,status,name,notes
 0x00415345,16,junk,,not a function start (tail of the preceding function)
 0x00415355,723,junk,,not a function start (analysis leftover)
 0x00415630,555,todo,,
-0x00415860,453,todo,,
+0x00415860,453,ported,trophy_room_wndproc,"(thiscall, ret 12): window procedure of the trophy room (until field_3c is"
 0x00415a30,157,ported,open_415a30,"(thiscall): opens this dialog (field_3c = 1, shown); when 0x4145f0 accepts,"
 0x00415ad0,51,ported,close_415ad0,(thiscall): hides this window and its children at field_4c and field_50
 0x00415b10,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442180 (MFC GetRuntimeClass).
@@ -573,7 +573,7 @@ address,size,status,name,notes
 0x0041e1f0,101,ported,dtor_41e1f0,"(thiscall): destructor: vtable 0x4429c0, frees field_50 (CRT), deletes the"
 0x0041e260,44,ported,delete_all_34,(thiscall): deletes every object in the list at +0x34 and empties it.
 0x0041e290,321,ported,load_image_bank,"(thiscall, ret 8): loads an image bank from resource `id` (type at"
-0x0041e3e0,443,todo,,
+0x0041e3e0,443,ported,bank_to_surface,"(thiscall, ret 4): copies every image of this bank (list field_38) from the"
 0x0041e5a0,142,ported,image_pixel,"(thiscall, ret 12): pixel (palette index) at (x, y) of the image with id `id`"
 0x0041e630,112,ported,palette_entries,"(thiscall, ret 12): copies `count` colours from the BGRx table at field_50"
 0x0041e6a0,288,ported,collect_frames,"(thiscall, ret 8): appends a frame record (0x420af0: id, hot spot, rect)"

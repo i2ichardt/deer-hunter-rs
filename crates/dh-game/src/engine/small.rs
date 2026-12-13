@@ -8791,3 +8791,179 @@ pub unsafe extern "thiscall" fn exchange_name_dialog(this: *mut u8, save: u32) -
     }
     1
 }
+
+// --- batch 63 --------------------------------------------------------------------------
+
+/// 0x0041e3e0 (thiscall, ret 4): copies every image of this bank (list field_38) from the
+/// bank's bottom-up 8-bit pixels (field_1c + field_50) to its place on `surf`, which must
+/// be the bank's size (field_24 x field_28). A probe lock checks the surface first; then
+/// each image locks, copies its rows and unlocks. 0 on failure (DirectDraw errors are
+/// reported); the per-image lock results are ignored, as shipped.
+pub unsafe extern "thiscall" fn bank_to_surface(this: *mut u8, surf: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x40) == 0 {
+            return 0;
+        }
+        let off: u32 = rd(this, 0x50);
+        let bits = if off != 0 { rd::<u32>(this, 0x1c).wrapping_add(off) } else { 0 };
+        if bits == 0 || surf.is_null() {
+            return 0;
+        }
+        let mut desc = [0u32; 0x1b];
+        desc[0] = 0x6c;
+        let lock = |d: &mut [u32; 0x1b]| orig::thiscall1(0x0041_c600, surf, d.as_mut_ptr() as u32) as i32;
+        let unlock = || orig::thiscall0(0x0041_c680, surf) as i32;
+        let hr = lock(&mut desc);
+        unlock();
+        if hr != 0 {
+            dd_error(rd(surf, 0x24), hr);
+            return 0;
+        }
+        let pitch = desc[4] as i32;
+        if desc[3] != rd::<u32>(this, 0x24) || desc[2] != rd::<u32>(this, 0x28) {
+            return 0;
+        }
+        let mut res = 0i32;
+        let mut node: *const u8 = rd(this, 0x38);
+        while !node.is_null() {
+            let img: *const u8 = rd(node, 8);
+            node = rd(node, 0);
+            let w: i32 = rd(img, 0x104);
+            let h: i32 = rd(img, 0x108);
+            let x: i32 = rd(img, 0xfc);
+            let y: i32 = rd(img, 0x100);
+            let ofs: i32 = rd(img, 0xf8);
+            let stride = (w + 3) & !3;
+            lock(&mut desc);
+            let mut dst = (desc[9] as i32).wrapping_add(y.wrapping_mul(pitch)).wrapping_add(x) as usize as *mut u8;
+            let mut src = (h - 1).wrapping_mul(stride).wrapping_add(ofs).wrapping_add(bits as i32) as usize as *const u8;
+            for _ in 0..h.max(0) {
+                core::ptr::copy_nonoverlapping(src, dst, w as u32 as usize);
+                src = src.wrapping_sub(stride as usize);
+                dst = dst.wrapping_add(pitch as usize);
+            }
+            res = unlock();
+        }
+        if res != 0 {
+            dd_error(rd(surf, 0x24), res);
+            return 0;
+        }
+    }
+    1
+}
+
+/// Builds one 0x18-byte vector member at `p` (base 0x41e140, vtable `vt`, both doubles 0).
+unsafe fn ctor_vec_member(p: *mut u8, vt: u32) {
+    unsafe {
+        orig::thiscall0(0x0041_e140, p);
+        wr(p, 8, 0u32);
+        wr(p, 0x10, 0u32);
+        wr(p, 0, vt);
+        wr(p, 0xc, 0u32);
+        wr(p, 0x14, 0u32);
+    }
+}
+
+/// 0x00403450 (thiscall, ret 4): animal constructor for hunt `hunt` (field_58): position
+/// (+0x08), heading (+0x20), path (+0x38) and three more vectors (+0x98, +0xb0, +0xc8),
+/// vtable 0x441518, state 4 (field_60), field_84 = -1, the rest cleared; +0x98 starts as
+/// a copy of the position (0x403610).
+pub unsafe extern "thiscall" fn ctor_animal(this: *mut u8, hunt: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_e140, this);
+        ctor_vec_member(this.add(8), 0x0044_1560);
+        ctor_vec_member(this.add(0x20), 0x0044_1548);
+        orig::thiscall0(0x0040_36a0, this.add(0x38));
+        wr(this, 0, 0x0044_1530u32);
+        for o in [0x50, 0x10, 0x18, 0x14, 0x1c, 0x28, 0x30, 0x2c, 0x34, 0x40, 0x48, 0x44, 0x4c] {
+            wr(this, o, 0u32);
+        }
+        ctor_vec_member(this.add(0x98), 0x0044_1560);
+        ctor_vec_member(this.add(0xb0), 0x0044_1560);
+        ctor_vec_member(this.add(0xc8), 0x0044_1560);
+        wr(this, 0xe0, 0u32);
+        wr(this, 0, 0x0044_1518u32);
+        wr(this, 0xe4, 0u32);
+        wr(this, 0x74, 0u32);
+        wr(this, 0x60, 4u32);
+        wr(this, 0x58, hunt);
+        for o in [0x88, 0x90, 0xec, 0xe8] {
+            wr(this, o, 0u32);
+        }
+        let mut tmp = [0u32; 6];
+        orig::thiscall2(0x0040_3610, this.add(0x98), tmp.as_mut_ptr() as u32, this.add(8) as u32);
+        orig::thiscall0(0x0041_e110, tmp.as_mut_ptr() as *mut u8);
+        for o in [0x64, 0x68, 0x7c, 0x80, 0x5c, 0x6c] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x84, -1i32);
+    }
+    this
+}
+
+/// 0x00415860 (thiscall, ret 12): window procedure of the trophy room (until field_3c is
+/// set everything goes to the base, vfunc_a8): WM_PAINT only validates; WM_ERASEBKGND is
+/// swallowed; a click (NM_CLICK) on control 0 or Esc leaves (0x406b50(4)); a click on
+/// control 10 clears the records and rebuilds the room; F10 goes to the game (0x406410);
+/// mouse movement takes the focus off the two buttons (+0x4c, +0x50) and calls Default.
+pub unsafe extern "thiscall" fn trophy_room_wndproc(this: *mut u8, msg: u32, wp: u32, lp: u32) -> u32 {
+    unsafe {
+        let base = |m: u32, w: u32, l: u32| {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(this, 0xa8));
+            f(this, m, w, l)
+        };
+        if rd::<u32>(this, 0x3c) == 0 {
+            return base(msg, wp, lp);
+        }
+        let hwnd = || if this.is_null() { 0 } else { rd::<u32>(this, 0x1c) };
+        match msg {
+            0xf => {
+                let mut rc = [0i32; 4];
+                let get: unsafe extern "system" fn(u32, *mut i32, i32) -> i32 = transmute(orig::import(0x0045_3a34));
+                if get(rd(this, 0x1c), rc.as_mut_ptr(), 0) != 0 {
+                    let val: unsafe extern "system" fn(u32, *const i32) -> i32 = transmute(orig::import(0x0045_3a38));
+                    val(rd(this, 0x1c), rc.as_ptr());
+                }
+                return 0;
+            }
+            0x14 => return 1,
+            0x4e => {
+                if lp != 0 && rd::<i32>(lp as *const u8, 8) == -2 {
+                    if wp == 0 {
+                        orig::thiscall1(0x0040_6b50, rd(this, 0x44), 4);
+                    } else if wp == 0xa {
+                        orig::thiscall0(0x0041_4810, this);
+                        let g: *mut u8 = rd(this, 0x44);
+                        orig::thiscall0(0x0041_6e90, g.add(0xac));
+                        orig::thiscall0(0x0041_5630, this);
+                        let g: *const u8 = rd(this, 0x44);
+                        let d: *const u8 = rd(g, 0x80);
+                        orig::thiscall0(0x0041_c5b0, rd(d, 0x2e4));
+                        orig::thiscall1(0x0041_b6f0, rd(this, 0x4c), 0);
+                        orig::thiscall1(0x0041_b6f0, rd(this, 0x50), 0);
+                    }
+                }
+            }
+            0x100 => {
+                if wp == 0x1b {
+                    orig::thiscall1(0x0040_6b50, rd(this, 0x44), 4);
+                }
+            }
+            0x104 => {
+                if wp == 0x79 {
+                    orig::thiscall4(0x0040_6410, rd(this, 0x44), hwnd(), 0x104, 0x79, lp);
+                }
+            }
+            0x200 => {
+                let send: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3a50));
+                let b: *const u8 = rd(this, 0x4c);
+                send(rd(b, 0x1c), 8, hwnd(), 0);
+                let b: *const u8 = rd(this, 0x50);
+                send(rd(b, 0x1c), 8, hwnd(), 0);
+                orig::thiscall0(0x0043_5e13, this);
+            }
+            _ => {}
+        }
+        base(msg, wp, lp)
+    }
+}
