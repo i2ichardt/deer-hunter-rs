@@ -4403,3 +4403,135 @@ pub unsafe extern "thiscall" fn dtor_40ece0(this: *mut u8) -> u32 {
         dtor_41a4a0(this)
     }
 }
+
+// --- batch 30 --------------------------------------------------------------------------
+
+/// 0x00412590 (thiscall): panel destructor: vtable 0x441e88, deletes the children at
+/// +0x90, +0x8c, +0x98, +0x94, +0x9c, +0xa0, then base 0x41a4a0.
+pub unsafe extern "thiscall" fn dtor_412590(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1e88u32);
+        for o in [0x90, 0x8c, 0x98, 0x94, 0x9c, 0xa0] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        dtor_41a4a0(this)
+    }
+}
+
+/// 0x00417250 (thiscall, ret 8): sets this sprite's scale (double, ignored when below 0):
+/// stores it at +0xf8, re-applies the frame size (0x4173b0 with vfunc_94 and vfunc_98),
+/// marks the old and new rectangles dirty and tells the listener field_18.
+pub unsafe extern "thiscall" fn set_scale(this: *mut u8, scale: f64) {
+    unsafe {
+        let mut old = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, old.as_mut_ptr());
+        let scr: *mut u8 = rd(this, 0x8c);
+        if !scr.is_null() {
+            mark_dirty(scr, old.as_mut_ptr(), 0);
+        }
+        if !(scale >= 0.0) {
+            return;
+        }
+        let f98: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x98));
+        let b = f98(this);
+        let f94: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x94));
+        let a = f94(this);
+        wr(this, 0xf8, scale);
+        orig::thiscall2(0x0041_73b0, this, a, b);
+        let mut new = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, new.as_mut_ptr());
+        let scr: *mut u8 = rd(this, 0x8c);
+        if !scr.is_null() {
+            mark_dirty(scr, new.as_mut_ptr(), 0);
+        }
+        let l: *mut u8 = rd(this, 0x18);
+        if !l.is_null() {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut i32, *mut i32) -> u32 = transmute(vfn(l, 0x14));
+            f(l, this, 2, old.as_mut_ptr(), new.as_mut_ptr());
+        }
+    }
+}
+
+/// 0x00419a20 (thiscall, ret 4): sets this view's rectangle field_0c to `rc` (allocating it
+/// on first use), re-lays out (0x419ba0), clears field_64, copies the rect into 98..a4 and
+/// sets it as the clipper's clip list (field_74 SetClipList(+0x78)).
+pub unsafe extern "thiscall" fn set_view_rect(this: *mut u8, rc: u32) -> u32 {
+    unsafe {
+        let copy: unsafe extern "system" fn(u32, u32) -> i32 = transmute(orig::import(0x0045_39ec));
+        let cur: u32 = rd(this, 0x0c);
+        if cur != 0 {
+            copy(cur, rc);
+        } else {
+            let p = orig::cdecl1(0x0043_31a5, 0x10);
+            if p != 0 {
+                copy(p, rc);
+            }
+            wr(this, 0x0c, p);
+        }
+        orig::thiscall0(0x0041_9ba0, this);
+        wr(this, 0x64, 0u32);
+        let r: *const u32 = rd(this, 0x0c);
+        wr(this, 0x98, *r);
+        wr(this, 0xa0, *r.add(2));
+        wr(this, 0x9c, *r.add(1));
+        wr(this, 0xa4, *r.add(3));
+        let cl: *mut u8 = rd(this, 0x74);
+        let set: unsafe extern "system" fn(*mut u8, *mut u8, u32) -> u32 = transmute(vfn(cl, 0x1c));
+        set(cl, this.add(0x78), 0)
+    }
+}
+
+/// 0x00414130 (thiscall): closes this dialog: hides it (field_3c = 0), resumes the hunt
+/// (app field_40 -> field_08, 0x40b4c0), deletes field_68, shows the mouse cursor again and
+/// frees it (ClipCursor(NULL)), resets the two buttons of field_48 (0x41fb00(0) when set),
+/// 0x416e90 on the app's +0xac, deletes field_54 and field_58 and runs 0x413b60; returns 1.
+pub unsafe extern "thiscall" fn close_414130(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall1(0x0043_5daa, this, 0);
+        wr(this, 0x3c, 0u32);
+        let app: *const u8 = rd(this, 0x40);
+        orig::thiscall0(0x0040_b4c0, rd(app, 8));
+        let p: *mut u8 = rd(this, 0x68);
+        if !p.is_null() {
+            vdelete(p);
+        }
+        wr(this, 0x68, 0u32);
+        let show: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_39f4));
+        while show(1) < 0 {}
+        let clip: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_39f8));
+        clip(0);
+        for o in [0x98, 0x94] {
+            let w: *const u8 = rd(this, 0x48);
+            let b: *mut u8 = rd(w, o);
+            if rd::<u32>(b, 0x7c) != 0 {
+                orig::thiscall1(0x0041_fb00, b, 0);
+            }
+        }
+        let app: *mut u8 = rd(this, 0x40);
+        orig::thiscall0(0x0041_6e90, app.add(0xac));
+        for o in [0x54, 0x58] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            wr(this, o, 0u32);
+        }
+        orig::thiscall0(0x0041_3b60, this);
+    }
+    1
+}
+
+/// 0x0041d990 (thiscall, ret 4): DirectDraw error hook left from a stripped switch: hands
+/// `hr` back, remapped by 0x7789fe84 between DDERR codes 0x88760168 and 0x88760190.
+pub unsafe extern "thiscall" fn dd_error(_this: *mut u8, hr: i32) -> i32 {
+    if (0x8876_0168u32 as i32) < hr && hr < (0x8876_0190u32 as i32) {
+        hr.wrapping_add(0x7789_fe84)
+    } else {
+        hr
+    }
+}

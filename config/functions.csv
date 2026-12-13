@@ -296,7 +296,7 @@ address,size,status,name,notes
 0x004123b0,291,todo,,
 0x004124e0,129,ported,ctor_4124e0,"(thiscall, ret 16): panel constructor: vtable 0x441e88, setup 0x4123b0(a, b, c, d)."
 0x00412570,30,ported,sdd_00412570,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x412590,"
-0x00412590,176,todo,,
+0x00412590,176,ported,dtor_412590,"(thiscall): panel destructor: vtable 0x441e88, deletes the children at"
 0x00412640,412,todo,,
 0x004127dd,243,junk,,not a function start (analysis leftover)
 0x004128d0,862,todo,,
@@ -314,7 +314,7 @@ address,size,status,name,notes
 0x00413b60,11,ported,child48_435daa,(thiscall): `this->field_48->fn_435daa(0)`.
 0x00413b70,1331,todo,,
 0x004140b0,113,ported,open_4140b0,(thiscall): opens this panel: resets the hunter's state (field_40->field_08
-0x00414130,177,todo,,
+0x00414130,177,ported,close_414130,"(thiscall): closes this dialog: hides it (field_3c = 0), resumes the hunt"
 0x004141f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4420a0 (MFC GetRuntimeClass).
 0x00414200,34,ported,clear_414200,"(thiscall): `field_5c = -1`, clears fields 3c..58."
 0x00414230,73,ported,ctor_414230,"(thiscall): constructor: base 0x41bd50, vtable 0x4420b8, init 0x414200."
@@ -368,7 +368,7 @@ address,size,status,name,notes
 0x004170e0,112,ported,ctor_4170e0,"(thiscall, ret 24): sprite constructor: base 0x4179f0, vtable 0x4422e8, init"
 0x00417150,79,ported,dtor_417150,"(thiscall): destructor: vtable 0x4422e8, frees its frames (0x4180f0), base 0x417bd0."
 0x004171a0,167,ported,sprite_rect,"(thiscall, ret 4): this scaled sprite's screen rectangle into `out`: position"
-0x00417250,176,todo,,
+0x00417250,176,ported,set_scale,"(thiscall, ret 8): sets this sprite's scale (double, ignored when below 0)"
 0x00417300,164,ported,place_scaled,"(thiscall, ret 8): places this sprite so its scaled hot spot (field_2c,"
 0x004173b0,18,ported,fwd_417300,"(thiscall, ret 8): forwards to 0x417300 with the same `this` and arguments."
 0x004173d0,977,todo,,
@@ -450,7 +450,7 @@ address,size,status,name,notes
 0x00419920,102,ported,mark_dirty,"(thiscall, ret 8): marks rectangle `rc` dirty on this screen (0x4197d0) when it"
 0x00419990,82,ported,get_rect_419990,"(thiscall, ret 4): sets `rc` to this sprite's rectangle: the size of field_0c's"
 0x004199f0,40,ported,SRegion::GetRect,class name guessed; caller 0x41d260 draw routine
-0x00419a20,176,todo,,
+0x00419a20,176,ported,set_view_rect,"(thiscall, ret 4): sets this view's rectangle field_0c to `rc` (allocating it"
 0x00419ad0,19,ported,set8_refresh,"(thiscall, ret 4): `if (a) { this->field_08 = a; this->fn_419ba0(); }`."
 0x00419af0,162,ported,attach_view,"(thiscall, ret 20): attaches this view to window `a` and surface set `b`;"
 0x00419ba0,497,todo,,
@@ -552,7 +552,7 @@ address,size,status,name,notes
 0x0041d6c0,642,todo,,
 0x0041d950,23,ported,sys_colors_360,"(thiscall): `SetSysColors(4, this->elements_370, this->colors_360)`"
 0x0041d970,23,ported,sys_colors_350,"(thiscall): `SetSysColors(4, this->elements_370, this->colors_350)`."
-0x0041d990,181,todo,,
+0x0041d990,181,ported,dd_error,"(thiscall, ret 4): DirectDraw error hook left from a stripped switch: hands"
 0x0041da50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442840 (MFC GetRuntimeClass).
 0x0041da60,8,ported,field +0x7c = 0,`this->field_7c = 0`.
 0x0041da70,30,ported,sdd_0041da70,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41db40,"
