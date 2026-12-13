@@ -92,7 +92,7 @@ address,size,status,name,notes
 0x00404de0,392,ported,set_deer_anim,"(thiscall, ret 8): switches this deer to animation `anim` (looping when"
 0x00404f70,1063,todo,,
 0x004053a0,401,ported,deer_in_view,(thiscall): 1 when the deer is in front of the hunter (field_58): the angle
-0x00405540,580,todo,,
+0x00405540,580,ported,pick_deer_anim,(thiscall): picks the deer's animation (0x404de0) from its mode (field_74
 0x00405790,73,ported,drop_sprite_405790,(thiscall): removes this object's sprite (field_5c) from the scene list
 0x004057e0,624,todo,,
 0x00405a50,556,ported,facing_cosine,(thiscall): how squarely the hunter faces this deer: the cosine between the
@@ -200,7 +200,7 @@ address,size,status,name,notes
 0x0040c220,39,ported,relative_dir,"(thiscall): the wind direction relative to the hunter's facing, 0..7"
 0x0040c250,174,ported,nearest_animal,"(thiscall): like `nearest_object`, over the objects iterated with 0x40b930 /"
 0x0040c300,162,ported,nearest_object,(thiscall): the object (iterated with 0x40b9b0 / 0x40b9d0) nearest to the
-0x0040c3b0,584,todo,,
+0x0040c3b0,584,ported,hunt_frame,"(thiscall, ret 4): the hunt's per-frame update of the hunter: frame time"
 0x0040c600,80,ported,any_4057e0,"(thiscall, ret 12): true when any object in the list (0x40b9b0 / 0x40b9d0)"
 0x0040c650,87,ported,best_facing,"(thiscall): the object in the list whose score (0x405a50, a double) is highest"
 0x0040c6b0,32,ported,each_405790,(thiscall): calls 0x405790 on every item of the list at field_30.
@@ -320,7 +320,7 @@ address,size,status,name,notes
 0x00414230,73,ported,ctor_414230,"(thiscall): constructor: base 0x41bd50, vtable 0x4420b8, init 0x414200."
 0x00414280,30,ported,sdd_00414280,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4142a0,"
 0x004142a0,107,ported,dtor_4142a0,"(thiscall): destructor: vtable 0x4420b8, frees its parts (0x4147d0), deletes"
-0x00414310,564,todo,,
+0x00414310,564,ported,open_trophy_room,"(thiscall, ret 8): opens the trophy room window for owner `parent`"
 0x00414544,9,junk,,not a function start (analysis leftover)
 0x004145f0,469,ported,show_trophy_backdrop,(thiscall): shows the trophy room backdrop: loads bitmap resource 0x92
 0x004147d0,61,ported,free_parts_4147d0,"(thiscall): empties the object list at field_44 + 0xac, then deletes the"

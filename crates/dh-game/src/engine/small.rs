@@ -10150,3 +10150,211 @@ pub unsafe extern "thiscall" fn draw_map_points(this: *mut u8, bank: *const u8, 
         }
     }
 }
+
+// --- batch 70 --------------------------------------------------------------------------
+
+/// Makes one of the trophy room's corner buttons: a picture sprite (image `img`) at
+/// (x, 475 - height) or, with `right`, right-aligned to 635, on layer 0x2e4 of the room
+/// view, and a 0x7c-byte button (0x41b300, id `id`) over it with sounds 0x8d / 0x8c.
+unsafe fn trophy_button(this: *mut u8, img: u32, id: u32, right: bool) -> *mut u8 {
+    unsafe {
+        let g: *const u8 = rd(this, 0x44);
+        let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+        let s = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+            f(m, 0, 0, 0, rd(g, 0xa8), img, rd(g, 0x124))
+        };
+        let fr: *const i32 = rd(s, 0x74);
+        let h = if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) };
+        if right {
+            let w = if fr.is_null() { 0 } else { *fr.add(3) - *fr.add(1) };
+            move_sprite_to(s, 0x27b - w, 0x1db - h);
+        } else {
+            move_sprite_to(s, 5, 0x1db - h);
+        }
+        let g: *const u8 = rd(this, 0x44);
+        let d: *const u8 = rd(g, 0x80);
+        orig::thiscall2(0x0041_7c60, s, rd(d, 0x2e4), rd(g, 0x118));
+        let m = orig::cdecl1(0x0043_31a5, 0x7c) as *mut u8;
+        let b = if m.is_null() {
+            m
+        } else {
+            let g: *const u8 = rd(this, 0x44);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut u8, *mut u8, u32, u32, u32) -> *mut u8 = transmute(0x0041_b300usize);
+            f(m, rd(g, 0x80), 0xe, s, this, id, rd(g, 0x128), 0)
+        };
+        b
+    }
+}
+
+/// 0x00414310 (thiscall, ret 8): opens the trophy room window for owner `parent`
+/// (field_40) and game `g` (field_44): a full-screen WS_POPUP "Trophy Room" window with
+/// cursor 0x68, then the two buttons: "clear" (image 0xa, id 10) at the bottom left in
+/// field_50 and "exit" (image 0, id 0) at the bottom right in field_4c. 0 when the window
+/// cannot be made. (The function list ends it early at 0x414544; it runs to 0x4145f0.)
+pub unsafe extern "thiscall" fn open_trophy_room(this: *mut u8, parent: u32, g: u32) -> u32 {
+    unsafe {
+        wr(this, 0x44, g);
+        wr(this, 0x40, parent);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        wr(this, 0x48, rd::<u32>(state(), 4));
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+        let cur = load(rd(state(), 8), 0x68);
+        let metric: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_3a00));
+        let cy = metric(1);
+        let cx = metric(0);
+        let rc: [i32; 4] = [0, 0, cx, cy];
+        let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
+        let cls = reg(3, cur, 0, 0);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, *const i32, u32, u32, u32) -> u32 = transmute(0x0041_bda0usize);
+        if create(this, 0, cls, 0x0044_b354, 0x8000_0000, rc.as_ptr(), parent, 0, 0) == 0 {
+            return 0;
+        }
+        let b = trophy_button(this, 0xa, 0xa, false);
+        wr(this, 0x50, b as u32);
+        orig::thiscall2(0x0041_b4e0, b, 8, 0x8d);
+        orig::thiscall2(0x0041_b4e0, rd(this, 0x50), 4, 0x8c);
+        let b: *mut u8 = rd(this, 0x50);
+        wr(b, 0x58, 0u32);
+        let b = trophy_button(this, 0, 0, true);
+        wr(this, 0x4c, b as u32);
+        orig::thiscall2(0x0041_b4e0, b, 8, 0x8d);
+        orig::thiscall2(0x0041_b4e0, rd(this, 0x4c), 4, 0x8c);
+        let b: *mut u8 = rd(this, 0x4c);
+        wr(b, 0x58, 0u32);
+    }
+    1
+}
+
+/// 0x00405540 (thiscall): picks the deer's animation (0x404de0) from its mode (field_74:
+/// 0 standing, 1 walking, 2 alert, 3 running, 4 down) and the side it shows (field_7c,
+/// 0..7), looping or not; walking flips a coin between animations 1 and 4. Running
+/// with an unknown side uses animation 2.
+pub unsafe extern "thiscall" fn pick_deer_anim(this: *mut u8) {
+    unsafe {
+        let side: u32 = rd(this, 0x7c);
+        let pick: Option<(u32, u32)> = match rd::<u32>(this, 0x74) {
+            0 => {
+                wr(this, 0x6c, 0u32);
+                match side {
+                    0 => Some((5, 0)),
+                    1 => Some((0xa, 0)),
+                    2 => Some((9, 0)),
+                    3 => Some((0xa, 1)),
+                    4 => Some((5, 1)),
+                    5 => Some((8, 1)),
+                    6 => Some((7, 0)),
+                    7 => Some((8, 0)),
+                    _ => None,
+                }
+            }
+            1 => {
+                let r = crt_rand() & 1;
+                let a = if r != 0 { 1 } else { 4 };
+                match side {
+                    0 | 1 | 6 | 7 => Some((a, 0)),
+                    2..=5 => Some((a, 1)),
+                    _ => None,
+                }
+            }
+            2 => match side {
+                0 => Some((6, 0)),
+                1 => Some((0xa, 0)),
+                2 => Some((9, 0)),
+                3 => Some((0xa, 1)),
+                4 => Some((6, 1)),
+                5 => Some((8, 1)),
+                6 => Some((7, 0)),
+                7 => Some((8, 0)),
+                _ => None,
+            },
+            3 => match side {
+                0 | 1 | 7 => Some((3, 0)),
+                3..=5 => Some((3, 1)),
+                6 => Some((2, if rd::<u32>(this, 0x80) == 5 { 1 } else { 0 })),
+                _ => Some((2, 0)),
+            },
+            4 => match side {
+                0 | 1 | 6 | 7 => Some((0, 0)),
+                2..=5 => Some((0, 1)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some((anim, looped)) = pick {
+            set_deer_anim(this, anim, looped);
+        }
+    }
+}
+
+/// 0x0040c3b0 (thiscall, ret 4): the hunt's per-frame update of the hunter: frame time
+/// (timeGetTime; +0xc8 now, +0xcc before, +0xd0 the step); once a second a 1-in-1000
+/// chance turns the wind (+0xb8, 8 directions) one step either way; the wind vector
+/// (+0xa8/+0xb0) follows it; the hunter's base speed (+0xc0) is 10, 1 when any animal is
+/// near (0x40b9b0 / 0x40b9d0, +0xd8 set), or 125 when `run` and not 0x40b170; then the
+/// hunter moves (0x40adb0) and every animal in the list at +0x2c steps (0x403890).
+pub unsafe extern "thiscall" fn hunt_frame(this: *mut u8, run: u32) {
+    unsafe {
+        wr(this, 0xcc, rd::<u32>(this, 0xc8));
+        let mut wind: i32 = rd(this, 0xb8);
+        let time: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
+        let now = time();
+        wr(this, 0xc8, now);
+        wr(this, 0xd0, now.wrapping_sub(rd(this, 0xcc)));
+        if now.wrapping_sub(rd(this, 0xbc)) >= 1000 {
+            if crt_rand() % 1000 == 1 {
+                if crt_rand() % 2 == 1 {
+                    wind += 1;
+                    if wind > 7 {
+                        wind = 0;
+                    }
+                } else {
+                    wind -= 1;
+                    if wind < 0 {
+                        wind = 7;
+                    }
+                }
+                wr(this, 0xb8, wind);
+            }
+            wr(this, 0xbc, rd::<u32>(this, 0xc8));
+        }
+        let v = match rd::<u32>(this, 0xb8) {
+            0 => Some((1.0f64, 0.0f64)),
+            1 => Some((1.0, 1.0)),
+            2 => Some((0.0, 1.0)),
+            3 => Some((-1.0, 1.0)),
+            4 => Some((-1.0, 0.0)),
+            5 => Some((-1.0, -1.0)),
+            6 => Some((0.0, -1.0)),
+            7 => Some((1.0, -1.0)),
+            8 => Some((0.0, 0.0)),
+            _ => None,
+        };
+        if let Some((x, y)) = v {
+            wr(this, 0xa8, x);
+            wr(this, 0xb0, y);
+        }
+        wr(this, 0xc0, 10.0f64);
+        wr(this, 0xd8, 0u32);
+        let mut p = orig::thiscall0(0x0040_b9b0, this) as *const u8;
+        while !p.is_null() {
+            if rd::<u32>(p, 0x90) != 0 {
+                wr(this, 0xc0, 1.0f64);
+                wr(this, 0xd8, 1u32);
+            }
+            p = orig::thiscall0(0x0040_b9d0, this) as *const u8;
+        }
+        if run != 0 && orig::thiscall0(0x0040_b170, rd(this, 0x9c)) == 0 {
+            wr(this, 0xc0, 125.0f64);
+        }
+        orig::thiscall1(0x0040_adb0, rd(this, 0x9c), run);
+        let mut node: *const u8 = rd(this, 0x30);
+        while !node.is_null() {
+            let a: *mut u8 = rd(node, 8);
+            node = rd(node, 0);
+            orig::thiscall0(0x0040_3890, a);
+        }
+    }
+}
