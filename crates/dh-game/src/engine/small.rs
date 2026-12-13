@@ -7113,3 +7113,111 @@ pub unsafe extern "thiscall" fn fit_ctrl_41b6f0(this: *mut u8, _a: u32) -> u32 {
     }
     1
 }
+
+// --- batch 52 --------------------------------------------------------------------------
+
+/// 0x00414810 (thiscall): clears the trophy-room records (when field_44 is set): for each
+/// of "First" .. "Fifth" writes an empty Name and zero Time and Info through the app
+/// (field_48) profile.
+pub unsafe extern "thiscall" fn clear_records(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 0x44) == 0 {
+            return;
+        }
+        for sec in [0x0044_b390u32, 0x0044_b378, 0x0044_b370, 0x0044_b368, 0x0044_b360] {
+            orig::thiscall3(0x0043_9d27, rd(this, 0x48), sec, 0x0044_b1fc, 0x0044_f700);
+            orig::thiscall3(0x0043_9cb2, rd(this, 0x48), sec, 0x0044_b388, 0);
+            orig::thiscall3(0x0043_9cb2, rd(this, 0x48), sec, 0x0044_b380, 0);
+        }
+    }
+}
+
+/// 0x00404590 (thiscall): picks where this deer wanders next (target +0xa0/+0xa8): one
+/// time in five anywhere 1000..8999 on each axis, else up to 250 either way of the old
+/// target; retried until no sign (type 0x13 in the game's object list, field_58) is
+/// within 1000 of it.
+pub unsafe extern "thiscall" fn pick_wander_spot(this: *mut u8) {
+    unsafe {
+        let c250 = *(0x0044_1430usize as *const f64);
+        let c1000 = *(0x0044_1410usize as *const f64);
+        loop {
+            if crt_rand() % 5 == 0 {
+                let y = (crt_rand() % 8000 + 1000) as f64;
+                let x = (crt_rand() % 8000 + 1000) as f64;
+                wr(this, 0xa8, y);
+                wr(this, 0xa0, x);
+            } else {
+                let ox: f64 = rd(this, 0xa0);
+                let oy: f64 = rd(this, 0xa8);
+                let y = (crt_rand() % 500) as f64 + oy - c250;
+                wr(this, 0xa8, y);
+                let x = (crt_rand() % 500) as f64 + ox - c250;
+                wr(this, 0xa0, x);
+            }
+            let mut ok = true;
+            let mut o = orig::thiscall0(0x0040_b970, rd(this, 0x58)) as *const u8;
+            while !o.is_null() {
+                if rd::<u32>(o, 0x28) == 0x13 {
+                    let dx = rd::<f64>(o, 0x10) - rd::<f64>(this, 0xa0);
+                    let dy = rd::<f64>(o, 0x18) - rd::<f64>(this, 0xa8);
+                    let d = (dx * dx + dy * dy).sqrt();
+                    if !(d >= c1000) {
+                        ok = false;
+                    }
+                }
+                o = orig::thiscall0(0x0040_b990, rd(this, 0x58)) as *const u8;
+            }
+            if ok {
+                return;
+            }
+        }
+    }
+}
+
+/// 0x0041a540 (thiscall, ret 20): creates this dialog window ("SDialog Window", arrow
+/// cursor) at `rect` under `parent` with id `id`, then its 0x3c-byte surface sized to the
+/// rect (0x41be90) in field_48 and its 0xa8-byte view on the display's back buffer
+/// (0x4196a0) in field_50, clipped to the rect; keeps the display (field_44) and `flag`
+/// (field_84). 0 when an argument is missing or the window fails.
+pub unsafe extern "thiscall" fn create_dialog(this: *mut u8, disp: *mut u8, parent: u32, rect: *const i32, id: u32, flag: u32) -> u32 {
+    unsafe {
+        if disp.is_null() || parent == 0 || rect.is_null() {
+            return 0;
+        }
+        let mut cur = *(0x0044_f710usize as *const u32);
+        if cur == 0 {
+            let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+            let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+            cur = load(rd(state(), 8), 0x7f00);
+        }
+        let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
+        let cls = reg(0, cur, 0, 0);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, *const i32, u32, u32, u32) -> i32 = transmute(0x0043_3d4busize);
+        if create(this, cls, 0x0044_b594, 0, rect, parent, id, 0) == 0 {
+            return 0;
+        }
+        let old: *mut u8 = rd(this, 0x48);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        let surf = if m.is_null() {
+            0
+        } else {
+            orig::thiscall3(0x0041_be90, m, disp as u32, (*rect.add(2) - *rect) as u32, (*rect.add(3) - *rect.add(1)) as u32)
+        };
+        wr(this, 0x48, surf);
+        let m = orig::cdecl1(0x0043_31a5, 0xa8) as *mut u8;
+        let view = if m.is_null() {
+            0
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, u32, u32, u32, u32) -> u32 = transmute(0x0041_96a0usize);
+            f(m, disp, rd(this, 0x48), rd(disp, 0x2e8), 0, 0, 0)
+        };
+        wr(this, 0x50, view);
+        set_view_rect(view as *mut u8, rect as u32);
+        wr(this, 0x44, disp as u32);
+        wr(this, 0x84, flag);
+    }
+    1
+}

@@ -80,7 +80,7 @@ address,size,status,name,notes
 0x004043f0,238,ported,pick_flee_spot,"(thiscall): picks a spot for this deer to run to, 1000..1999 units away"
 0x004044e0,62,ported,SDeer::RandomTimerElapsed,class guessed from AI state machine caller 0x4038d0
 0x00404520,111,ported,random_spot,(thiscall): puts this deer at a random spot: y (double +0x18) from the first
-0x00404590,332,todo,,
+0x00404590,332,ported,pick_wander_spot,(thiscall): picks where this deer wanders next (target +0xa0/+0xa8): one
 0x004046e0,864,todo,,
 0x00404a40,110,ported,set_length,"(thiscall, ret 8): sets this vector's length to `len` (normalize, then scale;"
 0x00404ab0,86,ported,normalize,"(thiscall): normalizes this 2D vector (doubles +0x08, +0x10); a zero-length"
@@ -324,7 +324,7 @@ address,size,status,name,notes
 0x00414544,9,junk,,not a function start (analysis leftover)
 0x004145f0,469,todo,,
 0x004147d0,61,ported,free_parts_4147d0,"(thiscall): empties the object list at field_44 + 0xac, then deletes the"
-0x00414810,331,todo,,
+0x00414810,331,ported,clear_records,(thiscall): clears the trophy-room records (when field_44 is set): for each
 0x00414960,1253,todo,,
 0x00414e45,751,junk,,not a function start (analysis leftover)
 0x00415150,246,todo,,
@@ -470,7 +470,7 @@ address,size,status,name,notes
 0x0041a410,98,ported,ctor_41a410,"(thiscall): window constructor: base 0x41bd50, a CPtrList member at +0x54"
 0x0041a480,30,ported,sdd_0041a480,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41a4a0,"
 0x0041a4a0,150,ported,dtor_41a4a0,"(thiscall): destructor: vtable 0x442500, empties the list at +0x54, deletes"
-0x0041a540,332,todo,,
+0x0041a540,332,ported,create_dialog,"(thiscall, ret 20): creates this dialog window (""SDialog Window"", arrow"
 0x0041a690,880,todo,,
 0x0041aa00,198,ported,run_modal,"(thiscall): runs this window modally: shows it, then pumps messages"
 0x0041aad0,1820,todo,,
