@@ -5254,3 +5254,176 @@ pub unsafe extern "thiscall" fn project_bearing(this: *mut u8, angle: f64, dist:
         *out.add(1) = ((span as f64 * *scale) as i32).wrapping_add(top);
     }
 }
+
+// --- batch 36 --------------------------------------------------------------------------
+
+/// 0x0041b610 (thiscall, ret 4): sets this button's state (bit flags; 0 just clears
+/// field_3c): plays the state's click sound (field_6c[log2(state)] from the bank field_68)
+/// when it changes, maps it (0x41b510) and, when the mapped state differs, shows the frame
+/// for it (frame index counts the enabled variants in field_40 before it), stores it in
+/// field_3c and redraws (0x41b6f0(0)).
+pub unsafe extern "thiscall" fn set_button_state(this: *mut u8, state: i32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x44) == 0 {
+            return 0;
+        }
+        if state == 0 {
+            wr(this, 0x3c, 0u32);
+            return 0;
+        }
+        let cur: i32 = rd(this, 0x3c);
+        if state != cur && cur != 0 {
+            let mut idx: i32 = -1;
+            let mut v = state;
+            loop {
+                v >>= 1;
+                idx += 1;
+                if v == 0 || v == -1 {
+                    break;
+                }
+            }
+            let bank: *mut u8 = rd(this, 0x68);
+            if idx >= 0 && !bank.is_null() {
+                let id: u32 = rd(this, 0x6c + idx as usize * 4);
+                if id != 0 {
+                    orig::thiscall1(0x0041_9140, bank, id);
+                    orig::thiscall2(0x0041_9300, rd(this, 0x68), rd(this, 0x6c + idx as usize * 4), 0);
+                    orig::thiscall2(0x0041_9030, rd(this, 0x68), rd(this, 0x6c + idx as usize * 4), 0);
+                }
+            }
+        }
+        let s = orig::thiscall1(0x0041_b510, this, state as u32) as i32;
+        if s == rd::<i32>(this, 0x3c) {
+            return s as u32;
+        }
+        let mut frame = 0u32;
+        let found = if s == 1 {
+            true
+        } else {
+            let fl: u32 = rd(this, 0x40);
+            if fl & 1 != 0 {
+                frame = 1;
+            }
+            if s == 4 {
+                true
+            } else {
+                if fl & 4 != 0 {
+                    frame += 1;
+                }
+                if s == 2 {
+                    true
+                } else {
+                    if fl & 2 != 0 {
+                        frame += 1;
+                    }
+                    s == 8
+                }
+            }
+        };
+        if !found {
+            return 0;
+        }
+        orig::thiscall1(0x0041_8130, rd(this, 0x44), frame);
+        wr(this, 0x3c, s);
+        orig::thiscall1(0x0041_b6f0, this, 0)
+    }
+}
+
+/// Vector member init: base 0x41e140, then vtable `vt` and its four fields cleared.
+unsafe fn ctor_vector(p: *mut u8, vt: u32) {
+    unsafe {
+        orig::thiscall0(0x0041_e140, p);
+        for o in [8, 0x10, 0x0c, 0x14] {
+            wr(p, o, 0u32);
+        }
+        wr(p, 0, vt);
+    }
+}
+
+/// 0x0041f120 (thiscall): player constructor: base 0x41e140, vectors at +8 (vtable
+/// 0x441560), +0x20 and +0x38 (0x441548), CString +0x58 = "Player", vtable 0x442bf0,
+/// field_60 = 1, the rest cleared.
+pub unsafe extern "thiscall" fn ctor_player(this: *mut u8) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_e140, this);
+        ctor_vector(this.add(8), 0x0044_1560);
+        ctor_vector(this.add(0x20), 0x0044_1548);
+        ctor_vector(this.add(0x38), 0x0044_1548);
+        orig::thiscall0(0x0043_6087, this.add(0x58));
+        wr(this, 0, 0x0044_2bf0u32);
+        wr(this, 0x50, 0u32);
+        wr(this, 0x54, 0u32);
+        orig::thiscall1(0x0043_62d5, this.add(0x58), 0x0044_b704);
+        wr(this, 0x5c, 0u32);
+        wr(this, 0x60, 1u32);
+    }
+    this
+}
+
+/// 0x00420a00 (thiscall, ret 32): copies a `w` x `h` block of this 8-bit image (from
+/// (sx, sy), pointer by vfunc_2c, stride vfunc_34) to image `dst` at (dx, dy) (0x41c950,
+/// stride 0x41c970), bottom-up rows; pixels equal to `key` are skipped unless key is -1.
+pub unsafe extern "thiscall" fn blit8(this: *mut u8, dst: *mut u8, dx: i32, dy: i32, w: u32, h: u32, sx: i32, sy: i32, key: i32) {
+    unsafe {
+        if w == 0 || h == 0 {
+            return;
+        }
+        let at: unsafe extern "thiscall" fn(*mut u8, i32, i32) -> *const u8 = transmute(vfn(this, 0x2c));
+        let mut s = at(this, sx, sy.wrapping_add(h as i32).wrapping_sub(1));
+        let mut d = orig::thiscall2(0x0041_c950, dst, dx as u32, dy.wrapping_add(h as i32).wrapping_sub(1) as u32) as *mut u8;
+        let stride: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(this, 0x34));
+        let ss = stride(this) as isize;
+        let ds = orig::thiscall0(0x0041_c970, dst) as i32 as isize;
+        if key == -1 {
+            for _ in 0..h {
+                core::ptr::copy(s, d, w as usize);
+                d = d.offset(ds);
+                s = s.offset(ss);
+            }
+            return;
+        }
+        let k = key as u8;
+        for _ in 0..h {
+            for i in 0..w as usize {
+                let px = *s.add(i);
+                if px != k {
+                    *d.add(i) = px;
+                }
+            }
+            s = s.offset(ss);
+            d = d.offset(ds);
+        }
+    }
+}
+
+/// 0x00410990 (thiscall): climbing step: state 2; on first entry creates the effect at
+/// field_0c (0x415f10 with app field_40, sprite field_04 and frames {9, 9, 0x5c, 0x5d});
+/// moves the sprite up 4 pixels and, above y = 429, switches to state 1 with a delay of 6.
+pub unsafe extern "thiscall" fn climb_step(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0x2c, 2u32);
+        if rd::<u32>(this, 0x30) != 2 {
+            let p = orig::cdecl1(0x0043_31a5, 0x28) as *mut u8;
+            let o = if p.is_null() {
+                0
+            } else {
+                let params: [u32; 4] = [9, 9, 0x5c, 0x5d];
+                orig::thiscall3(0x0041_5f10, p, rd(this, 0x40), rd(this, 4), params.as_ptr() as u32)
+            };
+            wr(this, 0x0c, o);
+            wr(this, 0x30, 2u32);
+        }
+        let s: *mut u8 = rd(this, 4);
+        let f94: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+        let x = f94(s);
+        let s: *mut u8 = rd(this, 4);
+        let f98: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+        let y = f98(s) - 4;
+        move_sprite_to(rd(this, 4), x, y);
+        if y < 0x1ad {
+            wr(this, 0x14, 6u32);
+            wr(this, 0x2c, 1u32);
+        }
+        y as u32
+    }
+}

@@ -266,7 +266,7 @@ address,size,status,name,notes
 0x00410780,30,ported,sdd_00410780,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4107a0,"
 0x004107a0,116,ported,dtor_4107a0,"(thiscall): destructor: vtable 0x441d20, removes and deletes sprite field_a0."
 0x00410820,365,todo,,
-0x00410990,216,todo,,
+0x00410990,216,ported,climb_step,(thiscall): climbing step: state 2; on first entry creates the effect at
 0x00410a70,98,ported,slide_down_410a70,(thiscall): lowers this panel 4 px in state 1 or 3; once off screen (y > 510)
 0x00410ae0,347,todo,,
 0x00410c40,298,todo,,
@@ -486,7 +486,7 @@ address,size,status,name,notes
 0x0041b450,130,ported,dtor_41b450,"(thiscall): destructor: vtable 0x442600, 0x433f5a, frees field_4c, deletes the"
 0x0041b4e0,43,ported,set_by_bit,"(thiscall, ret 8): stores `v` in slot log2(mask) of the table at +0x6c"
 0x0041b510,244,todo,,
-0x0041b610,213,todo,,
+0x0041b610,213,ported,set_button_state,"(thiscall, ret 4): sets this button's state (bit flags; 0 just clears"
 0x0041b6f0,326,todo,,
 0x0041b840,1132,todo,,
 0x0041bcad,35,junk,,not a function start (analysis leftover)
@@ -613,7 +613,7 @@ address,size,status,name,notes
 0x0041f0d0,11,ported,destructor (vtable reset),"`*this = vtable 0x442b10`, then the base destructor at 0x41bd90."
 0x0041f0e0,48,ported,fwd_41bda0,"(thiscall, ret 32): forwards its eight arguments to 0x41bda0 (same `this`)."
 0x0041f110,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442bd8 (MFC GetRuntimeClass).
-0x0041f120,214,todo,,
+0x0041f120,214,ported,ctor_player,"(thiscall): player constructor: base 0x41e140, vectors at +8 (vtable"
 0x0041f200,30,ported,sdd_0041f200,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41f220,"
 0x0041f220,133,ported,dtor_41f220,"(thiscall): destructor: vtable 0x442bf0, CString at +0x58, the vectors at"
 0x0041f2b0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442c08 (MFC GetRuntimeClass).
@@ -669,7 +669,7 @@ address,size,status,name,notes
 0x004208f0,41,ported,copy_palette,"(thiscall, ret 12): copies `count` palette entries from `index` of the bitmap"
 0x00420920,138,ported,dib_palette_entries,"(thiscall, ret 12): copies `count` colours from the BGRx table of the bitmap"
 0x004209b0,70,ported,pixel_addr,"(thiscall, ret 8): address of pixel (x, y) in this bottom-up DIB"
-0x00420a00,215,todo,,
+0x00420a00,215,ported,blit8,"(thiscall, ret 32): copies a `w` x `h` block of this 8-bit image (from"
 0x00420ae0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442f38 (MFC GetRuntimeClass).
 0x00420af0,89,ported,ctor_420af0,"(thiscall): constructor: base 0x41e140, vtable 0x442f50, fields 14..1c = 0,"
 0x00420b50,11,ported,destructor (vtable reset),"`*this = vtable 0x442f50`, then the base destructor at 0x420f30."
