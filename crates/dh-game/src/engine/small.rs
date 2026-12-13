@@ -15023,3 +15023,23 @@ pub unsafe extern "thiscall" fn save_trophy_score(this: *mut u8) -> u32 {
         saved
     }
 }
+
+// --- batch 96 --------------------------------------------------------------------------
+
+/// 0x00401240 (thiscall): forwards to 0x406300 on the object at field_c4.
+pub unsafe extern "thiscall" fn fwd_c4_406300(this: *mut u8) -> u32 {
+    unsafe { orig::thiscall0(0x0040_6300, rd::<*mut u8>(this, 0xc4)) }
+}
+
+/// 0x004177b0 (thiscall): draws this sprite with 0x4189b0 only when it is unscaled (the
+/// scale at +0xf8 is exactly 1.0, or NaN as the x87 compare reports it).
+pub unsafe extern "thiscall" fn draw_if_unscaled(this: *mut u8) -> u32 {
+    unsafe {
+        let s: f64 = rd(this, 0xf8);
+        if s == 1.0 || s.is_nan() {
+            orig::thiscall0(0x0041_89b0, this)
+        } else {
+            0
+        }
+    }
+}

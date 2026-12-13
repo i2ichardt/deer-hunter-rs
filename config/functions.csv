@@ -11,7 +11,7 @@ address,size,status,name,notes
 0x00401140,211,ported,init_instance,"(thiscall): CWinApp::InitInstance: registry key ""Sunstorm Interactive"","
 0x00401220,16,ported,delete_401220,"(stdcall, ret 4): `operator delete(p)` (0x4331e1)."
 0x00401230,5,thunk,,jmp 0x43c3e5
-0x00401240,16,todo,,
+0x00401240,16,ported,fwd_c4_406300,(thiscall): forwards to 0x406300 on the object at field_c4.
 0x00401250,37,ported,wait_ms,(cdecl): busy-waits until `ms` milliseconds have passed (GetTickCount).
 0x00401280,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4410f8 (MFC GetRuntimeClass).
 0x00401290,193,ported,ctor_401290,"(thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441120,"
@@ -372,7 +372,7 @@ address,size,status,name,notes
 0x00417300,164,ported,place_scaled,"(thiscall, ret 8): places this sprite so its scaled hot spot (field_2c,"
 0x004173b0,18,ported,fwd_417300,"(thiscall, ret 8): forwards to 0x417300 with the same `this` and arguments."
 0x004173d0,977,ported,draw_sprite_scaled,"(thiscall, ret 12): draws this sprite scaled: (a scale of exactly 1 first"
-0x004177b0,25,todo,,
+0x004177b0,25,ported,draw_if_unscaled,(thiscall): draws this sprite with 0x4189b0 only when it is unscaled (the
 0x004177d0,159,ported,drag_to,"(thiscall, ret 8): when screen point (x, y) is inside this sprite (vfunc_30,"
 0x0041786f,1,junk,,not a function start (analysis leftover)
 0x00417870,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 4]; ret "
