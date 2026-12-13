@@ -1,4 +1,4 @@
-//! Replacement art: sprites from PNG files override the game's SPRITEMAP sprites.
+﻿//! Replacement art: sprites from PNG files override the game's SPRITEMAP sprites.
 //!
 //! The game reads each art DLL's SPRITEMAP with FindResourceA / LoadResource /
 //! LockResource. Those imports are patched: when a SPRITEMAP is locked we hand the game
@@ -92,14 +92,15 @@ unsafe extern "system" fn lock_resource(h: usize) -> *const u8 {
     let data = unsafe { std::slice::from_raw_parts(orig, size) };
     let stem = module_stem(m);
     remember_layout(&stem, data);
-    match patch(&stem, data) {
+    let out = match patch(&stem, data) {
         Some(copy) => {
             let leaked: &'static [u8] = Box::leak(copy.into_boxed_slice());
             with(|s| s.patched.insert(m, leaked));
             leaked.as_ptr()
         }
         None => orig,
-    }
+    };
+    out
 }
 
 fn module_stem(m: usize) -> String {
@@ -110,7 +111,7 @@ fn module_stem(m: usize) -> String {
     file.split('.').next().unwrap_or("").to_ascii_uppercase()
 }
 
-fn mods_dir() -> PathBuf {
+pub fn mods_dir() -> PathBuf {
     std::env::var_os("DH_MODS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("mods"))
 }
 
@@ -160,6 +161,19 @@ fn patch(stem: &str, data: &[u8]) -> Option<Vec<u8>> {
     }
     log::line(&format!("mods: {stem}: {replaced} sprite(s) replaced from {}", dir.display()));
     (replaced > 0).then_some(out)
+}
+
+/// The art DLL that has a sprite with this name and size; among several, the one with
+/// `count` sprites.
+pub fn stem_for_sprite(name: &str, w: u32, h: u32, count: usize) -> Option<String> {
+    let l = LAYOUTS.lock().unwrap();
+    let mut found = l.iter().filter(|l| l.sprites.iter().any(|s| s.0 == name && s.3 == w && s.4 == h));
+    let first = found.next()?;
+    let rest: Vec<_> = found.collect();
+    if rest.is_empty() || first.sprites.len() == count {
+        return Some(first.stem.clone());
+    }
+    rest.iter().find(|l| l.sprites.len() == count).map(|l| l.stem.clone()).or(Some(first.stem.clone()))
 }
 
 /// Where each sprite sits in a sprite map's atlas surface.
@@ -258,7 +272,7 @@ fn sample(px: &[[u8; 4]], w: usize, h: usize, u: f32, v: f32) -> [u8; 4] {
 }
 
 /// Any PNG as RGBA.
-fn load_rgba(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>), String> {
+pub fn load_rgba(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>), String> {
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut dec = png::Decoder::new(std::io::BufReader::new(f));
     dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);

@@ -20,6 +20,7 @@
 #![cfg(target_arch = "x86")]
 
 mod art;
+mod hits;
 mod fake;
 mod hook;
 mod input;
@@ -77,7 +78,8 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
         // Only kernel32 calls here (loader lock is held).
         input::MAIN_TID.store(unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() }, std::sync::atomic::Ordering::Relaxed);
         log::line("--- dh ddraw.dll loaded (Ctrl+Shift+F12 quits the game at any time)");
-        std::panic::set_hook(Box::new(|p| log::line(&format!("PANIC: {p}"))));        hook::install_all();
+        std::panic::set_hook(Box::new(|p| log::line(&format!("PANIC: {p}"))));
+        hook::install_all();
         input::install_iat();
         input::start_watchdog();
     }

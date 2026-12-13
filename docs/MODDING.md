@@ -36,3 +36,8 @@ Limits for now:
 
 `python tools/hd_upscale.py [DLL ...]` makes 4x HD art for every sprite with Real-ESRGAN (`realesrgan-ncnn-vulkan`, expected in `C:\tools\realesrgan`; `--exe` to change). It reads `orig/sprites` (run `dh-sprites export` first) and writes `mods/<DLL>/hd`. All 289 sprites take about 11 minutes on an RTX 5060. Then run the game with `-Scale 2` or higher. The first screen with HD art loads a few seconds slower.
 
+
+## Hit masks
+
+`mods/<DLL>/hit/<SPRITE>.png` changes where a sprite can be hit (any size; stretched over the sprite). Transparent: shots pass through. Red (255, 0, 0): a deer's kill zone. Any other colour: solid (a wounding hit on a deer). Sprites without a mask work as in the original. How the game tests hits: docs/HITS.md. `DH_HITMASKS=0` turns the hooks off.
+

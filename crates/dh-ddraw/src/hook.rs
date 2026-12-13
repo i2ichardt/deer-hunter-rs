@@ -1,4 +1,4 @@
-//! Replace original functions with Rust ones by writing `jmp rel32` over their first bytes.
+﻿//! Replace original functions with Rust ones by writing `jmp rel32` over their first bytes.
 
 use crate::log;
 use core::ffi::c_void;
@@ -69,4 +69,5 @@ pub fn install_all() {
         }
     }
     log::line(&format!("{n} Rust functions active"));
+    crate::hits::install();
 }
