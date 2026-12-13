@@ -6957,3 +6957,159 @@ pub unsafe extern "thiscall" fn read_wave_data(this: *mut u8, dst: *mut u32, max
         n
     }
 }
+
+// --- batch 51 --------------------------------------------------------------------------
+
+/// 0x0041e290 (thiscall, ret 8): loads an image bank from resource `id` (type at
+/// 0x44b644) of `module`: the 0x30-byte header to +4, then field_10 image records of
+/// 0x110 bytes, each into a new 0x114-byte image (0x420f10) appended to the list at +0x34
+/// (after clearing the bank, 0x41e260), and the pixel data (field_1c + field_20 bytes) into
+/// a fresh malloc block at field_50; 1, or 0 when the resource or memory is missing.
+pub unsafe extern "thiscall" fn load_image_bank(this: *mut u8, id: u32, module: u32) -> u32 {
+    unsafe {
+        let find: unsafe extern "system" fn(u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3878));
+        let res = find(module, id & 0xffff, 0x0044_b644);
+        if res == 0 {
+            return 0;
+        }
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3874));
+        let h = load(module, res);
+        if h == 0 {
+            return 0;
+        }
+        let lock: unsafe extern "system" fn(u32) -> *const u8 = transmute(orig::import(0x0045_3860));
+        let mut p = lock(h);
+        core::ptr::copy_nonoverlapping(p, this.add(4), 0x30);
+        let total = rd::<u32>(this, 0x20).wrapping_add(rd(this, 0x1c));
+        let n: u32 = rd(this, 0x10);
+        orig::thiscall0(0x0041_e260, this);
+        p = p.add(0x30);
+        for _ in 0..n {
+            let m = orig::cdecl1(0x0043_31a5, 0x114) as *mut u8;
+            let img = if m.is_null() { m } else { orig::thiscall0(0x0042_0f10, m) as *mut u8 };
+            core::ptr::copy_nonoverlapping(p, img.add(4), 0x110);
+            orig::thiscall1(0x0043_18a8, this.add(0x34), img as u32);
+            p = p.add(0x110);
+        }
+        let old: u32 = rd(this, 0x50);
+        if old != 0 {
+            orig::cdecl1(0x0042_28e0, old);
+        }
+        let px = orig::cdecl1(0x0042_2950, total) as *mut u8;
+        wr(this, 0x50, px as u32);
+        if px.is_null() {
+            return 0;
+        }
+        core::ptr::write_bytes(px, 0, total as usize);
+        core::ptr::copy_nonoverlapping(p, px, total as usize);
+    }
+    1
+}
+
+/// 0x0041d570 (thiscall): brings the display back after losing it (e.g. task switch):
+/// sets the display mode again (field_344/348/34c), restores the front surface and its
+/// back buffer link (0x41c450), the work surface (field_2ec) if lost, redraws the sprites
+/// of layer 0 and 1 into it (vfunc_6c with field_d8 cleared meanwhile), clears both buffers
+/// (0x41c540), repaints (0x41d950) and marks the play area dirty; sets field_380.
+pub unsafe extern "thiscall" fn restore_display(this: *mut u8) {
+    unsafe {
+        let dd: *mut u8 = rd(this, 8);
+        let mode: unsafe extern "system" fn(*mut u8, u32, u32, u32, u32, u32) -> i32 = transmute(vfn(dd, 0x54));
+        if mode(dd, rd(this, 0x344), rd(this, 0x348), rd(this, 0x34c), 0, 0) != 0 {
+            return;
+        }
+        let com = |s: *const u8, slot: usize| -> i32 {
+            let o: *mut u8 = rd(s, 8);
+            let f: unsafe extern "system" fn(*mut u8) -> i32 = transmute(vfn(o, slot));
+            f(o)
+        };
+        if com(rd(this, 0x2e4), 0x6c) != 0 {
+            return;
+        }
+        orig::thiscall1(0x0041_c450, rd(this, 0x2e8), rd(this, 0x2e4));
+        if com(rd(this, 0x2ec), 0x60) != 0 && com(rd(this, 0x2ec), 0x6c) != 0 {
+            return;
+        }
+        let list: *const u8 = rd(this, 0x2f8);
+        if !list.is_null() {
+            let mut node: *const u8 = rd(list, 4);
+            while !node.is_null() {
+                let s: *mut u8 = rd(node, 8);
+                node = rd(node, 0);
+                if rd::<i32>(s, 0xd4) > 1 {
+                    continue;
+                }
+                wr(s, 0xd8, 0u32);
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(s, 0x6c));
+                f(s, 0, rd(this, 0x2ec), 0);
+                wr(s, 0xd8, 1u32);
+            }
+        }
+        orig::thiscall2(0x0041_c540, rd(this, 0x2e4), 0, 0);
+        orig::thiscall2(0x0041_c540, rd(this, 0x2e8), 0, 0);
+        orig::thiscall0(0x0041_d950, this);
+        let v: *mut u8 = rd(this, 0x2f0);
+        if v.is_null() {
+            return;
+        }
+        let mut rc = [0i32; 4];
+        orig::thiscall1(0x0041_99f0, v, rc.as_mut_ptr() as u32);
+        if rd::<u32>(this, 0x338) != 0 {
+            orig::thiscall1(0x0041_cfa0, this, rc.as_mut_ptr() as u32);
+        }
+        if rd::<u32>(this, 0x33c) != 0 {
+            orig::thiscall1(0x0041_d040, this, rc.as_mut_ptr() as u32);
+        }
+        wr(this, 0x380, 1u32);
+    }
+}
+
+/// 0x0041b6f0 (thiscall, ret 4): like `fit_ctrl` for a control whose display is field_48:
+/// fits the window over its sprite (field_44, needs a view and field_3c), and when visible
+/// redraws the sprite and copies its rect to the front surface with BltFast, falling back
+/// to a waiting Blt; 0 when that also fails, else 1.
+pub unsafe extern "thiscall" fn fit_ctrl_41b6f0(this: *mut u8, _a: u32) -> u32 {
+    unsafe {
+        let sp: *mut u8 = rd(this, 0x44);
+        if sp.is_null() || rd::<u32>(sp, 0x8c) == 0 || rd::<u32>(this, 0x3c) == 0 {
+            return 0;
+        }
+        let mut rc = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(sp, 0x30));
+        get(sp, rc.as_mut_ptr());
+        let mv: unsafe extern "thiscall" fn(*mut u8, i32, i32, i32, i32, u32) -> u32 = transmute(0x0043_5d1ausize);
+        mv(this, rc[0], rc[1], rc[2] - rc[0], rc[3] - rc[1], 0);
+        if orig::thiscall0(0x0043_5dd1, this) == 0 {
+            return 1;
+        }
+        let sp: *const u8 = rd(this, 0x44);
+        let d: *const u8 = rd(this, 0x48);
+        orig::thiscall1(0x0041_9ad0, rd(sp, 0x8c), rd(d, 0x2e8));
+        let sp: *const u8 = rd(this, 0x44);
+        orig::thiscall1(0x0041_9da0, rd(sp, 0x8c), rc.as_mut_ptr() as u32);
+        let sp: *mut u8 = rd(this, 0x44);
+        let f84: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(sp, 0x84));
+        f84(sp);
+        let sp: *const u8 = rd(this, 0x44);
+        mark_dirty(rd(sp, 0x8c), rc.as_mut_ptr(), 0);
+        let d: *const u8 = rd(this, 0x48);
+        let back: *const u8 = rd(d, 0x2e8);
+        let front: *const u8 = rd(d, 0x2e4);
+        let dst: *mut u8 = rd(front, 8);
+        let fast: unsafe extern "system" fn(*mut u8, i32, i32, u32, *mut i32, u32) -> i32 = transmute(vfn(dst, 0x1c));
+        if fast(dst, rc[0], rc[1], rd(back, 8), rc.as_mut_ptr(), 0x10) == 0 {
+            return 1;
+        }
+        let mut fx = [0u32; 25];
+        fx[0] = 0x64;
+        let d: *const u8 = rd(this, 0x48);
+        let back: *const u8 = rd(d, 0x2e8);
+        let front: *const u8 = rd(d, 0x2e4);
+        let dst: *mut u8 = rd(front, 8);
+        let blt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(dst, 0x14));
+        if blt(dst, rc.as_ptr(), rd(back, 8), rc.as_ptr(), 0x0100_0000, fx.as_mut_ptr()) != 0 {
+            return 0;
+        }
+    }
+    1
+}

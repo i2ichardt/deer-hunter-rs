@@ -487,7 +487,7 @@ address,size,status,name,notes
 0x0041b4e0,43,ported,set_by_bit,"(thiscall, ret 8): stores `v` in slot log2(mask) of the table at +0x6c"
 0x0041b510,244,ported,button_state_for,"(thiscall, ret 4): the state a button actually takes for requested state"
 0x0041b610,213,ported,set_button_state,"(thiscall, ret 4): sets this button's state (bit flags; 0 just clears"
-0x0041b6f0,326,todo,,
+0x0041b6f0,326,ported,fit_ctrl_41b6f0,"(thiscall, ret 4): like `fit_ctrl` for a control whose display is field_48"
 0x0041b840,1132,todo,,
 0x0041bcad,35,junk,,not a function start (analysis leftover)
 0x0041bcd0,105,ported,move_by,"(thiscall, ret 8): moves the window at field_44 by (dx, dy) (its vfunc_30 gives"
@@ -548,7 +548,7 @@ address,size,status,name,notes
 0x0041d200,85,ported,set_scene_41d200,"(thiscall, ret 4): selects palette/scene `p` (field_340): `p->fn_41ef80(field_2e4)`,"
 0x0041d260,683,todo,,
 0x0041d510,86,ported,shutdown_41d510,(thiscall): shuts the scene down: field_380 = 0 (the original spins forever
-0x0041d570,324,todo,,
+0x0041d570,324,ported,restore_display,(thiscall): brings the display back after losing it (e.g. task switch)
 0x0041d6c0,642,todo,,
 0x0041d950,23,ported,sys_colors_360,"(thiscall): `SetSysColors(4, this->elements_370, this->colors_360)`"
 0x0041d970,23,ported,sys_colors_350,"(thiscall): `SetSysColors(4, this->elements_370, this->colors_350)`."
@@ -572,7 +572,7 @@ address,size,status,name,notes
 0x0041e1d0,30,ported,sdd_0041e1d0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41e1f0,"
 0x0041e1f0,101,ported,dtor_41e1f0,"(thiscall): destructor: vtable 0x4429c0, frees field_50 (CRT), deletes the"
 0x0041e260,44,ported,delete_all_34,(thiscall): deletes every object in the list at +0x34 and empties it.
-0x0041e290,321,todo,,
+0x0041e290,321,ported,load_image_bank,"(thiscall, ret 8): loads an image bank from resource `id` (type at"
 0x0041e3e0,443,todo,,
 0x0041e5a0,142,ported,image_pixel,"(thiscall, ret 12): pixel (palette index) at (x, y) of the image with id `id`"
 0x0041e630,112,ported,palette_entries,"(thiscall, ret 12): copies `count` colours from the BGRx table at field_50"
