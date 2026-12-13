@@ -59,7 +59,7 @@ address,size,status,name,notes
 0x004036f0,120,ported,dtor_4036f0,(thiscall): destructor: vtable 0x441530; the vector members at +0x38 and +0x20
 0x00403770,30,ported,sdd_00403770,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4036f0,"
 0x00403790,30,ported,sdd_00403790,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4037b0,"
-0x004037b0,224,todo,,
+0x004037b0,224,ported,dtor_deer,(thiscall): deer destructor: vtable 0x441518; takes its sprite (field_5c)
 0x00403890,62,ported,deer_tick,(thiscall): per-frame deer update: stamps the time (timeGetTime) in field_e8;
 0x004038d0,728,todo,,
 0x00403bb0,533,todo,,
@@ -340,7 +340,7 @@ address,size,status,name,notes
 0x00415b40,102,ported,ctor_415b40,"(thiscall, ret 16): constructor: vtable 0x442198, setup 0x415bb0(a, b, c, d)."
 0x00415bb0,136,ported,setup_ctrl_415bb0,"(thiscall, ret 16): sets up this control window around sprite `sprite`"
 0x00415c40,125,ported,dtor_415c40,"(thiscall): destructor: vtable 0x442198 (frees +0x48, owned window +0x44)."
-0x00415cc0,227,todo,,
+0x00415cc0,227,ported,fit_ctrl,"(thiscall, ret 4): fits this control window over its sprite (field_44,"
 0x00415db0,144,ported,show_view_state,"(thiscall, ret 4): maps view state `s` (0..8) to a frame of this indicator"
 0x00415e40,40,ported,set_frame_redraw,"(thiscall, ret 4): `if (field_44 && field_44->field_78 != a)"
 0x00415e70,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442260 (MFC GetRuntimeClass).
@@ -455,7 +455,7 @@ address,size,status,name,notes
 0x00419af0,162,ported,attach_view,"(thiscall, ret 20): attaches this view to window `a` and surface set `b`;"
 0x00419ba0,497,todo,,
 0x00419da0,233,todo,,
-0x00419e90,229,todo,,
+0x00419e90,229,ported,copy_rect,"(thiscall, ret 12): copies `src` of the source surface (field_04 -> +8) to"
 0x00419f80,310,todo,,
 0x0041a0c0,300,todo,,
 0x0041a1f0,24,ported,child70_v14,"(thiscall): `if (this->field_70) this->field_70->vfunc_14(0, 2, this->field_0c, this->field_0c)`."
@@ -652,7 +652,7 @@ address,size,status,name,notes
 0x0041ffd0,92,ported,ctor_41ffd0,"(thiscall): DIB constructor: base 0x420f50, vtable 0x442ed0, no bits yet"
 0x00420030,30,ported,sdd_00420030,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x420050,"
 0x00420050,57,ported,dtor_420050,"(thiscall): destructor: vtable 0x442ed0; frees field_0c, and field_10 when it"
-0x00420090,231,todo,,
+0x00420090,231,ported,create_dib8,"(thiscall, ret 8): makes this an empty `w` x `h` 8-bit DIB: frees the old"
 0x00420180,501,todo,,
 0x00420380,360,todo,,
 0x004204f0,13,ported,fwd_420500,(thiscall): `fn_420500(this->field_0c)` (cdecl).

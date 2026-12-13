@@ -5547,3 +5547,159 @@ pub unsafe extern "thiscall" fn replace_image(this: *mut u8, id: u32, index: i32
     }
     1
 }
+
+// --- batch 38 --------------------------------------------------------------------------
+
+/// 0x004037b0 (thiscall): deer destructor: vtable 0x441518; takes its sprite (field_5c)
+/// off the app's sprite list (global 0x44f6ec + 0xac) and deletes it, destroys the members
+/// at +0xc8, +0xb0, +0x98 (0x41e110), then the base part (`dtor_4036f0`).
+pub unsafe extern "thiscall" fn dtor_deer(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1518u32);
+        let s: *mut u8 = rd(this, 0x5c);
+        let app = *(0x0044_f6ecusize as *const *mut u8);
+        if !s.is_null() && !app.is_null() {
+            let r = remove_sprite(app.add(0xac), s) as *mut u8;
+            if !r.is_null() {
+                vdelete(r);
+            }
+        }
+        for o in [0xc8, 0xb0, 0x98] {
+            orig::thiscall0(0x0041_e110, this.add(o));
+        }
+        dtor_4036f0(this)
+    }
+}
+
+/// 0x00415cc0 (thiscall, ret 4): fits this control window over its sprite (field_44,
+/// CWnd::MoveWindow to the sprite's rect) and, when visible, redraws it: the view
+/// (sprite field_8c) gets the display's back surface (field_3c +0x2e8, 0x419ad0), the
+/// rect is refreshed (0x419da0, sprite vfunc_84, dirty) and copied to the front surface
+/// with BltFast (DDBLTFAST_WAIT); 1, or 0 without a sprite or view.
+pub unsafe extern "thiscall" fn fit_ctrl(this: *mut u8, _a: u32) -> u32 {
+    unsafe {
+        let sp: *mut u8 = rd(this, 0x44);
+        if sp.is_null() || rd::<u32>(sp, 0x8c) == 0 {
+            return 0;
+        }
+        let mut rc = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(sp, 0x30));
+        get(sp, rc.as_mut_ptr());
+        let mv: unsafe extern "thiscall" fn(*mut u8, i32, i32, i32, i32, u32) -> u32 = transmute(0x0043_5d1ausize);
+        mv(this, rc[0], rc[1], rc[2] - rc[0], rc[3] - rc[1], 0);
+        if orig::thiscall0(0x0043_5dd1, this) == 0 {
+            return 1;
+        }
+        let sp: *const u8 = rd(this, 0x44);
+        let d: *const u8 = rd(this, 0x3c);
+        orig::thiscall1(0x0041_9ad0, rd(sp, 0x8c), rd(d, 0x2e8));
+        let sp: *const u8 = rd(this, 0x44);
+        orig::thiscall1(0x0041_9da0, rd(sp, 0x8c), rc.as_mut_ptr() as u32);
+        let sp: *mut u8 = rd(this, 0x44);
+        let f84: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(sp, 0x84));
+        f84(sp);
+        let sp: *const u8 = rd(this, 0x44);
+        mark_dirty(rd(sp, 0x8c), rc.as_mut_ptr(), 0);
+        let d: *const u8 = rd(this, 0x3c);
+        let back: *const u8 = rd(d, 0x2e8);
+        let front: *const u8 = rd(d, 0x2e4);
+        let dst: *mut u8 = rd(front, 8);
+        let blt: unsafe extern "system" fn(*mut u8, i32, i32, u32, *mut i32, u32) -> i32 = transmute(vfn(dst, 0x1c));
+        blt(dst, rc[0], rc[1], rd(back, 8), rc.as_mut_ptr(), 0x10);
+    }
+    1
+}
+
+/// 0x00419e90 (thiscall, ret 12): copies `src` of the source surface (field_04 -> +8) to
+/// the target surface (field_08 -> +8) at (x, y): BltFast with flags field_68, falling back
+/// to Blt with flags field_6c; on DDERR_SURFACELOST restores the source (0x41c6e0) and
+/// retries while that reports 0; other errors go to the error hook.
+pub unsafe extern "thiscall" fn copy_rect(this: *mut u8, src: *const i32, x: i32, y: i32) {
+    unsafe {
+        let w = *src.add(2) - *src;
+        let h = *src.add(3) - *src.add(1);
+        if w == 0 || h == 0 {
+            return;
+        }
+        const LOST: i32 = 0x8876_01c2u32 as i32;
+        loop {
+            let t: *const u8 = rd(this, 8);
+            let dst: *mut u8 = rd(t, 8);
+            let s: *const u8 = rd(this, 4);
+            let fast: unsafe extern "system" fn(*mut u8, i32, i32, u32, *const i32, u32) -> i32 = transmute(vfn(dst, 0x1c));
+            let mut hr = fast(dst, x, y, rd(s, 8), src, rd(this, 0x68));
+            if hr == 0 {
+                return;
+            }
+            if hr != LOST {
+                let rc: [i32; 4] = [x, y, x - *src + *src.add(2), y + *src.add(3) - *src.add(1)];
+                let mut fx = [0u32; 25];
+                fx[0] = 0x64;
+                let t: *const u8 = rd(this, 8);
+                let dst: *mut u8 = rd(t, 8);
+                let s: *const u8 = rd(this, 4);
+                let blt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(dst, 0x14));
+                hr = blt(dst, rc.as_ptr(), rd(s, 8), src, rd(this, 0x6c), fx.as_mut_ptr());
+                if hr == 0 {
+                    return;
+                }
+                if hr != LOST {
+                    let s: *const u8 = rd(this, 4);
+                    dd_error(rd(s, 0x24), hr);
+                    return;
+                }
+            }
+            if orig::thiscall0(0x0041_c6e0, rd(this, 4)) != 0 {
+                return;
+            }
+        }
+    }
+}
+
+/// 0x00420090 (thiscall, ret 8): makes this an empty `w` x `h` 8-bit DIB: frees the old
+/// header (field_0c) and owned bits (field_10 when field_14), allocates a BITMAPINFO with a
+/// grey ramp palette and 4-byte aligned rows; 1, or 0 when out of memory.
+pub unsafe extern "thiscall" fn create_dib8(this: *mut u8, w: i32, h: i32) -> u32 {
+    unsafe {
+        let p: u32 = rd(this, 0x0c);
+        if p != 0 {
+            orig::cdecl1(0x0042_28e0, p);
+        }
+        if rd::<u32>(this, 0x14) != 0 {
+            let b: u32 = rd(this, 0x10);
+            if b != 0 {
+                orig::cdecl1(0x0042_28e0, b);
+            }
+        }
+        let bi = orig::cdecl1(0x0042_2950, 0x428) as *mut u8;
+        wr(this, 0x0c, bi as u32);
+        if bi.is_null() {
+            return 0;
+        }
+        let size = ((w + 3) & !3).wrapping_mul(h) as u32;
+        let bits = orig::cdecl1(0x0042_2950, size);
+        wr(this, 0x10, bits);
+        if bits == 0 {
+            orig::cdecl1(0x0042_28e0, rd(this, 0x0c));
+            wr(this, 0x0c, 0u32);
+            return 0;
+        }
+        wr(this, 0x14, 1u32);
+        wr(bi, 0, 0x28u32);
+        wr(bi, 4, w);
+        wr(bi, 8, h);
+        wr(bi, 0x0c, 1u16);
+        wr(bi, 0x0e, 8u16);
+        for o in [0x10, 0x14, 0x18, 0x1c, 0x20, 0x24] {
+            wr(bi, o, 0u32);
+        }
+        for i in 0..256usize {
+            let e = bi.add(0x28 + i * 4);
+            *e.add(2) = i as u8;
+            *e.add(1) = i as u8;
+            *e = i as u8;
+            *e.add(3) = 0;
+        }
+    }
+    1
+}
