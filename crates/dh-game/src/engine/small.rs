@@ -13495,3 +13495,240 @@ pub unsafe extern "thiscall" fn radio_button_wndproc(this: *mut u8, msg: u32, w:
         orig::thiscall3(0x0043_4576, this, msg, w, l)
     }
 }
+
+// --- batch 87 --------------------------------------------------------------------------
+
+/// Deletes a game sub-screen object through its virtual deleting destructor.
+unsafe fn delete_screen(obj: *mut u8) {
+    unsafe {
+        if !obj.is_null() {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32) -> *mut u8 = transmute(vfn(obj, 4));
+            f(obj, 1);
+        }
+    }
+}
+
+/// 0x00406b50 (thiscall, ret 4): the game's screen state machine (field_18). Moves from
+/// the current screen to `next` when that move is allowed, closing what the old screen
+/// owned: 0 boot -> 1 title -> 3 menu; the menu (4) to options 5, trophy room 6, map 7,
+/// hunt 0xa, quit 0xd, pause 0xf; map 7 to hunt-load 0xb, hunt 8 and back; pause (0xf)
+/// resumes to the screen saved in field_1c. Quitting (0xd) hides the window and posts
+/// WM_DESTROY. Always returns 1.
+pub unsafe extern "thiscall" fn set_screen(this: *mut u8, next: u32) -> u32 {
+    unsafe {
+        let go = |this: *mut u8, s: u32| wr(this, 0x18, s);
+        let quit = |this: *mut u8| {
+            let d: *mut u8 = rd(this, 0x80);
+            if !d.is_null() {
+                orig::thiscall0(0x0041_d970, d);
+            }
+            orig::thiscall1(0x0043_5daa, rd(this, 0x6c), 0);
+            let post: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a10));
+            let w: *const u8 = rd(this, 0x6c);
+            post(rd(w, 0x1c), 2, 0, 0);
+            wr(this, 0x18, 0xdu32);
+        };
+        let to_menu = |this: *mut u8, reset_scene: bool| {
+            if reset_scene {
+                orig::thiscall0(0x0040_7590, this);
+            }
+            orig::thiscall0(0x0043_5e13, rd(this, 0x6c));
+            wr(this, 0x40, 0u32);
+            wr(this, 0x18, 4u32);
+        };
+        let pause_from = |this: *mut u8, from: u32| {
+            wr(this, 0x1c, from);
+            wr(this, 0x18, 0xfu32);
+        };
+        let stop_sounds = |this: *mut u8| {
+            orig::thiscall1(0x0041_9190, rd(this, 0x128), 0);
+            orig::thiscall1(0x0041_9190, rd(this, 0x128), 1);
+        };
+        match rd::<u32>(this, 0x18) {
+            0 => {
+                if next == 1 {
+                    go(this, 1);
+                    wr(this, 0x184, 0u32);
+                    wr(this, 0x38, 0u32);
+                }
+            }
+            1 => {
+                if next == 3 {
+                    wr(this, 0x184, 0u32);
+                    wr(this, 0x3c, 0u32);
+                    delete_screen(rd(this, 0xa0));
+                    wr(this, 0xa0, 0u32);
+                    go(this, 3);
+                }
+            }
+            3 => {
+                if next == 0xd {
+                    quit(this);
+                }
+            }
+            4 => {
+                delete_screen(rd(this, 0x90));
+                wr(this, 0x90, 0u32);
+                delete_screen(rd(this, 0x8c));
+                wr(this, 0x8c, 0u32);
+                orig::thiscall0(0x0040_9660, this);
+                orig::thiscall0(0x0043_5e13, rd(this, 0x6c));
+                wr(this, 0x40, 0u32);
+                match next {
+                    5 => {
+                        wr(this, 0x44, 0u32);
+                        go(this, 5);
+                    }
+                    6 => {
+                        wr(this, 0x48, 0u32);
+                        go(this, 6);
+                    }
+                    7 => {
+                        wr(this, 0x4c, 0u32);
+                        go(this, 7);
+                    }
+                    0xa => {
+                        wr(this, 0x18c, 1u32);
+                        wr(this, 0x2c, 1u32);
+                        wr(this, 0x54, 0u32);
+                        go(this, 0xa);
+                    }
+                    0xd => {
+                        orig::thiscall0(0x0040_7590, this);
+                        quit(this);
+                    }
+                    0xf => pause_from(this, 4),
+                    _ => {}
+                }
+            }
+            5 => {
+                orig::thiscall0(0x0041_5ad0, rd(this, 0x70));
+                wr(this, 0x44, 0u32);
+                if next == 4 {
+                    to_menu(this, false);
+                } else if next == 0xf {
+                    pause_from(this, 5);
+                }
+            }
+            6 => {
+                wr(this, 0x48, 0u32);
+                if next == 4 {
+                    let send: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a50));
+                    let b: *const u8 = rd(this, 0x9c);
+                    send(rd(b, 0x1c), 8, main_hwnd(this), 0);
+                    orig::thiscall0(0x0043_5e13, rd(this, 0x6c));
+                    delete_screen(rd(this, 0x94));
+                    wr(this, 0x94, 0u32);
+                    delete_screen(rd(this, 0x98));
+                    wr(this, 0x98, 0u32);
+                    wr(this, 0x40, 0u32);
+                    go(this, 4);
+                } else if next == 0xf {
+                    pause_from(this, 6);
+                }
+            }
+            7 => {
+                orig::thiscall0(0x0041_0640, rd(this, 0x68));
+                wr(this, 0x4c, 0u32);
+                if next == 4 {
+                    to_menu(this, true);
+                } else if next == 0xb {
+                    go(this, 0xb);
+                } else if next == 0xf {
+                    wr(this, 0x2c, 0u32);
+                    pause_from(this, 7);
+                }
+            }
+            8 => {
+                orig::thiscall0(0x0040_ea20, rd(this, 0x60));
+                stop_sounds(this);
+                wr(this, 0x12c, 0u32);
+                wr(this, 0x18c, 0u32);
+                wr(this, 0x2c, 0u32);
+                match next {
+                    4 => {
+                        orig::thiscall0(0x0040_7590, this);
+                        orig::thiscall0(0x0043_5e13, rd(this, 0x6c));
+                        wr(this, 0x40, 0u32);
+                        wr(this, 0x34, 0u32);
+                        go(this, 4);
+                    }
+                    5 => {
+                        wr(this, 0x34, 0u32);
+                        wr(this, 0x44, 0u32);
+                        go(this, 5);
+                    }
+                    7 => {
+                        wr(this, 0x4c, 0u32);
+                        wr(this, 0x34, 0u32);
+                        go(this, 7);
+                    }
+                    0xf => {
+                        wr(this, 0x34, 0u32);
+                        pause_from(this, 0xb);
+                    }
+                    _ => {}
+                }
+            }
+            0xa => {
+                orig::thiscall0(0x0041_4130, rd(this, 0x64));
+                stop_sounds(this);
+                wr(this, 0x12c, 0u32);
+                wr(this, 0x2c, 0u32);
+                wr(this, 0x18c, 0u32);
+                wr(this, 0x54, 0u32);
+                if next == 4 {
+                    to_menu(this, true);
+                } else if next == 0xf {
+                    pause_from(this, 0xa);
+                }
+            }
+            0xb => {
+                wr(this, 0x34, 0u32);
+                if next == 4 {
+                    to_menu(this, true);
+                } else if next == 8 {
+                    wr(this, 0x2c, 1u32);
+                    wr(this, 0x18c, 1u32);
+                    go(this, 8);
+                } else if next == 0xd {
+                    orig::thiscall0(0x0040_7590, this);
+                    quit(this);
+                }
+            }
+            0xf => match next {
+                4 => {
+                    wr(this, 0x40, 0u32);
+                    go(this, 4);
+                }
+                5 => {
+                    wr(this, 0x44, 0u32);
+                    go(this, 5);
+                }
+                6 => {
+                    wr(this, 0x48, 0u32);
+                    go(this, 6);
+                }
+                7 => {
+                    wr(this, 0x4c, 0u32);
+                    go(this, 7);
+                }
+                8 | 0xb => {
+                    wr(this, 0x2c, 1u32);
+                    wr(this, 0x18c, 1u32);
+                    wr(this, 0x34, 0u32);
+                    go(this, 0xb);
+                }
+                0xa => {
+                    wr(this, 0x2c, 1u32);
+                    wr(this, 0x18c, 1u32);
+                    wr(this, 0x54, 0u32);
+                    go(this, 0xa);
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    1
+}
