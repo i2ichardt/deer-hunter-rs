@@ -1057,7 +1057,7 @@ fn screen_pal32() -> [u32; 256] {
 fn hd_block(
     dst: &mut [u32], dst_w: usize, tx: i32, ty: i32, src: Option<(&[u32], usize, usize)>,
     pos: (i32, i32, i32, i32), sr: (i32, i32, i32, i32), old: u8, dst_key: Option<(u8, u8)>, pal: &[u32; 256],
-    keyed: bool,
+    _keyed: bool,
 ) {
     let k = scale();
     let dwk = dst_w * k;
@@ -1077,14 +1077,10 @@ fn hd_block(
             let hy = hy.clamp(0, (s_h * k) as i64 - 1) as usize;
             let v = sbuf[hy * s_w * k + hx];
             let a = v >> 24;
-            if a == 0xFF {
+            if a == 0xFF || v == 0 {
+                // HD art, or (0) the 8-bit pixel shows: copy it as it is.
                 dst[di] = v;
                 continue;
-            }
-            if v == HD_CLEAR || a == 0 {
-                if keyed {
-                    continue;
-                }
             }
             // What is under this pixel: HD art already there, else the 8-bit pixel that
             // was there, unless that is the destination's own transparent colour (a
@@ -1098,7 +1094,7 @@ fn hd_block(
             } else {
                 Some(0xFF00_0000 | pal[old as usize])
             };
-            if v == HD_CLEAR || a == 0 {
+            if v == HD_CLEAR {
                 dst[di] = below.unwrap_or(HD_CLEAR);
                 continue;
             }
