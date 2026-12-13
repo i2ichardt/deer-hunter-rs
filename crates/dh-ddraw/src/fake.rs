@@ -864,12 +864,6 @@ unsafe fn copy_rect_clipped(
             let old = unsafe { *drow.add(tx as usize) };
             let keyed = key.is_some_and(|(lo, hi)| px >= lo && px <= hi);
             if keyed {
-                // Transparent in the 8-bit sprite: the HD art may still reach a little
-                // past its outline (its own edge, not the 8-bit one).
-                if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
-                    hd_block(dh_buf, dst.width as usize, tx, ty, Some((b, src.width as usize, src.height as usize)),
-                        (x, y, dw, dh), sr, old, dst_key, &pal, true);
-                }
                 continue;
             }
             unsafe { *drow.add(tx as usize) = px };
