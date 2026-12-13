@@ -199,3 +199,212 @@ pub unsafe extern "thiscall" fn ctor_41f2c0(this: *mut u8) -> *mut u8 { unsafe {
 pub unsafe extern "thiscall" fn ctor_41f400(this: *mut u8) -> *mut u8 { unsafe { derived_ctor(this, 0x0041_e140, 0x0044_2cc8) } }
 /// 0x00420b90 (thiscall): constructor: base 0x41e140, vtable 0x442f80.
 pub unsafe extern "thiscall" fn ctor_420b90(this: *mut u8) -> *mut u8 { unsafe { derived_ctor(this, 0x0041_e140, 0x0044_2f80) } }
+
+// --- batch 3 ---------------------------------------------------------------------------
+
+use crate::orig::{rd, vfn, wr};
+use core::mem::transmute;
+
+/// 0x00420eb0 (thiscall): constructor: base 0x436619, vtable 0x443028.
+pub unsafe extern "thiscall" fn ctor_420eb0(this: *mut u8) -> *mut u8 { unsafe { derived_ctor(this, 0x0043_6619, 0x0044_3028) } }
+
+/// Pops the next element of an MFC-style linked list whose cursor is at `cur`:
+/// `p = *cur; if (!p) return 0; *cur = p->next; return p->data`.
+unsafe fn list_next(this: *mut u8, cur: usize) -> u32 {
+    unsafe {
+        let p: *const u32 = rd(this, cur);
+        if p.is_null() {
+            return 0;
+        }
+        wr(this, cur, *p);
+        *p.add(2)
+    }
+}
+/// 0x0040b950 (thiscall): next item of the list iterated with cursor field_48.
+pub unsafe extern "thiscall" fn list48_next(this: *mut u8) -> u32 { unsafe { list_next(this, 0x48) } }
+/// 0x0040b990 (thiscall): next item of the list iterated with cursor field_68.
+pub unsafe extern "thiscall" fn list68_next(this: *mut u8) -> u32 { unsafe { list_next(this, 0x68) } }
+/// 0x0040b9d0 (thiscall): next item of the list iterated with cursor field_28.
+pub unsafe extern "thiscall" fn list28_next(this: *mut u8) -> u32 { unsafe { list_next(this, 0x28) } }
+/// 0x0040b930 (thiscall): first item of the list at field_50 (cursor field_48).
+pub unsafe extern "thiscall" fn list48_first(this: *mut u8) -> u32 {
+    unsafe { wr(this, 0x48, rd::<u32>(this, 0x50)); list_next(this, 0x48) }
+}
+/// 0x0040b970 (thiscall): first item of the list at field_70 (cursor field_68).
+pub unsafe extern "thiscall" fn list68_first(this: *mut u8) -> u32 {
+    unsafe { wr(this, 0x68, rd::<u32>(this, 0x70)); list_next(this, 0x68) }
+}
+/// 0x0040b9b0 (thiscall): first item of the list at field_30 (cursor field_28).
+pub unsafe extern "thiscall" fn list28_first(this: *mut u8) -> u32 {
+    unsafe { wr(this, 0x28, rd::<u32>(this, 0x30)); list_next(this, 0x28) }
+}
+
+/// 0x00419ad0 (thiscall, ret 4): `if (a) { this->field_08 = a; this->fn_419ba0(); }`.
+pub unsafe extern "thiscall" fn set8_refresh(this: *mut u8, a: u32) {
+    if a != 0 {
+        unsafe {
+            wr(this, 8, a);
+            orig::thiscall0(0x0041_9ba0, this);
+        }
+    }
+}
+
+/// 0x0040bc00 (thiscall): runs 0x42fb50 then 0x42f9c0 on the member at +0x14.
+pub unsafe extern "thiscall" fn member14_reset(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall0(0x0042_fb50, this.add(0x14));
+        orig::thiscall0(0x0042_f9c0, this.add(0x14))
+    }
+}
+
+/// Calls virtual slot `slot` of `this->field_04` with one argument, if it is set.
+unsafe fn child4_virtual1(this: *const u8, slot: usize, a: u32) {
+    unsafe {
+        let p: *mut u8 = rd(this, 4);
+        if !p.is_null() {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(p, slot));
+            f(p, a);
+        }
+    }
+}
+/// 0x0041c9b0 (thiscall, ret 4): `if (this->field_04) this->field_04->vfunc_4c(a)`.
+pub unsafe extern "thiscall" fn child4_v4c(this: *const u8, a: u32) { unsafe { child4_virtual1(this, 0x4c, a) } }
+/// 0x0041c9e0 (thiscall, ret 4): `if (this->field_04) this->field_04->vfunc_54(a)`.
+pub unsafe extern "thiscall" fn child4_v54(this: *const u8, a: u32) { unsafe { child4_virtual1(this, 0x54, a) } }
+
+/// 0x00417c60 (thiscall, ret 8): `this->field_88 = a; this->field_8c = b`.
+pub unsafe extern "thiscall" fn set_88_8c(this: *mut u8, a: u32, b: u32) {
+    unsafe { wr(this, 0x88, a); wr(this, 0x8c, b); }
+}
+
+unsafe fn set_sys_colors(this: *mut u8, colors: usize) -> u32 {
+    unsafe {
+        let f: unsafe extern "system" fn(i32, *const i32, *const u32) -> u32 = transmute(orig::import(0x0045_39d8));
+        f(4, this.add(0x370) as *const i32, this.add(colors) as *const u32)
+    }
+}
+/// 0x0041d950 (thiscall): `SetSysColors(4, this->elements_370, this->colors_360)`
+/// (restores the desktop colours saved at start-up).
+pub unsafe extern "thiscall" fn sys_colors_360(this: *mut u8) -> u32 { unsafe { set_sys_colors(this, 0x360) } }
+/// 0x0041d970 (thiscall): `SetSysColors(4, this->elements_370, this->colors_350)`.
+pub unsafe extern "thiscall" fn sys_colors_350(this: *mut u8) -> u32 { unsafe { set_sys_colors(this, 0x350) } }
+
+/// 0x0040b510 (thiscall): `if (!this->field_90) return 0; this->field_90->vfunc_28(); return 1`.
+pub unsafe extern "thiscall" fn child90_v28(this: *const u8) -> u32 {
+    unsafe {
+        let p: *mut u8 = rd(this, 0x90);
+        if p.is_null() {
+            return 0;
+        }
+        let f: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(p, 0x28));
+        f(p);
+    }
+    1
+}
+
+/// 0x0041a1f0 (thiscall): `if (this->field_70) this->field_70->vfunc_14(0, 2, this->field_0c, this->field_0c)`.
+pub unsafe extern "thiscall" fn child70_v14(this: *const u8) -> u32 {
+    unsafe {
+        let p: *mut u8 = rd(this, 0x70);
+        if p.is_null() {
+            return 0;
+        }
+        let c: u32 = rd(this, 0x0c);
+        let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32) -> u32 = transmute(vfn(p, 0x14));
+        f(p, 0, 2, c, c)
+    }
+}
+
+/// 0x0040a690 (thiscall): constructor: base 0x41f090, vtable 0x4415f0, `field_3c = 0`.
+pub unsafe extern "thiscall" fn ctor_40a690(this: *mut u8) -> *mut u8 {
+    unsafe { derived_ctor(this, 0x0041_f090, 0x0044_15f0); wr(this, 0x3c, 0u32); }
+    this
+}
+/// 0x0041c750 (thiscall): constructor: base 0x41e140, vtable 0x4427f8, `field_04 = 0`.
+pub unsafe extern "thiscall" fn ctor_41c750(this: *mut u8) -> *mut u8 {
+    unsafe { derived_ctor(this, 0x0041_e140, 0x0044_27f8); wr(this, 4, 0u32); }
+    this
+}
+/// 0x0041fef0 (thiscall): constructor: base 0x41e140, vtable 0x442ea0, `field_04 = field_08 = 0`.
+pub unsafe extern "thiscall" fn ctor_41fef0(this: *mut u8) -> *mut u8 {
+    unsafe { derived_ctor(this, 0x0041_e140, 0x0044_2ea0); wr(this, 4, 0u32); wr(this, 8, 0u32); }
+    this
+}
+/// 0x00420f50 (thiscall): constructor: base 0x41e140, vtable 0x4430b8, `field_04 = field_08 = 0`.
+pub unsafe extern "thiscall" fn ctor_420f50(this: *mut u8) -> *mut u8 {
+    unsafe { derived_ctor(this, 0x0041_e140, 0x0044_30b8); wr(this, 4, 0u32); wr(this, 8, 0u32); }
+    this
+}
+
+/// 0x0040b5c0 (thiscall): `this->field_90 && this->field_90->field_2c == 1`.
+pub unsafe extern "thiscall" fn child90_is1(this: *const u8) -> u32 {
+    unsafe {
+        let p: *const u8 = rd(this, 0x90);
+        (!p.is_null() && rd::<i32>(p, 0x2c) == 1) as u32
+    }
+}
+/// 0x0040b5a0 (thiscall): `!this->field_90 || this->field_90->field_2c == 0`.
+pub unsafe extern "thiscall" fn child90_is0(this: *const u8) -> u32 {
+    unsafe {
+        let p: *const u8 = rd(this, 0x90);
+        (p.is_null() || rd::<i32>(p, 0x2c) == 0) as u32
+    }
+}
+
+/// COM call `p->vtbl[slot](p, a)` where `p = this->field_08->field_08`, if this->field_74
+/// and this->field_08 are set (DirectDraw palette or clipper attach).
+unsafe fn com_attach(this: *const u8, a: u32) {
+    unsafe {
+        if rd::<u32>(this, 0x74) == 0 {
+            return;
+        }
+        let o: *const u8 = rd(this, 8);
+        if o.is_null() {
+            return;
+        }
+        let p: *mut u8 = rd(o, 8);
+        let f: unsafe extern "system" fn(*mut u8, u32) -> u32 = transmute(vfn(p, 0x70));
+        f(p, a);
+    }
+}
+/// 0x0041a380 (thiscall): `surface->vtbl[0x70](surface, this->field_74)` (COM, e.g. SetPalette).
+pub unsafe extern "thiscall" fn attach_74(this: *const u8) { unsafe { com_attach(this, rd(this, 0x74)) } }
+/// 0x0041a3a0 (thiscall): `surface->vtbl[0x70](surface, NULL)` (detaches it again).
+pub unsafe extern "thiscall" fn detach_74(this: *const u8) { unsafe { com_attach(this, 0) } }
+
+/// 0x0041c680 (thiscall): `this->field_08 ? this->field_08->vtbl[0x80](this->field_08, this->field_2c)
+/// : E_FAIL` (COM call, e.g. IDirectDrawSurface::SetClipper/SetPalette).
+pub unsafe extern "thiscall" fn com_80(this: *const u8) -> u32 {
+    unsafe {
+        let p: *mut u8 = rd(this, 8);
+        if p.is_null() {
+            return 0x8000_4005;
+        }
+        let f: unsafe extern "system" fn(*mut u8, u32) -> u32 = transmute(vfn(p, 0x80));
+        f(p, rd(this, 0x2c))
+    }
+}
+
+/// 0x00421500 (thiscall, ret 4): `this->field_04 = mmioOpenA(NULL, info, MMIO_READWRITE)`.
+pub unsafe extern "thiscall" fn mmio_open(this: *mut u8, info: u32) {
+    unsafe {
+        let f: unsafe extern "system" fn(u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3ab8));
+        wr(this, 4, f(0, info, 2));
+    }
+}
+
+/// 0x0040a800 (thiscall, ret 12): `this->vfunc_a8(a, b, c)`.
+pub unsafe extern "thiscall" fn self_va8(this: *mut u8, a: u32, b: u32, c: u32) -> u32 {
+    unsafe {
+        let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(this, 0xa8));
+        f(this, a, b, c)
+    }
+}
+
+/// 0x0041b200 (thiscall, ret 4): `this->list_54.AddTail(p); this->field_70 = this->list_54.tail`.
+pub unsafe extern "thiscall" fn add_tail_54(this: *mut u8, p: u32) {
+    unsafe {
+        orig::thiscall1(0x0043_18a8, this.add(0x54), p);
+        wr(this, 0x70, rd::<u32>(this, 0x58));
+    }
+}

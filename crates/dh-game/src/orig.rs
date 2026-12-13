@@ -38,3 +38,20 @@ pub unsafe fn cdecl1(addr: u32, a: u32) -> u32 {
 pub unsafe fn import(slot: u32) -> usize {
     unsafe { *(slot as usize as *const usize) }
 }
+
+/// Address of virtual function at byte offset `slot` in `obj`'s vtable.
+pub unsafe fn vfn(obj: *const u8, slot: usize) -> usize {
+    unsafe { *((*(obj as *const usize) + slot) as *const usize) }
+}
+
+/// Reads a field of an original object.
+#[inline]
+pub unsafe fn rd<T: Copy>(p: *const u8, off: usize) -> T {
+    unsafe { core::ptr::read_unaligned(p.add(off) as *const T) }
+}
+
+/// Writes a field of an original object.
+#[inline]
+pub unsafe fn wr<T>(p: *mut u8, off: usize, v: T) {
+    unsafe { core::ptr::write_unaligned(p.add(off) as *mut T, v) }
+}

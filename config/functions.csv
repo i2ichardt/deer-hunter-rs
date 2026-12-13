@@ -138,12 +138,12 @@ address,size,status,name,notes
 0x0040a540,209,todo,,
 0x0040a620,93,todo,,
 0x0040a680,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4415d8 (MFC GetRuntimeClass).
-0x0040a690,25,todo,,
+0x0040a690,25,ported,ctor_40a690,"(thiscall): constructor: base 0x41f090, vtable 0x4415f0, `field_3c = 0`."
 0x0040a6b0,30,todo,,
 0x0040a6d0,11,ported,destructor (vtable reset),"`*this = vtable 0x4415f0`, then the base destructor at 0x41f0d0."
 0x0040a6e0,202,todo,,
 0x0040a7b0,66,todo,,
-0x0040a800,26,todo,,
+0x0040a800,26,ported,self_va8,"(thiscall, ret 12): `this->vfunc_a8(a, b, c)`."
 0x0040a820,5,thunk,,jmp 0x433f5a
 0x0040a830,70,todo,,
 0x0040a880,95,todo,,
@@ -167,10 +167,10 @@ address,size,status,name,notes
 0x0040b3a0,285,todo,,
 0x0040b4c0,32,todo,,
 0x0040b4e0,41,todo,,
-0x0040b510,24,todo,,
+0x0040b510,24,ported,child90_v28,(thiscall): `if (!this->field_90) return 0; this->field_90->vfunc_28(); return 1`.
 0x0040b530,112,todo,,
-0x0040b5a0,29,todo,,
-0x0040b5c0,25,todo,,
+0x0040b5a0,29,ported,child90_is0,(thiscall): `!this->field_90 || this->field_90->field_2c == 0`.
+0x0040b5c0,25,ported,child90_is1,(thiscall): `this->field_90 && this->field_90->field_2c == 1`.
 0x0040b5e0,18,ported,child98_19c,(thiscall): `this->field_98 ? this->field_98->field_19c : 0`.
 0x0040b600,18,ported,child98_1a0,(thiscall): `this->field_98 ? this->field_98->field_1a0 : 0`.
 0x0040b620,18,ported,child98_1a4,(thiscall): `this->field_98 ? this->field_98->field_1a4 : 0`.
@@ -182,16 +182,16 @@ address,size,status,name,notes
 0x0040b770,156,todo,,
 0x0040b810,156,todo,,
 0x0040b8b0,118,todo,,
-0x0040b930,22,todo,,
-0x0040b950,19,todo,,
-0x0040b970,22,todo,,
-0x0040b990,19,todo,,
-0x0040b9b0,22,todo,,
-0x0040b9d0,19,todo,,
+0x0040b930,22,ported,list48_first,(thiscall): first item of the list at field_50 (cursor field_48).
+0x0040b950,19,ported,list48_next,(thiscall): next item of the list iterated with cursor field_48.
+0x0040b970,22,ported,list68_first,(thiscall): first item of the list at field_70 (cursor field_68).
+0x0040b990,19,ported,list68_next,(thiscall): next item of the list iterated with cursor field_68.
+0x0040b9b0,22,ported,list28_first,(thiscall): first item of the list at field_30 (cursor field_28).
+0x0040b9d0,19,ported,list28_next,(thiscall): next item of the list iterated with cursor field_28.
 0x0040b9f0,30,todo,,
 0x0040ba10,11,ported,destructor (vtable reset),"`*this = vtable 0x4418c8`, then the base destructor at 0x41f3a0."
 0x0040ba20,470,todo,,
-0x0040bc00,20,todo,,
+0x0040bc00,20,ported,member14_reset,(thiscall): runs 0x42fb50 then 0x42f9c0 on the member at +0x14.
 0x0040bc20,564,todo,,
 0x0040be60,339,todo,,
 0x0040bfc0,213,todo,,
@@ -396,7 +396,7 @@ address,size,status,name,notes
 0x00417ad0,158,todo,,
 0x00417b70,92,todo,,
 0x00417bd0,131,todo,,
-0x00417c60,23,todo,,
+0x00417c60,23,ported,set_88_8c,"(thiscall, ret 8): `this->field_88 = a; this->field_8c = b`."
 0x00417c80,596,todo,,
 0x00417ee0,111,todo,,
 0x00417f50,64,todo,,
@@ -451,19 +451,19 @@ address,size,status,name,notes
 0x00419990,82,todo,,
 0x004199f0,40,ported,SRegion::GetRect,class name guessed; caller 0x41d260 draw routine
 0x00419a20,176,todo,,
-0x00419ad0,19,todo,,
+0x00419ad0,19,ported,set8_refresh,"(thiscall, ret 4): `if (a) { this->field_08 = a; this->fn_419ba0(); }`."
 0x00419af0,162,todo,,
 0x00419ba0,497,todo,,
 0x00419da0,233,todo,,
 0x00419e90,229,todo,,
 0x00419f80,310,todo,,
 0x0041a0c0,300,todo,,
-0x0041a1f0,24,todo,,
+0x0041a1f0,24,ported,child70_v14,"(thiscall): `if (this->field_70) this->field_70->vfunc_14(0, 2, this->field_0c, this->field_0c)`."
 0x0041a210,166,todo,,
 0x0041a2c0,88,todo,,
 0x0041a320,94,todo,,
-0x0041a380,25,todo,,
-0x0041a3a0,26,todo,,
+0x0041a380,25,ported,attach_74,"(thiscall): `surface->vtbl[0x70](surface, this->field_74)` (COM, e.g. SetPalette)."
+0x0041a3a0,26,ported,detach_74,"(thiscall): `surface->vtbl[0x70](surface, NULL)` (detaches it again)."
 0x0041a3c0,10,ported,setter +0x70,`this->field_70 = v` (setter).
 0x0041a3d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4424e8 (MFC GetRuntimeClass).
 0x0041a3e0,45,todo,,
@@ -475,7 +475,7 @@ address,size,status,name,notes
 0x0041aa00,198,todo,,
 0x0041aad0,1820,todo,,
 0x0041b1ed,19,junk,,not a function start (analysis leftover)
-0x0041b200,26,todo,,
+0x0041b200,26,ported,add_tail_54,"(thiscall, ret 4): `this->list_54.AddTail(p); this->field_70 = this->list_54.tail`."
 0x0041b220,8,ported,returns 1,returns 1; ignores its 1 stack argument(s) (callee pops 4 bytes; `this` unused).
 0x0041b230,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4425e8 (MFC GetRuntimeClass).
 0x0041b240,78,todo,,
@@ -512,12 +512,12 @@ address,size,status,name,notes
 0x0041c540,108,todo,,
 0x0041c5b0,74,todo,,
 0x0041c600,114,todo,,
-0x0041c680,27,todo,,
+0x0041c680,27,ported,com_80,"(thiscall): `this->field_08 ? this->field_08->vtbl[0x80](this->field_08, this->field_2c)"
 0x0041c6a0,29,todo,,
 0x0041c6c0,29,todo,,
 0x0041c6e0,90,todo,,
 0x0041c740,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4427e0 (MFC GetRuntimeClass).
-0x0041c750,25,todo,,
+0x0041c750,25,ported,ctor_41c750,"(thiscall): constructor: base 0x41e140, vtable 0x4427f8, `field_04 = 0`."
 0x0041c770,30,todo,,
 0x0041c790,88,todo,,
 0x0041c7f0,191,todo,,
@@ -530,9 +530,9 @@ address,size,status,name,notes
 0x0041c970,15,ported,child4_v34,(thiscall): `this->field_04 ? this->field_04->vfunc_34() : 0`.
 0x0041c980,15,ported,child4_v38,(thiscall): `this->field_04 ? this->field_04->vfunc_38() : 0`.
 0x0041c990,30,todo,,
-0x0041c9b0,20,todo,,
+0x0041c9b0,20,ported,child4_v4c,"(thiscall, ret 4): `if (this->field_04) this->field_04->vfunc_4c(a)`."
 0x0041c9d0,15,ported,child4_v50,(thiscall): `this->field_04 ? this->field_04->vfunc_50() : 0`.
-0x0041c9e0,20,todo,,
+0x0041c9e0,20,ported,child4_v54,"(thiscall, ret 4): `if (this->field_04) this->field_04->vfunc_54(a)`."
 0x0041ca00,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442810 (MFC GetRuntimeClass).
 0x0041ca10,365,todo,,
 0x0041cb80,30,todo,,
@@ -550,8 +550,8 @@ address,size,status,name,notes
 0x0041d510,86,todo,,
 0x0041d570,324,todo,,
 0x0041d6c0,642,todo,,
-0x0041d950,23,todo,,
-0x0041d970,23,todo,,
+0x0041d950,23,ported,sys_colors_360,"(thiscall): `SetSysColors(4, this->elements_370, this->colors_360)`"
+0x0041d970,23,ported,sys_colors_350,"(thiscall): `SetSysColors(4, this->elements_370, this->colors_350)`."
 0x0041d990,181,todo,,
 0x0041da50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442840 (MFC GetRuntimeClass).
 0x0041da60,8,ported,field +0x7c = 0,`this->field_7c = 0`.
@@ -644,7 +644,7 @@ address,size,status,name,notes
 0x0041fc70,71,todo,,
 0x0041fcc0,532,todo,,
 0x0041fed5,27,junk,,not a function start (analysis leftover)
-0x0041fef0,26,todo,,
+0x0041fef0,26,ported,ctor_41fef0,"(thiscall): constructor: base 0x41e140, vtable 0x442ea0, `field_04 = field_08 = 0`."
 0x0041ff10,30,todo,,
 0x0041ff30,11,ported,destructor (vtable reset),"`*this = vtable 0x442ea0`, then the base destructor at 0x420f30."
 0x0041ff40,125,todo,,
@@ -687,14 +687,14 @@ address,size,status,name,notes
 0x00420e30,34,todo,,
 0x00420e60,59,todo,,
 0x00420ea0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x443010 (MFC GetRuntimeClass).
-0x00420eb0,18,todo,,
+0x00420eb0,18,ported,ctor_420eb0,"(thiscall): constructor: base 0x436619, vtable 0x443028."
 0x00420ed0,30,todo,,
 0x00420ef0,11,ported,destructor (vtable reset),"`*this = vtable 0x443028`, then the base destructor at 0x436763."
 0x00420f00,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x443088 (MFC GetRuntimeClass).
 0x00420f10,31,todo,,
 0x00420f30,7,ported,destructor (vtable reset),`*this = vtable 0x443334` (base class destructor body).
 0x00420f40,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4430a0 (MFC GetRuntimeClass).
-0x00420f50,26,todo,,
+0x00420f50,26,ported,ctor_420f50,"(thiscall): constructor: base 0x41e140, vtable 0x4430b8, `field_04 = field_08 = 0`."
 0x00420f70,30,todo,,
 0x00420f90,11,ported,destructor (vtable reset),"`*this = vtable 0x4430b8`, then the base destructor at 0x420f30."
 0x00420fa0,3,inline,,too small to hook (under 5 bytes): ret 0x20
@@ -714,7 +714,7 @@ address,size,status,name,notes
 0x00421480,72,todo,,
 0x004214d0,30,todo,,
 0x004214f0,5,thunk,,jmp 0x420f30
-0x00421500,25,todo,,
+0x00421500,25,ported,mmio_open,"(thiscall, ret 4): `this->field_04 = mmioOpenA(NULL, info, MMIO_READWRITE)`."
 0x00421520,7,lib,,
 0x00421527,28,lib,,
 0x00421543,25,lib,,
