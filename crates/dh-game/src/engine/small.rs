@@ -2743,3 +2743,144 @@ pub unsafe extern "thiscall" fn ctor_418cc0(this: *mut u8) -> *mut u8 {
     }
     this
 }
+
+// --- batch 18 --------------------------------------------------------------------------
+
+/// CRT `rand()` of the game (0x422780), so random sequences stay the game's own.
+unsafe fn crt_rand() -> i32 {
+    unsafe {
+        let f: unsafe extern "C" fn() -> i32 = transmute(0x0042_2780usize);
+        f()
+    }
+}
+
+/// 0x00404520 (thiscall): puts this deer at a random spot: y (double +0x18) from the first
+/// `rand() % 8000 + 1000`, x (+0x10) from the second; copies it to the target point
+/// (+0xa0, +0xa8) and sets the state field_78 = 2.
+pub unsafe extern "thiscall" fn random_spot(this: *mut u8) -> u32 {
+    unsafe {
+        let y = (crt_rand() % 8000 + 1000) as f64;
+        let x = (crt_rand() % 8000 + 1000) as f64;
+        wr(this, 0x18, y);
+        wr(this, 0x10, x);
+        wr(this, 0xa0, x);
+        wr(this, 0xa8, y);
+        wr(this, 0x78, 2u32);
+    }
+    2
+}
+
+/// 0x00417ee0 (thiscall, ret 4): this sprite's screen rectangle: top-left (field_1c, field_20)
+/// and the size of the current frame's rectangle (field_74 + 4); untouched without a frame.
+pub unsafe extern "thiscall" fn sprite_rect(this: *const u8, rc: *mut i32) {
+    unsafe {
+        let f: *const u8 = rd(this, 0x74);
+        if f.is_null() || rc.is_null() {
+            return;
+        }
+        let x: i32 = rd(this, 0x1c);
+        let y: i32 = rd(this, 0x20);
+        let r = f.add(4) as *const i32;
+        *rc = x;
+        *rc.add(1) = y;
+        *rc.add(2) = (*r.add(2) - *r).wrapping_add(x);
+        *rc.add(3) = (*r.add(3) - *r.add(1)).wrapping_add(y);
+    }
+}
+
+/// 0x0040b530 (thiscall): fires the weapon object at field_90 (vfunc_24) and adds its noise
+/// to field_b0 by weapon type (field_98->+0x1a8): 7 -> 200, 21 -> 1000, 22 -> 750. 0 when
+/// there is no weapon.
+pub unsafe extern "thiscall" fn fire_noise(this: *mut u8) -> u32 {
+    unsafe {
+        let w: *mut u8 = rd(this, 0x90);
+        if w.is_null() {
+            return 0;
+        }
+        let f: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(w, 0x24));
+        f(w);
+        let h: *const u8 = rd(this, 0x98);
+        let add = match rd::<i32>(h, 0x1a8) {
+            7 => 200,
+            21 => 1000,
+            22 => 750,
+            _ => 0,
+        };
+        wr(this, 0xb0, rd::<i32>(this, 0xb0).wrapping_add(add));
+    }
+    1
+}
+
+/// 0x00416120 (thiscall): destructor: vtable 0x442288, frees the blocks at fields 0c and 10,
+/// deletes field_14, base 0x420f30.
+pub unsafe extern "thiscall" fn dtor_416120(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_2288u32);
+        orig::cdecl1(0x0043_31e1, rd(this, 0x0c));
+        orig::cdecl1(0x0043_31e1, rd(this, 0x10));
+        let p: *mut u8 = rd(this, 0x14);
+        if !p.is_null() {
+            vdelete(p);
+        }
+        orig::thiscall0(0x0042_0f30, this)
+    }
+}
+
+/// 0x004170e0 (thiscall, ret 24): sprite constructor: base 0x4179f0, vtable 0x4422e8, init
+/// 0x417050, then places it (0x417b70 with the six arguments).
+pub unsafe extern "thiscall" fn ctor_4170e0(this: *mut u8, a: i32, b: i32, c: u32, d: u32, e: u32, f: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_79f0, this);
+        wr(this, 0, 0x0044_22e8u32);
+        init_sprite_417050(this);
+        place_417b70(this, a, b, c, d, e, f);
+    }
+    this
+}
+
+/// 0x004196a0 (thiscall, ret 24): sound bank constructor: base 0x41e140, vtable 0x4424d0,
+/// init 0x419500, then 0x419710 with the six arguments.
+pub unsafe extern "thiscall" fn ctor_4196a0(this: *mut u8, a: u32, b: u32, c: u32, d: u32, e: u32, f: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_e140, this);
+        wr(this, 0, 0x0044_24d0u32);
+        orig::thiscall0(0x0041_9500, this);
+        setup_419710(this, a, b, c, d, e, f);
+    }
+    this
+}
+
+/// 0x0041e160 (thiscall): constructor: a CPtrList member at +0x34 (block size 10, vtable
+/// 0x4429d8), vtable 0x4429c0, fields 04..30 and 50 = 0, field_18 = 1.
+pub unsafe extern "thiscall" fn ctor_41e160(this: *mut u8) -> *mut u8 {
+    unsafe {
+        wr(this, 0, 0x0044_3334u32);
+        orig::thiscall1(0x0043_17d3, this.add(0x34), 10);
+        wr(this, 0x34, 0x0044_29d8u32);
+        wr(this, 0, 0x0044_29c0u32);
+        core::ptr::write_bytes(this.add(4), 0, 0x30);
+        wr(this, 0x50, 0u32);
+        wr(this, 0x18, 1u32);
+    }
+    this
+}
+
+/// 0x0041e630 (thiscall, ret 12): copies `count` colours from the BGRx table at field_50
+/// (starting `start` bytes in) to `dst` as PALETTEENTRY (red, green, blue, flags 0).
+pub unsafe extern "thiscall" fn palette_entries(this: *const u8, dst: *mut u8, start: i32, count: i32) {
+    unsafe {
+        let base: *const u8 = rd(this, 0x50);
+        if dst.is_null() || start < 0 || count < 1 || base.is_null() {
+            return;
+        }
+        let src = base.add(start as usize);
+        for i in 0..count as usize {
+            let s = src.add(i * 4);
+            let d = dst.add(i * 4);
+            *d = *s.add(2);
+            *d.add(1) = *s.add(1);
+            *d.add(2) = *s;
+            *d.add(3) = 0;
+        }
+    }
+}
