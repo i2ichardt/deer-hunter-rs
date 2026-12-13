@@ -12805,3 +12805,175 @@ pub unsafe extern "thiscall" fn map_wndproc(this: *mut u8, msg: u32, w: u32, l: 
         def(this, msg, w, l)
     }
 }
+
+// --- batch 83 --------------------------------------------------------------------------
+
+/// The main window's HWND (game field_6c), or 0.
+unsafe fn main_hwnd(this: *const u8) -> u32 {
+    unsafe {
+        let w: *const u8 = rd(this, 0x6c);
+        if w.is_null() { 0 } else { rd(w, 0x1c) }
+    }
+}
+
+/// 0x00406410 (thiscall, ret 16): the game's main window procedure (hwnd, msg, w, l).
+/// Quits help and sound on destroy; keeps focus on the hunt (state 4); pauses (state
+/// 0xf) and resumes on app (de)activation; routes button notifications (-2 clicks on
+/// the hunt bar: 0xb options, 0xc quit, 0xd trophy room, 0x17 start the hunt, 0x1a
+/// help; -7 hover moves focus); Esc/Space/any key step the screens; F10 saves a
+/// screenshot; the rest goes to the main window's default handler (0x40a800).
+pub unsafe extern "thiscall" fn main_wndproc(this: *mut u8, _hwnd: u32, msg: u32, w: u32, l: u32) -> u32 {
+    unsafe {
+        let go = |this: *mut u8, s: u32| {
+            orig::thiscall1(0x0040_6b50, this, s);
+        };
+        let send: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a50));
+        let state: u32 = rd(this, 0x18);
+        match msg {
+            2 => {
+                let help: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a2c));
+                help(main_hwnd(this), 0x0044_b120, 2, 0);
+                orig::thiscall1(0x0041_9190, rd(this, 0x128), 0);
+                orig::thiscall0(0x0040_6120, this);
+                let quit: unsafe extern "system" fn(i32) = transmute(orig::import(0x0045_3a30));
+                quit(0);
+            }
+            7 if state == 4 => {
+                send(w, 8, main_hwnd(this), 0);
+                return 0;
+            }
+            8 if state == 4 => return 0,
+            0xf => {
+                let mut rc = [0i32; 4];
+                let get: unsafe extern "system" fn(u32, *mut i32, i32) -> i32 = transmute(orig::import(0x0045_3a34));
+                if get(main_hwnd(this), rc.as_mut_ptr(), 0) != 0 {
+                    let val: unsafe extern "system" fn(u32, *const i32) -> i32 = transmute(orig::import(0x0045_3a38));
+                    val(main_hwnd(this), rc.as_ptr());
+                }
+                return 0;
+            }
+            0x14 => return 1,
+            0x1c if !this.is_null() => {
+                if w != 0 {
+                    orig::thiscall1(0x0043_5daa, rd(this, 0x6c), 1);
+                    let d: *mut u8 = rd(this, 0x80);
+                    if !d.is_null() {
+                        orig::thiscall0(0x0041_d570, d);
+                    }
+                    go(this, rd(this, 0x1c));
+                    return 0;
+                }
+                if state == 0xf {
+                    return 0;
+                }
+                wr(this, 0x1c, state);
+                for f in [0x74usize, 0x78] {
+                    let p: *const u8 = rd(this, f);
+                    if !p.is_null() {
+                        send(rd(p, 0x1c), 0x1c, 0, 0);
+                    }
+                }
+                go(this, 0xf);
+                let d: *mut u8 = rd(this, 0x80);
+                if !d.is_null() {
+                    orig::thiscall0(0x0041_d510, d);
+                }
+                orig::thiscall1(0x0043_5daa, rd(this, 0x6c), 6);
+                return 0;
+            }
+            0x4e => {
+                let nm = l as *const u8;
+                if nm.is_null() {
+                    return 0;
+                }
+                match rd::<i32>(nm, 8) {
+                    -7 => {
+                        if state == 4 {
+                            let f: *const u8 = rd(this, 0x5c);
+                            if !f.is_null() {
+                                send(rd(f, 0x1c), 8, main_hwnd(this), 0);
+                            }
+                            let from: unsafe extern "system" fn(u32) -> u32 = transmute(0x0043_364busize);
+                            wr(this, 0x5c, from(rd(nm, 0)));
+                        }
+                    }
+                    -2 if state == 4 => match w {
+                        0xb => go(this, 6),
+                        0xc => go(this, 0xd),
+                        0xd => {
+                            orig::thiscall0(0x0040_a620, this);
+                        }
+                        0x17 => {
+                            orig::thiscall0(0x0043_5e13, rd(this, 0x6c));
+                            orig::thiscall0(0x0040_9660, this);
+                            wr(this, 0x50, 1u32);
+                            if orig::thiscall0(0x0040_9d90, this) == 1 {
+                                let r = orig::thiscall0(0x0040_9ef0, this);
+                                wr(this, 0x50, 0u32);
+                                if r == 1 {
+                                    orig::thiscall0(0x0040_a540, this);
+                                    if rd::<u32>(this, 0x20) != 0x8b {
+                                        wr(this, 0x1ac, 0u32);
+                                        go(this, 7);
+                                    } else {
+                                        go(this, 0xa);
+                                    }
+                                    wr(this, 0x50, 0u32);
+                                    return 0;
+                                }
+                            } else {
+                                wr(this, 0x50, 0u32);
+                            }
+                            wr(this, 0x40, 0u32);
+                            wr(this, 0x50, 0u32);
+                        }
+                        0x1a => go(this, 5),
+                        _ => {}
+                    },
+                    -2 if state == 6 && w == 0 => go(this, 4),
+                    _ => {}
+                }
+                return 0;
+            }
+            0x100 => {
+                if w == 0x1b {
+                    if state == 4 {
+                        go(this, 0xd);
+                    } else if state > 4 && state as i32 <= 7 {
+                        go(this, 4);
+                    }
+                } else if w == 0x20 && state == 0xf {
+                    go(this, 8);
+                }
+                match rd::<u32>(this, 0x18) {
+                    0 => go(this, 1),
+                    1 => go(this, 3),
+                    _ => {}
+                }
+            }
+            0x104 => {
+                if w == 0x79 {
+                    orig::thiscall0(0x0040_a0c0, this);
+                }
+            }
+            0x200 => {
+                if state == 4 {
+                    let f: *const u8 = rd(this, 0x5c);
+                    if !f.is_null() && rd::<u32>(this, 0x50) == 0 {
+                        send(rd(f, 0x1c), 8, main_hwnd(this), 0);
+                        wr(this, 0x5c, 0u32);
+                    }
+                } else if state == 6 {
+                    let b: *const u8 = rd(this, 0x9c);
+                    send(rd(b, 0x1c), 8, main_hwnd(this), 0);
+                }
+            }
+            0x204 | 0x205 => return 0,
+            _ => {}
+        }
+        if rd::<u32>(this, 0x6c) == 0 {
+            return 1;
+        }
+        orig::thiscall3(0x0040_a800, rd(this, 0x6c), msg, w, l)
+    }
+}
