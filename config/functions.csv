@@ -119,7 +119,7 @@ address,size,status,name,notes
 0x00407df0,57,ported,child128_407df0,"(thiscall, ret 4): `if (p = field_128) { p->fn_419140(a); p->fn_419300(a, 0);"
 0x00407e30,2332,todo,,
 0x00408750,386,ported,load_ctrl_art,"(thiscall): loads the control art: leaves the current screen (0x40c920),"
-0x004088e0,1132,todo,,
+0x004088e0,1132,ported,build_hunt_side_buttons,(thiscall): builds the hunt screen's side buttons: five pictures from bank
 0x00408d50,616,ported,load_area_art,"(thiscall): loads the current hunting area's art (field_20: 0x8b map4,"
 0x00408fe0,16,ported,child130_41ec80,(thiscall): `if (this->field_130) this->field_130->fn_41ec80()`.
 0x00409320,32,ported,sdd_409320,"(thiscall, ret 4): base-class deleting destructor: `*this = vtable 0x443334;"
@@ -488,7 +488,7 @@ address,size,status,name,notes
 0x0041b510,244,ported,button_state_for,"(thiscall, ret 4): the state a button actually takes for requested state"
 0x0041b610,213,ported,set_button_state,"(thiscall, ret 4): sets this button's state (bit flags; 0 just clears"
 0x0041b6f0,326,ported,fit_ctrl_41b6f0,"(thiscall, ret 4): like `fit_ctrl` for a control whose display is field_48"
-0x0041b840,1132,todo,,
+0x0041b840,1132,ported,button_wndproc,"(thiscall, ret 12): the picture button's window procedure. Paint and"
 0x0041bcad,35,junk,,not a function start (analysis leftover)
 0x0041bcd0,105,ported,move_by,"(thiscall, ret 8): moves the window at field_44 by (dx, dy) (its vfunc_30 gives"
 0x0041bd40,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4426d0 (MFC GetRuntimeClass).

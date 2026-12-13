@@ -12352,3 +12352,191 @@ pub unsafe extern "thiscall" fn deer_pick_facing(this: *mut u8) {
         vec_drop(d);
     }
 }
+
+// --- batch 81 --------------------------------------------------------------------------
+
+/// 0x004088e0 (thiscall): builds the hunt screen's side buttons: five pictures from bank
+/// field_a8 at x 98 (images 0x17, 0xb, 0x1a, 0xd, 0xc at y 190, 238, 287, 336, 386) on
+/// the front layer, each wrapped in a kind-6 button with the same id (press sound 0x8d,
+/// release 0x8c) kept in field_138, 134, 140, 144, 148 and added to the list at +0xfc.
+pub unsafe extern "thiscall" fn build_hunt_side_buttons(this: *mut u8) -> u32 {
+    unsafe {
+        for (y, img, field) in [(0xbeu32, 0x17u32, 0x138usize), (0xee, 0xb, 0x134), (0x11f, 0x1a, 0x140), (0x150, 0xd, 0x144), (0x182, 0xc, 0x148)] {
+            let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+            let s = if m.is_null() {
+                m
+            } else {
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+                f(m, 0x62, y, 0, rd(this, 0xa8), img, rd(this, 0x124))
+            };
+            let d: *const u8 = rd(this, 0x80);
+            orig::thiscall2(0x0041_7c60, s, rd(d, 0x2e4), rd(this, 0x118));
+            let m = orig::cdecl1(0x0043_31a5, 0x7c) as *mut u8;
+            let b = if m.is_null() {
+                m
+            } else {
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut u8, u32, u32, u32, u32) -> *mut u8 = transmute(0x0041_b300usize);
+                f(m, rd(this, 0x80), 6, s, rd(this, 0x6c), img, rd(this, 0x128), 0)
+            };
+            wr(this, field, b as u32);
+            orig::thiscall2(0x0041_b4e0, b, 8, 0x8d);
+            orig::thiscall2(0x0041_b4e0, rd(this, field), 4, 0x8c);
+            orig::thiscall1(0x0043_18a8, this.add(0xfc), rd(this, field));
+        }
+    }
+    1
+}
+
+/// Sets a button's state picture (vfn 0xc8).
+unsafe fn button_state(this: *mut u8, s: u32) {
+    unsafe {
+        let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(this, 0xc8));
+        f(this, s);
+    }
+}
+
+/// The button's parent window (field_20, else GetParent) as a CWnd.
+unsafe fn button_parent(this: *mut u8) -> *const u8 {
+    unsafe {
+        let mut h: u32 = rd(this, 0x20);
+        if h == 0 {
+            let gp: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a4c));
+            h = gp(rd(this, 0x1c));
+        }
+        let from: unsafe extern "system" fn(u32) -> *const u8 = transmute(0x0043_364busize);
+        from(h)
+    }
+}
+
+/// Fills the button's NMHDR (+0x5c: hwnd, id, `code`).
+unsafe fn button_nmhdr(this: *mut u8, code: i32) {
+    unsafe {
+        wr(this, 0x5c, rd::<u32>(this, 0x1c));
+        wr(this, 0x60, orig::thiscall0(0x0043_5cff, this));
+        wr(this, 0x64, code);
+    }
+}
+
+/// Sends the button's NMHDR to its parent as WM_NOTIFY.
+unsafe fn button_send_notify(this: *mut u8) {
+    unsafe {
+        let p = button_parent(this);
+        let id = orig::thiscall0(0x0043_5cff, this);
+        let send: unsafe extern "system" fn(u32, u32, u32, *mut u8) -> i32 = transmute(orig::import(0x0045_3a50));
+        send(rd(p, 0x1c), 0x4e, id, this.add(0x5c));
+    }
+}
+
+/// Posts a key message on to the button's parent.
+unsafe fn button_pass_key(this: *mut u8, msg: u32, w: u32, l: u32) {
+    unsafe {
+        let p = button_parent(this);
+        let post: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a10));
+        post(rd(p, 0x1c), msg, w, l);
+    }
+}
+
+/// 0x0041b840 (thiscall, ret 12): the picture button's window procedure. Paint and
+/// erase are handled by 0x41b6f0; hover (mouse move with 0x41bcd0 hit test, focus) lights
+/// the button and notifies the parent with -7, leaving notifies -8; left click presses
+/// (field_50) and release sends -2 (NM_CLICK); Return/Space do the same from the keyboard
+/// (kind 8 toggles, kind 4 presses), Tab/Shift/Esc go to the parent; the rest goes to
+/// the default handler.
+pub unsafe extern "thiscall" fn button_wndproc(this: *mut u8, msg: u32, w: u32, l: u32) -> u32 {
+    unsafe {
+        let action_key = |w: u32| w == 0xd || w == 0x20;
+        let pass_key = |w: u32| w == 9 || w == 0x10 || w == 0x1b;
+        let hover = |this: *mut u8, pressed: bool| {
+            if pressed {
+                if rd::<u32>(this, 0x50) != 0 {
+                    button_state(this, 8);
+                }
+            } else {
+                button_state(this, 4);
+            }
+            button_nmhdr(this, -7);
+            button_send_notify(this);
+            wr(this, 0x54, 1u32);
+        };
+        let leave = |this: *mut u8| {
+            wr(this, 0x54, 0u32);
+            button_nmhdr(this, -8);
+            button_send_notify(this);
+            button_state(this, 2);
+        };
+        match msg {
+            0xf => {
+                orig::thiscall1(0x0041_b6f0, this, 0);
+                let mut rc = [0i32; 4];
+                let get: unsafe extern "system" fn(u32, *mut i32, i32) -> i32 = transmute(orig::import(0x0045_3a34));
+                if get(rd(this, 0x1c), rc.as_mut_ptr(), 0) != 0 {
+                    let val: unsafe extern "system" fn(u32, *const i32) -> i32 = transmute(orig::import(0x0045_3a38));
+                    val(rd(this, 0x1c), rc.as_ptr());
+                }
+                return 0;
+            }
+            7 => hover(this, false),
+            8 => leave(this),
+            0x14 => return 1,
+            0x87 => return 0x2002,
+            0x100 | 0x101 if w == 2 => return 0,
+            0x100 if action_key(w) => {
+                if rd::<u32>(this, 0x3c) == 4 {
+                    button_state(this, 8);
+                } else {
+                    button_pass_key(this, 0x100, w, l);
+                }
+                return 0;
+            }
+            0x100 if pass_key(w) => {
+                button_pass_key(this, 0x100, w, l);
+                return 0;
+            }
+            0x101 if action_key(w) => {
+                if rd::<u32>(this, 0x3c) == 8 {
+                    if rd::<u32>(this, 0x50) != 0 {
+                        return 0;
+                    }
+                    button_state(this, if rd::<u32>(this, 0x54) != 0 { 4 } else { 2 });
+                    button_nmhdr(this, -2);
+                    button_send_notify(this);
+                } else {
+                    button_pass_key(this, 0x101, w, l);
+                }
+                return 0;
+            }
+            0x101 if pass_key(w) => {
+                button_pass_key(this, 0x101, w, l);
+                return 0;
+            }
+            0x200 => {
+                if orig::thiscall2(0x0041_bcd0, this, l & 0xffff, l >> 16) != 0 {
+                    if rd::<u32>(this, 0x54) == 0 {
+                        hover(this, (w & 1) != 0);
+                    }
+                } else if rd::<u32>(this, 0x54) != 0 {
+                    leave(this);
+                }
+            }
+            0x201 => {
+                if rd::<u32>(this, 0x54) != 0 {
+                    button_state(this, 8);
+                    wr(this, 0x50, 1u32);
+                }
+            }
+            0x202 => {
+                if rd::<u32>(this, 0x50) != 0 && rd::<u32>(this, 0x54) != 0 {
+                    wr(this, 0x50, 0u32);
+                    wr(this, 0x5c, rd::<u32>(this, 0x1c));
+                    wr(this, 0x60, orig::thiscall0(0x0043_5cff, this));
+                    wr(this, 0x64, -2i32);
+                    button_state(this, 4);
+                    button_send_notify(this);
+                }
+            }
+            0x204 => return 0,
+            _ => {}
+        }
+        orig::thiscall3(0x0043_4576, this, msg, w, l)
+    }
+}
