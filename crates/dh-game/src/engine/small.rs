@@ -12254,3 +12254,101 @@ pub unsafe extern "thiscall" fn fill_scope_view(this: *mut u8, d: *mut u8, bank:
         }
     }
 }
+
+// --- batch 80 --------------------------------------------------------------------------
+
+/// 0x00407910 (thiscall): plays the area's ambient sounds at most every 5 seconds:
+/// a set of background calls (0x407d30) picked by the area (field_20 = 0x8b, 0x8d,
+/// 0xaa or 0xab), then starts the looping wind track (0xb4, or 0xb5 for 0xaa) at
+/// volume -1250 the first time (field_12c) or reads its volume back afterwards.
+/// Returns what the original leaves in eax.
+pub unsafe extern "thiscall" fn play_area_ambience(this: *mut u8) -> u32 {
+    unsafe {
+        let tick: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3864));
+        let diff = tick().wrapping_sub(rd(this, 0x188));
+        if diff <= 5000 {
+            return diff;
+        }
+        wr(this, 0x188, tick());
+        let area: u32 = rd(this, 0x20);
+        let (calls, track): (&[(u32, u32)], u32) = match area {
+            0x8b => (&[(0xab, 0xf), (0xad, 0xf), (0xae, 0xf), (0xaf, 0xf), (0x9a, 0xa), (0xb2, 0xf), (0xaf, 0xf), (0xac, 0xf), (0xb3, 0xf), (0xf2, 3)], 0xb4),
+            0x8d => (&[(0xab, 0x19), (0xac, 0x19), (0xb0, 0x19), (0xb1, 0x19), (0xf2, 3)], 0xb4),
+            0xaa => (&[(0xad, 0x19), (0xae, 0x19), (0xaf, 0x19), (0xf2, 3)], 0xb5),
+            0xab => (&[(0x9a, 0xa), (0xb2, 0x19), (0xaf, 0x19), (0xac, 0x19), (0xb3, 0x19), (0xf2, 3)], 0xb4),
+            _ => return area.wrapping_sub(0x8b),
+        };
+        for &(snd, vol) in calls {
+            orig::thiscall4(0x0040_7d30, this, snd, vol, 0, 0);
+        }
+        if rd::<u32>(this, 0x12c) == 0 {
+            wr(this, 0x12c, 1u32);
+            orig::thiscall2(0x0041_92a0, rd(this, 0x128), track, 0xffff_fb1e);
+            return orig::thiscall2(0x0041_9030, rd(this, 0x128), track, 1);
+        }
+        let mut vol: u32 = 0;
+        orig::thiscall2(0x0041_93c0, rd(this, 0x128), track, &mut vol as *mut u32 as u32);
+        if crt_rand() % 2 != 0 { vol.wrapping_sub(0x32) } else { vol.wrapping_add(0x32) }
+    }
+}
+
+/// 0x00404f70 (thiscall): picks the deer's facing (field_80, 0..7) from the angle
+/// between its velocity (+0x20) and the line from the hunter to it: straight away is
+/// 6, the sides by the sign of the cross product (5/7, 4/0, 3/1) and 2 when it faces
+/// the hunter. The thresholds are wider within 500 units, and a deer already facing
+/// a neighbouring way (field_80 / field_7c) keeps it until a tighter threshold.
+pub unsafe extern "thiscall" fn deer_pick_facing(this: *mut u8) {
+    unsafe {
+        let mut db = [0u32; 8];
+        let d = vec_new(&mut db, 0.0, 0.0);
+        let mut vb = [0u32; 8];
+        let v = vec_new(&mut vb, 0.0, 0.0);
+        let w: *const u8 = rd(this, 0x58);
+        let h: *const u8 = rd(w, 0x9c);
+        wr(d, 8, rd::<f64>(this, 0x10) - rd::<f64>(h, 0x10));
+        wr(d, 0x10, rd::<f64>(this, 0x18) - rd::<f64>(h, 0x18));
+        let assign: unsafe extern "thiscall" fn(*mut u8, *mut u8, *mut u8) -> *mut u8 = transmute(0x0040_4b10usize);
+        let mut tb = [0u32; 8];
+        let t = tb.as_mut_ptr() as *mut u8;
+        assign(v, t, this.add(0x20));
+        vec_drop(t);
+        let vx: f64 = rd(v, 8);
+        let vy: f64 = rd(v, 0x10);
+        let zero = |x: f64| x == 0.0 || x.is_nan();
+        if !(zero(vx) && zero(vy)) {
+            let dx: f64 = rd(d, 8);
+            let dy: f64 = rd(d, 0x10);
+            let dist = (dx * dx + dy * dy).sqrt();
+            let cos = (vx * dx + vy * dy) / ((vx * vx + vy * vy).sqrt() * dist);
+            let cross = vy * dx - vx * dy > 0.0;
+            let f80: u32 = rd(this, 0x80);
+            let f7c: u32 = rd(this, 0x7c);
+            let was = |a: u32, b: u32| f80 == a || f80 == b || f7c == a || f7c == b;
+            // (front, side, back-side, rear) thresholds and the hold thresholds.
+            let (t1, t2, t3, t4, h2, h3, h4, h5): (usize, usize, usize, usize, usize, usize, usize, usize) = if !(dist >= *(0x0044_1480usize as *const f64)) {
+                (0x0044_1488, 0x0044_1490, 0x0044_14a0, 0x0044_14b0, 0x0044_1498, 0x0044_14a8, 0x0044_14b8, 0x0044_14c0)
+            } else {
+                (0x0044_1448, 0x0044_14c8, 0x0044_14d8, 0x0044_14e8, 0x0044_14d0, 0x0044_14e0, 0x0044_14f0, 0x0044_14f8)
+            };
+            let c = |a: usize| *(a as *const f64);
+            let new = if cos >= c(t1) {
+                Some(6)
+            } else if cos >= c(t2) {
+                if was(6, 6) && cos > c(h2) { None } else { Some(if cross { 5 } else { 7 }) }
+            } else if cos >= c(t3) {
+                if was(7, 5) && cos > c(h3) { None } else { Some(if cross { 4 } else { 0 }) }
+            } else if cos >= c(t4) {
+                if was(0, 4) && cos > c(h4) { None } else { Some(if cross { 3 } else { 1 }) }
+            } else if was(1, 3) && cos > c(h5) {
+                None
+            } else {
+                Some(2)
+            };
+            if let Some(f) = new {
+                wr(this, 0x80, f as u32);
+            }
+        }
+        vec_drop(v);
+        vec_drop(d);
+    }
+}

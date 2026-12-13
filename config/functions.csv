@@ -90,7 +90,7 @@ address,size,status,name,notes
 0x00404d40,84,ported,near_target,"(thiscall): true when this deer's target point (doubles +0xa0, +0xa8) is closer"
 0x00404da0,57,ported,dist_to_hunter,"(thiscall): flat distance from this object (doubles x at +0x10, y at +0x18)"
 0x00404de0,392,ported,set_deer_anim,"(thiscall, ret 8): switches this deer to animation `anim` (looping when"
-0x00404f70,1063,todo,,
+0x00404f70,1063,ported,deer_pick_facing,"(thiscall): picks the deer's facing (field_80, 0..7) from the angle"
 0x004053a0,401,ported,deer_in_view,(thiscall): 1 when the deer is in front of the hunter (field_58): the angle
 0x00405540,580,ported,pick_deer_anim,(thiscall): picks the deer's animation (0x404de0) from its mode (field_74
 0x00405790,73,ported,drop_sprite_405790,(thiscall): removes this object's sprite (field_5c) from the scene list
@@ -114,7 +114,7 @@ address,size,status,name,notes
 0x00407360,546,ported,open_hunt_view,"(thiscall): opens the hunt view: leaves the current screen, switches the"
 0x00407590,51,ported,reset_two_407590,"(thiscall): `if (field_80) { field_80->field_2e4->fn_41c540(0, 0);"
 0x004075d0,820,ported,load_game_sounds,"(thiscall): (re)loads the game's sounds: stops PlaySound, runs 0x40c920,"
-0x00407910,1016,todo,,
+0x00407910,1016,ported,play_area_ambience,(thiscall): plays the area's ambient sounds at most every 5 seconds
 0x00407d30,182,ported,ambient_sound,"(thiscall, ret 16): with `chance` percent odds, plays ambient sound `id` from"
 0x00407df0,57,ported,child128_407df0,"(thiscall, ret 4): `if (p = field_128) { p->fn_419140(a); p->fn_419300(a, 0);"
 0x00407e30,2332,todo,,
