@@ -14597,3 +14597,67 @@ pub unsafe extern "thiscall" fn hunt_wndproc(this: *mut u8, msg: u32, w: u32, l:
         def(this, msg, w, l)
     }
 }
+
+// --- batch 93 --------------------------------------------------------------------------
+
+/// 0x00407e30 (thiscall, ret 8): with `chance` percent odds, plays a random guide line of
+/// kind `kind` from the sound bank field_128 (reset with 0x419140 and 0x419300, then played
+/// once with 0x419030): 0 = 0xbe/0xbf, 1 = 0xc0-0xc6 (the second and last picks depend on
+/// the area field_20: 0xaa gives 0xc1, 0x8d gives 0xc5), 2 = 0xc7/0xc8/0xcd, 3 = 0xc9-0xcc,
+/// 4 = 0xce-0xd2, 5 = 0xd3-0xd5, 6 = 0xd6-0xdc, 7 = 0xdd-0xdf.
+pub unsafe extern "thiscall" fn guide_speech(this: *mut u8, kind: u32, chance: i32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x128) == 0 || crt_rand() % 100 >= chance {
+            return 0;
+        }
+        let id: u32 = match kind {
+            0 => {
+                if crt_rand() % 2 == 0 { 0xbe } else { 0xbf }
+            }
+            1 => match crt_rand() % 7 {
+                0 => 0xc0,
+                1 => {
+                    if rd::<u32>(this, 0x20) == 0xaa { 0xc1 } else { 0xc0 }
+                }
+                2 => 0xc2,
+                3 => 0xc3,
+                4 => 0xc4,
+                5 => 0xc5,
+                6 => {
+                    if rd::<u32>(this, 0x20) != 0x8d { 0xc6 } else { 0xc5 }
+                }
+                _ => return 0,
+            },
+            2 => match crt_rand() % 3 {
+                0 => 0xc7,
+                1 => 0xc8,
+                2 => 0xcd,
+                _ => return 0,
+            },
+            3 => match crt_rand() % 4 {
+                n @ 0..=3 => 0xc9 + n as u32,
+                _ => return 0,
+            },
+            4 => match crt_rand() % 5 {
+                n @ 0..=4 => 0xce + n as u32,
+                _ => return 0,
+            },
+            5 => match crt_rand() % 3 {
+                n @ 0..=2 => 0xd3 + n as u32,
+                _ => return 0,
+            },
+            6 => match crt_rand() % 7 {
+                n @ 0..=6 => 0xd6 + n as u32,
+                _ => return 0,
+            },
+            7 => match crt_rand() % 3 {
+                n @ 0..=2 => 0xdd + n as u32,
+                _ => return 0,
+            },
+            _ => return 0,
+        };
+        orig::thiscall1(0x0041_9140, rd(this, 0x128), id);
+        orig::thiscall2(0x0041_9300, rd(this, 0x128), id, 0);
+        orig::thiscall2(0x0041_9030, rd(this, 0x128), id, 0)
+    }
+}

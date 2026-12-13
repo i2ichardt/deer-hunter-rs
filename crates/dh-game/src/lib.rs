@@ -134,6 +134,7 @@ pub fn ports() -> Vec<Port> {
         Port { addr: 0x00407910, name: "play_area_ambience", func: engine::small::play_area_ambience as *const () },
         Port { addr: 0x00407d30, name: "ambient_sound", func: engine::small::ambient_sound as *const () },
         Port { addr: 0x00407df0, name: "child128_407df0", func: engine::small::child128_407df0 as *const () },
+        Port { addr: 0x00407e30, name: "guide_speech", func: engine::small::guide_speech as *const () },
         Port { addr: 0x00408750, name: "load_ctrl_art", func: engine::small::load_ctrl_art as *const () },
         Port { addr: 0x004088e0, name: "build_hunt_side_buttons", func: engine::small::build_hunt_side_buttons as *const () },
         Port { addr: 0x00408d50, name: "load_area_art", func: engine::small::load_area_art as *const () },

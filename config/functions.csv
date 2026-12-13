@@ -117,7 +117,7 @@ address,size,status,name,notes
 0x00407910,1016,ported,play_area_ambience,(thiscall): plays the area's ambient sounds at most every 5 seconds
 0x00407d30,182,ported,ambient_sound,"(thiscall, ret 16): with `chance` percent odds, plays ambient sound `id` from"
 0x00407df0,57,ported,child128_407df0,"(thiscall, ret 4): `if (p = field_128) { p->fn_419140(a); p->fn_419300(a, 0);"
-0x00407e30,2332,todo,,
+0x00407e30,2332,ported,guide_speech,"(thiscall, ret 8): with `chance` percent odds, plays a random guide line of"
 0x00408750,386,ported,load_ctrl_art,"(thiscall): loads the control art: leaves the current screen (0x40c920),"
 0x004088e0,1132,ported,build_hunt_side_buttons,(thiscall): builds the hunt screen's side buttons: five pictures from bank
 0x00408d50,616,ported,load_area_art,"(thiscall): loads the current hunting area's art (field_20: 0x8b map4,"
