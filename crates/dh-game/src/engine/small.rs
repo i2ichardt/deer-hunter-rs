@@ -4971,3 +4971,155 @@ pub unsafe extern "thiscall" fn animal_tick(this: *mut u8) -> u32 {
         orig::thiscall0(0x0041_6210, t)
     }
 }
+
+// --- batch 34 --------------------------------------------------------------------------
+
+/// 0x0040e5d0 (thiscall): opens the compass panel at field_3c (created with 0x4027d0 from
+/// the hunt screen field_48: its +0x80, this, +0xa8, +0x128), points its view indicator
+/// (+0xb4) at the hunter's relative direction (0x40c220) and its compass (+0xb0) at the
+/// wind heading (hunter -> field_9c -> +0x68), then shows and repaints it.
+pub unsafe extern "thiscall" fn open_compass(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x3c) == 0 {
+            let p = orig::cdecl1(0x0043_31a5, 0xbc) as *mut u8;
+            let o = if p.is_null() {
+                0
+            } else {
+                let h: *const u8 = rd(this, 0x48);
+                ctor_4027d0(p, rd(h, 0x80), this as u32, rd(h, 0xa8), rd(h, 0x128)) as u32
+            };
+            wr(this, 0x3c, o);
+        }
+        let h: *const u8 = rd(this, 0x48);
+        let p: *const u8 = rd(this, 0x3c);
+        let ind: *mut u8 = rd(p, 0xb4);
+        let dir = orig::thiscall0(0x0040_c220, rd(h, 4));
+        show_view_state(ind, dir);
+        let p: *const u8 = rd(this, 0x3c);
+        let h: *const u8 = rd(this, 0x48);
+        let hunter: *const u8 = rd(h, 4);
+        let w: *const u8 = rd(hunter, 0x9c);
+        compass_heading(rd(p, 0xb0), rd(w, 0x68));
+        orig::thiscall1(0x0043_5daa, rd(this, 0x3c), 1);
+        let p: *const u8 = rd(this, 0x3c);
+        let update: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a04));
+        update(rd(p, 0x1c))
+    }
+}
+
+/// 0x00418130 (thiscall, ret 4): shows frame `n` of this sprite (from the frame list at
+/// +0x58, when it has frames, field_64): the frame goes to field_74; when it changes
+/// (field_78) the hot spot (frame +0x18/+0x1c) is taken over, the old and new rectangles are
+/// marked dirty and the listener field_18 is told; 1 on success.
+pub unsafe extern "thiscall" fn show_frame(this: *mut u8, n: i32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x64) == 0 || n < 0 {
+            return 0;
+        }
+        let node = orig::thiscall1(0x0043_1947, this.add(0x58), n as u32) as *const u8;
+        if node.is_null() {
+            return 0;
+        }
+        let mut old = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, old.as_mut_ptr());
+        let scr: *mut u8 = rd(this, 0x8c);
+        if !scr.is_null() {
+            mark_dirty(scr, old.as_mut_ptr(), 0);
+        }
+        wr(this, 0x74, rd::<u32>(node, 8));
+        if rd::<i32>(this, 0x78) != n {
+            let f: *const u8 = rd(this, 0x74);
+            wr(this, 0x78, n);
+            wr(this, 0x2c, rd::<u32>(f, 0x18));
+            wr(this, 0x30, rd::<u32>(f, 0x1c));
+            let mut new = [0i32; 4];
+            let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+            get(this, new.as_mut_ptr());
+            let scr: *mut u8 = rd(this, 0x8c);
+            if !scr.is_null() {
+                mark_dirty(scr, new.as_mut_ptr(), 0);
+            }
+            let l: *mut u8 = rd(this, 0x18);
+            if !l.is_null() {
+                let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut i32, *mut i32) -> u32 = transmute(vfn(l, 0x14));
+                f(l, this, 2, old.as_mut_ptr(), new.as_mut_ptr());
+            }
+        }
+    }
+    1
+}
+
+/// 0x0040a540 (thiscall): saves the hunt options to the registry section "Settings":
+/// Weapon (field_1a8: 7 is 2, 0x16 is 1, else 0), Options (bits: 1 tree stand field_19c,
+/// 2 cover scent field_1a0, 4 attractant field_1a4), Map (field_20: 0x8b is 3, 0x8d is 1,
+/// 0xaa is 2, else 0) and Name (CString field_198), through CWinApp::WriteProfileInt/String.
+pub unsafe extern "thiscall" fn save_settings(this: *mut u8) -> u32 {
+    unsafe {
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let app: *mut u8 = rd(state(), 4);
+        let opts = (if rd::<u32>(this, 0x1a0) != 0 { 2 } else { 0 })
+            | (if rd::<u32>(this, 0x1a4) != 0 { 4 } else { 0 })
+            | (rd::<u32>(this, 0x19c) != 0) as u32;
+        let weapon = match rd::<u32>(this, 0x1a8) {
+            7 => 2,
+            0x16 => 1,
+            _ => 0,
+        };
+        let map = match rd::<u32>(this, 0x20) {
+            0x8b => 3,
+            0x8d => 1,
+            0xaa => 2,
+            _ => 0,
+        };
+        let section = 0x0044_b220;
+        orig::thiscall3(0x0043_9cb2, app, section, 0x0044_b22c, weapon);
+        orig::thiscall3(0x0043_9cb2, app, section, 0x0044_b218, opts);
+        orig::thiscall3(0x0043_9cb2, app, section, 0x0044_b214, map);
+        orig::thiscall3(0x0043_9d27, app, section, 0x0044_b1fc, rd(this, 0x198))
+    }
+}
+
+/// 0x00410d70 (thiscall): one step of a falling animation: refreshes (vfunc_30), keeps the
+/// shadow sprite field_a0 two pixels above its spot, then (after a delay in field_14) drops
+/// sprite field_04 by field_28; past y = 500 it lands (shadow frame 1, state 6, delays 3)
+/// and the landing area is redrawn (0x4197d0 on its screen).
+pub unsafe extern "thiscall" fn fall_step(this: *mut u8) -> u32 {
+    unsafe {
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        let s: *mut u8 = rd(this, 0xa0);
+        let f98: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+        let y = f98(s) - 2;
+        let f94: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+        let x = f94(s);
+        move_sprite_to(rd(this, 0xa0), x, y);
+        let d: u32 = rd(this, 0x14);
+        if d != 0 {
+            wr(this, 0x14, d - 1);
+            return d - 1;
+        }
+        let p: *mut u8 = rd(this, 4);
+        let f94: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(p, 0x94));
+        let x = f94(p);
+        let p: *mut u8 = rd(this, 4);
+        let f98: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(p, 0x98));
+        let mut y = f98(p).wrapping_add(rd(this, 0x28));
+        if y > 500 {
+            orig::thiscall1(0x0041_8130, rd(this, 0xa0), 1);
+            wr(this, 0x28, 1u32);
+            wr(this, 0x18, 1u32);
+            wr(this, 0x2c, 6u32);
+            wr(this, 0x38, 3u32);
+            wr(this, 0x14, 3u32);
+            y = 500;
+        }
+        move_sprite_to(rd(this, 4), x, y);
+        let p: *mut u8 = rd(this, 4);
+        let mut rc = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(p, 0x30));
+        get(p, rc.as_mut_ptr());
+        let p: *const u8 = rd(this, 4);
+        orig::thiscall2(0x0041_97d0, rd(p, 0x8c), rc.as_mut_ptr() as u32, 0)
+    }
+}

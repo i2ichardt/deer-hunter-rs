@@ -135,7 +135,7 @@ address,size,status,name,notes
 0x0040a090,36,ported,destroy_7c,(thiscall): `field_7c->fn_435daa(0); delete field_7c; field_7c = 0`
 0x0040a0c0,783,todo,,
 0x0040a3d0,357,todo,,
-0x0040a540,209,todo,,
+0x0040a540,209,ported,save_settings,"(thiscall): saves the hunt options to the registry section ""Settings"""
 0x0040a620,93,ported,open_help,(thiscall): opens the help file: restores the saved state (field_1c =
 0x0040a680,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4415d8 (MFC GetRuntimeClass).
 0x0040a690,25,ported,ctor_40a690,"(thiscall): constructor: base 0x41f090, vtable 0x4415f0, `field_3c = 0`."
@@ -230,7 +230,7 @@ address,size,status,name,notes
 0x0040d980,694,todo,,
 0x0040dc40,2340,todo,,
 0x0040e565,107,junk,,not a function start (analysis leftover)
-0x0040e5d0,207,todo,,
+0x0040e5d0,207,ported,open_compass,(thiscall): opens the compass panel at field_3c (created with 0x4027d0 from
 0x0040e6a0,11,ported,child3c_435daa,(thiscall): `this->field_3c->fn_435daa(0)` (MFC call on a child window).
 0x0040e6b0,748,todo,,
 0x0040e9a0,125,ported,open_40e9a0,"(thiscall): opens this panel like 0x4140b0 (hunter at field_48), also clearing"
@@ -270,7 +270,7 @@ address,size,status,name,notes
 0x00410a70,98,ported,slide_down_410a70,(thiscall): lowers this panel 4 px in state 1 or 3; once off screen (y > 510)
 0x00410ae0,347,todo,,
 0x00410c40,298,todo,,
-0x00410d70,209,todo,,
+0x00410d70,209,ported,fall_step,"(thiscall): one step of a falling animation: refreshes (vfunc_30), keeps the"
 0x00410e50,349,todo,,
 0x00410fb0,469,todo,,
 0x00411190,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441d58 (MFC GetRuntimeClass).
@@ -406,7 +406,7 @@ address,size,status,name,notes
 0x004180a0,36,ported,set_24_notify,"(thiscall, ret 4): `if (field_24 != a) { field_24 = a; if (field_18)"
 0x004180d0,17,ported,set_2c_30,"(thiscall, ret 8): `this->field_2c = a; this->field_30 = b` (a size)."
 0x004180f0,51,ported,delete_all_58,"(thiscall): deletes every object in the list at +0x58, empties it, field_74 = 0."
-0x00418130,207,todo,,
+0x00418130,207,ported,show_frame,"(thiscall, ret 4): shows frame `n` of this sprite (from the frame list at"
 0x00418200,101,ported,select_frame,"(thiscall, ret 4): makes the frame with id `id` (+0x14) current: field_78 ="
 0x00418270,182,ported,hit_test,"(thiscall, ret 8): pixel-exact hit test: (x, y) is inside the sprite's"
 0x00418330,247,todo,,
