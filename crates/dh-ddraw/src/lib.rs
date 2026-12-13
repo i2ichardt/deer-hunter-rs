@@ -24,6 +24,7 @@ mod hits;
 mod fake;
 mod hook;
 mod input;
+mod live;
 mod log;
 
 use core::ffi::c_void;

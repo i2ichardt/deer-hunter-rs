@@ -194,6 +194,15 @@ struct Surface {
     atlas: bool,
     /// The 8-bit pixels at Lock/GetDC time, to find what the game drew directly.
     snap: Option<Vec<u8>>,
+    /// How many different pictures the game wrote into this surface directly. Surfaces it
+    /// keeps rewriting are scratch space, not textures: no more lookups after a few.
+    content_changes: u32,
+    /// Hash of the pixels at the last texture check.
+    content_hash: u64,
+    /// Blts from this surface since its picture last changed (for live upscaling).
+    stable_uses: u32,
+    /// A live upscale was asked for this picture.
+    live_asked: bool,
 }
 
 #[repr(C)]
@@ -347,6 +356,10 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             hd_checked: false,
             atlas: false,
             snap: None,
+            content_changes: 0,
+            content_hash: 0,
+            stable_uses: 0,
+            live_asked: false,
         }))
     }
 }
@@ -834,19 +847,106 @@ unsafe fn ensure_atlas_hd(s: *mut Surface) {
         return;
     }
     unsafe {
-        if (*s).hd_checked {
-            return;
+        if !(*s).hd_checked {
+            (*s).hd_checked = true;
+            if (*s).hd.is_none() {
+                let hd = crate::art::atlas_hd((*s).width, (*s).height, scale());
+                let _g = hd_lock();
+                (*s).hd = hd;
+                (*s).atlas = (*s).hd.is_some();
+            }
         }
-        (*s).hd_checked = true;
-        if (*s).hd.is_none() {
-            let hd = crate::art::atlas_hd((*s).width, (*s).height, scale());
-            let _g = hd_lock();
-            (*s).hd = hd;
-            (*s).atlas = (*s).hd.is_some();
-        }
+        live_upscale(&mut *s);
     }
 }
 
+/// A game-built picture that stays the same while it is drawn from: upscale it live.
+fn live_upscale(s: &mut Surface) {
+    if s.atlas || s.content_hash == 0 || s.content_changes > 4 || !crate::live::enabled() {
+        return;
+    }
+    let key = (s as *mut Surface as usize, s.content_hash);
+    if s.live_asked {
+        if let Some(hd) = crate::live::take(key) {
+            let _g = hd_lock();
+            s.hd = Some(hd);
+        }
+        return;
+    }
+    s.stable_uses += 1;
+    if s.stable_uses < 20 || s.width < 256 || s.height < 256 {
+        return;
+    }
+    s.live_asked = true;
+    let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
+    let q = palette_rgbquads(effective_palette(s));
+    let px = unsafe { std::slice::from_raw_parts(s.bits, pitch * h) };
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        for &i in &px[y * pitch..y * pitch + w] {
+            let c = q[i as usize];
+            rgb.extend_from_slice(&[c.rgbRed, c.rgbGreen, c.rgbBlue]);
+        }
+    }
+    crate::log::line(&format!("live upscale {w}x{h} started"));
+    crate::live::request(key, w, h, scale(), rgb);
+}
+
+/// After the game wrote into a surface's memory or DC (Unlock, ReleaseDC).
+fn texture_check(s: *mut Surface) {
+    if scale() == 1 || is_screen(s) {
+        return;
+    }
+    let s = unsafe { &mut *s };
+    if s.atlas || s.content_changes > 4 || crate::art::is_atlas_size(s.width, s.height) {
+        return;
+    }
+    texture_hd(s);
+}
+
+fn is_screen(s: *const Surface) -> bool {
+    let f = SCREEN.lock().unwrap().front as *const Surface;
+    !f.is_null() && (core::ptr::eq(s, f) || core::ptr::eq(s, unsafe { (*f).back }))
+}
+
+/// A surface the game filled itself (a background, the ground texture): look up HD art
+/// for these exact pixels in `<mods>/textures/<w>x<h>_<hash>.png`, or dump them for
+/// upscaling (DH_DUMP=<folder>).
+fn texture_hd(s: &mut Surface) {
+    let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
+    if w < 64 || h < 64 {
+        return;
+    }
+    let px = unsafe { std::slice::from_raw_parts(s.bits, pitch * h) };
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for y in 0..h {
+        for &b in &px[y * pitch..y * pitch + w] {
+            hash = (hash ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    if hash == s.content_hash {
+        return;
+    }
+    s.content_hash = hash;
+    s.content_changes += 1;
+    s.stable_uses = 0;
+    s.live_asked = false;
+    if s.content_changes > 4 {
+        return;
+    }
+    let name = format!("{w}x{h}_{hash:016x}");
+    if let Some(hd) = crate::art::texture_hd(&name, w, h, scale()) {
+        let _g = hd_lock();
+        s.hd = Some(hd);
+        s.live_asked = true; // has its art
+        crate::log::line(&format!("texture {name}: HD art loaded"));
+    } else if let Some(dir) = std::env::var_os("DH_DUMP") {
+        let q = palette_rgbquads(effective_palette(s));
+        let pal: Vec<[u8; 3]> = q.iter().map(|c| [c.rgbRed, c.rgbGreen, c.rgbBlue]).collect();
+        let rows: Vec<u8> = (0..h).flat_map(|y| px[y * pitch..y * pitch + w].iter().copied()).collect();
+        crate::art::dump_texture(std::path::Path::new(&dir), &name, w, h, &rows, &pal);
+    }
+}
 /// Held while an HD layer is read or changed: present() runs on the watchdog thread too.
 static HD_LOCK: Mutex<()> = Mutex::new(());
 fn hd_lock() -> std::sync::MutexGuard<'static, ()> {
@@ -1144,6 +1244,7 @@ unsafe extern "system" fn s_lock(this: P, r: *const RECT, d: *mut SurfaceDesc, _
 }
 unsafe extern "system" fn s_release_dc(this: P, _dc: HDC) -> i32 {
     hd_sync(surf(this));
+    texture_check(this as *mut Surface);
     if is_front(this) {
         mark_dirty(false);
     }
@@ -1183,6 +1284,7 @@ unsafe extern "system" fn s_set_palette(this: P, pal: P) -> i32 {
 }
 unsafe extern "system" fn s_unlock(this: P, _p: P) -> i32 {
     hd_sync(surf(this));
+    texture_check(this as *mut Surface);
     if is_front(this) {
         mark_dirty(false);
     }

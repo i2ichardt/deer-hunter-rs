@@ -7,7 +7,7 @@
 #   tools\run.ps1 -Scale 2              show the game twice as large (HD art from mods\<DLL>\hd\)
 #   tools\run.ps1 -Fullscreen            the game's original exclusive fullscreen (not recommended on Windows 11)
 # Ctrl+Shift+F12 always kills the game.
-param([switch]$Original, [string]$Skip = "", [int]$AutoQuit = 0, [switch]$Fullscreen, [switch]$Trace, [string]$Mods = "", [int]$Scale = 1)
+param([switch]$Original, [string]$Skip = "", [int]$AutoQuit = 0, [switch]$Fullscreen, [switch]$Trace, [string]$Mods = "", [int]$Scale = 1, [switch]$Dump)
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
 $ErrorActionPreference = "Continue"; cargo build --release -p dh-ddraw 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern "^(error|warning)" | ForEach-Object { "$_" }; if ($LASTEXITCODE -ne 0) { throw "build failed" }; $ErrorActionPreference = "Stop"
@@ -24,5 +24,7 @@ $env:DH_TRACE = if ($Trace) { "1" } else { "" }
 # Replacement art: mods\<DLL>\<SPRITE>.png, e.g. mods\CTRLS\CREDITS_N.png (see docs/MODDING.md)
 $env:DH_MODS = if ($Mods) { (Resolve-Path $Mods).Path } else { Join-Path (Get-Location) "mods" }
 $env:DH_SCALE = "$Scale"
+# -Dump: write every picture the game builds itself (backgrounds, ground) to orig\dump\textures for upscaling.
+$env:DH_DUMP = if ($Dump) { Join-Path (Get-Location) "orig\dump\textures" } else { $null }
 Start-Process -FilePath "$game\DEERHUNT.EXE" -WorkingDirectory $game
 Write-Host "Deer Hunter started. Ctrl+Shift+F12 quits it at any time. Log: $game\dh_ddraw.log"

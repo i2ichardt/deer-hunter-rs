@@ -254,6 +254,74 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
     (n > 0).then_some(hd)
 }
 
+/// HD art for a whole surface the game filled itself: `<mods>/textures/<name>.png`, any
+/// size, resized to k times the surface. Alpha below 128 shows the 8-bit pixel.
+pub fn texture_hd(name: &str, w: usize, h: usize, k: usize) -> Option<Vec<u32>> {
+    let file = mods_dir().join("textures").join(format!("{name}.png"));
+    if !file.is_file() {
+        return None;
+    }
+    let (iw, ih, px) = match load_rgba(&file) {
+        Ok(v) => v,
+        Err(e) => {
+            log::line(&format!("texture {}: {e}", file.display()));
+            return None;
+        }
+    };
+    Some(resize_hd(&px, iw, ih, w * k, h * k))
+}
+
+/// RGBA picture to an HD layer of tw x th (alpha below 128 shows the 8-bit pixel).
+pub fn resize_hd(px: &[[u8; 4]], iw: usize, ih: usize, tw: usize, th: usize) -> Vec<u32> {
+    let mut hd = vec![0u32; tw * th];
+    for y in 0..th {
+        for x in 0..tw {
+            let c = sample(px, iw, ih, (x as f32 + 0.5) / tw as f32, (y as f32 + 0.5) / th as f32);
+            if c[3] >= 128 {
+                hd[y * tw + x] = 0xFF00_0000 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32;
+            }
+        }
+    }
+    hd
+}
+
+/// Writes an RGB picture as PNG.
+pub fn save_rgb(file: &std::path::Path, w: usize, h: usize, rgb: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let f = std::io::BufWriter::new(std::fs::File::create(file)?);
+    let mut enc = png::Encoder::new(f, w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()?.write_image_data(rgb)?;
+    Ok(())
+}
+
+/// Whether a surface of this size is a sprite atlas from an art DLL.
+pub fn is_atlas_size(w: u32, h: u32) -> bool {
+    LAYOUTS.lock().unwrap().iter().any(|l| l.atlas == (w, h))
+}
+
+/// Writes an 8-bit picture with its palette as `<dir>/<name>.png` (once).
+pub fn dump_texture(dir: &std::path::Path, name: &str, w: usize, h: usize, px: &[u8], pal: &[[u8; 3]]) {
+    let file = dir.join(format!("{name}.png"));
+    if file.exists() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let res = (|| -> Result<(), Box<dyn std::error::Error>> {
+        let f = std::io::BufWriter::new(std::fs::File::create(&file)?);
+        let mut enc = png::Encoder::new(f, w as u32, h as u32);
+        enc.set_color(png::ColorType::Indexed);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_palette(pal.iter().flatten().copied().collect::<Vec<u8>>());
+        enc.write_header()?.write_image_data(px)?;
+        Ok(())
+    })();
+    match res {
+        Ok(()) => log::line(&format!("texture dumped: {}", file.display())),
+        Err(e) => log::line(&format!("texture dump {}: {e}", file.display())),
+    }
+}
+
 /// Bilinear sample at (u, v) in 0..1.
 fn sample(px: &[[u8; 4]], w: usize, h: usize, u: f32, v: f32) -> [u8; 4] {
     let fx = (u * w as f32 - 0.5).clamp(0.0, (w - 1) as f32);
