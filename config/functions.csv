@@ -4,7 +4,7 @@ address,size,status,name,notes
 0x00401040,3,inline,,too small to hook (under 5 bytes): ret 4
 0x00401050,1,inline,,too small to hook (under 5 bytes): ret 
 0x00401060,30,ported,sdd_00401060,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x401080,"
-0x00401080,119,todo,,
+0x00401080,119,ported,dtor_app,"(thiscall): application destructor: vtable 0x441050, closes field_c0"
 0x00401100,16,ported,static_init_401100,"(static initializer): calls 0x401110, then 0x401120."
 0x00401110,10,ported,init_global_401110,"(thiscall, this unused): constructs the global object at 0x44f620 with the"
 0x00401130,10,ported,global_401130,"(thiscall, this unused): runs 0x401080 on the global object at 0x44f620."
@@ -181,7 +181,7 @@ address,size,status,name,notes
 0x0040b750,30,ported,sdd_0040b750,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40b770,"
 0x0040b770,156,todo,,
 0x0040b810,156,todo,,
-0x0040b8b0,118,todo,,
+0x0040b8b0,118,ported,delete_lists_40b8b0,"(thiscall): deletes every object in the three lists at +0x2c, +0x4c, +0x6c."
 0x0040b930,22,ported,list48_first,(thiscall): first item of the list at field_50 (cursor field_48).
 0x0040b950,19,ported,list48_next,(thiscall): next item of the list iterated with cursor field_48.
 0x0040b970,22,ported,list68_first,(thiscall): first item of the list at field_70 (cursor field_68).
@@ -248,7 +248,7 @@ address,size,status,name,notes
 0x0040f360,71,ported,ctor_0040f360,"(thiscall): constructor: base 0x41bd50, vtable 0x441c38, `field_44 = 0`, `field_40 = 0`, `field_48 = 0`, `field_4c = 0`, `field_50 = 0`, `field_58 = 0`, `field_54 = 0`, `field_60 = 0`, `field_5c = 0`,"
 0x0040f3b0,30,ported,sdd_0040f3b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40f3d0,"
 0x0040f3d0,79,ported,dtor_40f3d0,"(thiscall): destructor: vtable 0x441c38, cleanup 0x40f420, base 0x41bd90."
-0x0040f420,117,todo,,
+0x0040f420,117,ported,delete_parts_40f420,"(thiscall): deletes the objects at fields 4c, 50, 48, 54, 58, 5c, 60, 64"
 0x0040f4a0,459,todo,,
 0x0040f670,856,todo,,
 0x0040f9d0,48,ported,show_state_40f9d0,(thiscall): `v = field_40->field_04->fn_40bfc0(); field_50->fn_418130(v == 25 ? 0
@@ -388,7 +388,7 @@ address,size,status,name,notes
 0x00417930,30,ported,scaled_bottom,(thiscall): `ftol(height * scale - K) + y` (scaled bottom edge).
 0x00417950,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442388 (MFC GetRuntimeClass).
 0x00417960,136,todo,,
-0x004179f0,119,todo,,
+0x004179f0,119,ported,ctor_4179f0,"(thiscall): sprite base constructor: DIB base 0x41ffd0, a CDWordArray at +0x38"
 0x00417a70,30,ported,sdd_00417a70,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x417bd0,"
 0x00417a90,5,thunk,,jmp 0x431a1b
 0x00417aa0,5,thunk,,jmp 0x431832
@@ -481,7 +481,7 @@ address,size,status,name,notes
 0x0041b240,78,ported,init_41b240,"(thiscall): init: clears fields 3c..78, field_4c = a new zeroed 16-byte block,"
 0x0041b290,73,ported,ctor_41b290,"(thiscall): constructor: base 0x41bd50, vtable 0x442600, init 0x41b240."
 0x0041b2e0,30,ported,sdd_0041b2e0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41b450,"
-0x0041b300,117,todo,,
+0x0041b300,117,ported,ctor_41b300,"(thiscall, ret 28): constructor: base 0x41bd50, vtable 0x442600, init 0x41b240, setup 0x41b380."
 0x0041b380,193,todo,,
 0x0041b450,130,todo,,
 0x0041b4e0,43,ported,set_by_bit,"(thiscall, ret 8): stores `v` in slot log2(mask) of the table at +0x6c"
@@ -507,7 +507,7 @@ address,size,status,name,notes
 0x0041c0a0,433,todo,,
 0x0041c260,358,todo,,
 0x0041c3d0,127,todo,,
-0x0041c450,116,todo,,
+0x0041c450,116,ported,attach_back_buffer,"(thiscall, ret 4): attaches to the back buffer of primary surface object `src`"
 0x0041c4d0,102,ported,read_surface_desc,(thiscall): reads this surface's description (IDirectDrawSurface
 0x0041c540,108,ported,fill_rect,"(thiscall, ret 8): fills `rect` (or the whole surface when null) of the surface"
 0x0041c5b0,74,ported,new_item_41c5b0,"(thiscall): when a stream (field_08) of type 0x218 is open, creates an item"
@@ -556,7 +556,7 @@ address,size,status,name,notes
 0x0041da50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442840 (MFC GetRuntimeClass).
 0x0041da60,8,ported,field +0x7c = 0,`this->field_7c = 0`.
 0x0041da70,30,ported,sdd_0041da70,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41db40,"
-0x0041da90,117,todo,,
+0x0041da90,117,ported,ctor_41da90,"(thiscall, ret 28): constructor: base 0x41b290, vtable 0x442858, init 0x41da60, setup 0x41b380."
 0x0041db10,43,ported,fwd_41b380,"(thiscall, ret 28): forwards its seven arguments to 0x41b380 (same `this`)."
 0x0041db40,11,ported,destructor (vtable reset),"`*this = vtable 0x442858`, then the base destructor at 0x41b450."
 0x0041db50,1400,todo,,
@@ -630,7 +630,7 @@ address,size,status,name,notes
 0x0041f440,11,ported,destructor (vtable reset),"`*this = vtable 0x442cc8`, then the base destructor at 0x420f30."
 0x0041f450,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442ce0 (MFC GetRuntimeClass).
 0x0041f460,30,ported,sdd_0041f460,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41f500,"
-0x0041f480,117,todo,,
+0x0041f480,117,ported,ctor_41f480,"(thiscall, ret 28): constructor: base 0x41b290, vtable 0x442cf8, init 0x41da60, setup 0x41b380."
 0x0041f500,11,ported,destructor (vtable reset),"`*this = vtable 0x442cf8`, then the base destructor at 0x41b450."
 0x0041f510,46,ported,state_41f510,"(thiscall, ret 4): `if (field_7c && !field_50 && !field_54 && a == 2)"
 0x0041f540,1436,todo,,

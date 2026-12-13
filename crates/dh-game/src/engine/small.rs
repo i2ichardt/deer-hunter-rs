@@ -3032,3 +3032,107 @@ pub unsafe extern "thiscall" fn dtor_401380(this: *mut u8) -> u32 { unsafe { dto
 pub unsafe extern "thiscall" fn dtor_4107a0(this: *mut u8) -> u32 { unsafe { dtor_scene_sprite(this, 0x0044_1d20, 0xa0) } }
 /// 0x00411940 (thiscall): destructor: vtable 0x441e38, removes and deletes sprite field_a4.
 pub unsafe extern "thiscall" fn dtor_411940(this: *mut u8) -> u32 { unsafe { dtor_scene_sprite(this, 0x0044_1e38, 0xa4) } }
+
+// --- batch 20 --------------------------------------------------------------------------
+
+/// 0x0041c450 (thiscall, ret 4): attaches to the back buffer of primary surface object `src`
+/// (type 0x218 with a surface): copies its error sink (+0x24), type 4, gets the attached
+/// DDSCAPS_BACKBUFFER surface into field_08 (GetAttachedSurface), reads its description and
+/// clears it (0x41c540(0, -1)); 1 on success.
+pub unsafe extern "thiscall" fn attach_back_buffer(this: *mut u8, src: *const u8) -> u32 {
+    unsafe {
+        if src.is_null() || rd::<u32>(src, 0x28) != 0x218 || rd::<u32>(src, 8) == 0 {
+            return 0;
+        }
+        wr(this, 0x24, rd::<u32>(src, 0x24));
+        let mut caps: u32 = 4;
+        wr(this, 0x28, 4u32);
+        let s: *mut u8 = rd(src, 8);
+        let f: unsafe extern "system" fn(*mut u8, *mut u32, *mut u8) -> u32 = transmute(vfn(s, 0x30));
+        if f(s, &mut caps, this.add(8)) != 0 {
+            return 0;
+        }
+        read_surface_desc(this);
+        fill_rect(this, 0, -1);
+    }
+    1
+}
+
+/// 0x0040f420 (thiscall): deletes the objects at fields 4c, 50, 48, 54, 58, 5c, 60, 64
+/// (without clearing them; used by the destructor).
+pub unsafe extern "thiscall" fn delete_parts_40f420(this: *mut u8) -> u32 {
+    unsafe {
+        for f in [0x4c, 0x50, 0x48, 0x54, 0x58, 0x5c, 0x60, 0x64] {
+            let p: *mut u8 = rd(this, f);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+    }
+    0
+}
+
+/// Constructor shape: base, vtable, init, then 0x41b380 with seven arguments.
+unsafe fn ctor_41b380(this: *mut u8, base: u32, vt: u32, init: u32, a: [u32; 7]) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(base, this);
+        wr(this, 0, vt);
+        orig::thiscall0(init, this);
+        fwd_41b380(this, a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+    }
+    this
+}
+/// 0x0041b300 (thiscall, ret 28): constructor: base 0x41bd50, vtable 0x442600, init 0x41b240, setup 0x41b380.
+pub unsafe extern "thiscall" fn ctor_41b300(this: *mut u8, a: u32, b: u32, c: u32, d: u32, e: u32, f: u32, g: u32) -> *mut u8 {
+    unsafe { ctor_41b380(this, 0x0041_bd50, 0x0044_2600, 0x0041_b240, [a, b, c, d, e, f, g]) }
+}
+/// 0x0041da90 (thiscall, ret 28): constructor: base 0x41b290, vtable 0x442858, init 0x41da60, setup 0x41b380.
+pub unsafe extern "thiscall" fn ctor_41da90(this: *mut u8, a: u32, b: u32, c: u32, d: u32, e: u32, f: u32, g: u32) -> *mut u8 {
+    unsafe { ctor_41b380(this, 0x0041_b290, 0x0044_2858, 0x0041_da60, [a, b, c, d, e, f, g]) }
+}
+/// 0x0041f480 (thiscall, ret 28): constructor: base 0x41b290, vtable 0x442cf8, init 0x41da60, setup 0x41b380.
+pub unsafe extern "thiscall" fn ctor_41f480(this: *mut u8, a: u32, b: u32, c: u32, d: u32, e: u32, f: u32, g: u32) -> *mut u8 {
+    unsafe { ctor_41b380(this, 0x0041_b290, 0x0044_2cf8, 0x0041_da60, [a, b, c, d, e, f, g]) }
+}
+
+/// 0x0040b8b0 (thiscall): deletes every object in the three lists at +0x2c, +0x4c, +0x6c.
+pub unsafe extern "thiscall" fn delete_lists_40b8b0(this: *mut u8) -> u32 {
+    unsafe {
+        delete_all(this.add(0x2c));
+        delete_all(this.add(0x4c));
+        delete_all(this.add(0x6c));
+    }
+    0
+}
+
+/// 0x00401080 (thiscall): application destructor: vtable 0x441050, closes field_c0
+/// (0x4336c8) and deletes it and field_c4, then the CWinApp base destructor 0x43c274.
+pub unsafe extern "thiscall" fn dtor_app(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1050u32);
+        orig::thiscall0(0x0043_36c8, rd(this, 0xc0));
+        for f in [0xc0, 0xc4] {
+            let p: *mut u8 = rd(this, f);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        orig::thiscall0(0x0043_c274, this)
+    }
+}
+
+/// 0x004179f0 (thiscall): sprite base constructor: DIB base 0x41ffd0, a CDWordArray at +0x38
+/// (vtable 0x442458), a CPtrList of frames at +0x58 (block size 10, vtable 0x442440),
+/// vtable 0x4423a0, then 0x417960.
+pub unsafe extern "thiscall" fn ctor_4179f0(this: *mut u8) -> *mut u8 {
+    unsafe {
+        ctor_41ffd0(this);
+        orig::thiscall0(0x0043_19e8, this.add(0x38));
+        wr(this, 0x38, 0x0044_2458u32);
+        orig::thiscall1(0x0043_17d3, this.add(0x58), 10);
+        wr(this, 0x58, 0x0044_2440u32);
+        wr(this, 0, 0x0044_23a0u32);
+        orig::thiscall0(0x0041_7960, this);
+    }
+    this
+}
