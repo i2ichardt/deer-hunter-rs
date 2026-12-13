@@ -156,7 +156,9 @@ static SCROLL: std::sync::Mutex<Option<(std::time::Instant, f32, f32)>> = std::s
 /// Port of 0x406980 (thiscall on the hunt view): scroll when the cursor is near an edge.
 unsafe extern "thiscall" fn edge_scroll(this: *mut u8) {
     unsafe {
-        GAME.store(this as usize, Ordering::Relaxed);
+        if GAME.swap(this as usize, Ordering::Relaxed) == 0 {
+            log::line("settings: edge scrolling runs");
+        }
         let rd = |o: usize| *(this.add(o) as *const i32);
         if rd(0x18c) == 0 || OPEN.load(Ordering::Relaxed) {
             *SCROLL.lock().unwrap() = None;
@@ -350,7 +352,11 @@ fn shown_pack(p: &str) -> String {
 
 /// The cheat switches: (object, offset) of each flag, when the game has set them up.
 unsafe fn cheat_flag(row: Row) -> Option<*mut u32> {
-    let g = GAME.load(Ordering::Relaxed) as *const u8;
+    let mut g = GAME.load(Ordering::Relaxed) as *const u8;
+    if g.is_null() {
+        g = dh_game::engine::small::GAME.load(Ordering::Relaxed) as *const u8;
+        GAME.store(g as usize, Ordering::Relaxed);
+    }
     if g.is_null() {
         return None;
     }

@@ -10364,6 +10364,10 @@ pub unsafe extern "thiscall" fn hunt_frame(this: *mut u8, run: u32) {
     }
 }
 
+/// The game object (the map's field_40, the hunt view's field_48: hunter at +8, the
+/// cheat flags), once the map or a hunt has run; for the mod's settings menu.
+pub static GAME: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
 /// When set, called with the hunt object at the end of every hunt frame (0x40c3b0); the
 /// mod uses it for tests such as the deer animation check (DH_CHECK_DEER=1).
 pub static FRAME_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -12700,6 +12704,7 @@ pub unsafe extern "thiscall" fn map_wndproc(this: *mut u8, msg: u32, w: u32, l: 
             let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(this, 0xa8));
             f(this, msg, w, l)
         };
+        GAME.store(rd::<u32>(this, 0x40) as usize, core::sync::atomic::Ordering::Relaxed);
         if rd::<u32>(this, 0x3c) == 0 {
             return def(this, msg, w, l);
         }
@@ -14449,6 +14454,7 @@ pub unsafe extern "thiscall" fn hunt_wndproc(this: *mut u8, msg: u32, w: u32, l:
             return def(this, msg, w, l);
         }
         let game = || rd::<*mut u8>(this, 0x48);
+        GAME.store(game() as usize, core::sync::atomic::Ordering::Relaxed);
         let aim = || rd::<*mut u8>(rd::<*const u8>(this, 0x3c), 0xa8);
         let scope = || rd::<*mut u8>(rd::<*const u8>(this, 0x3c), 0xa4);
         let up = |b: *mut u8| rd::<u32>(b, 0x7c) != 0;
