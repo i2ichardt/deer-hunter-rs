@@ -3420,3 +3420,152 @@ unsafe fn ctor_panel(this: *mut u8, vt: u32, setup: u32, a: u32, b: u32, c: u32,
 pub unsafe extern "thiscall" fn ctor_40ec30(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 { unsafe { ctor_panel(this, 0x0044_1b40, 0x0040_eb00, a, b, c, d) } }
 /// 0x004124e0 (thiscall, ret 16): panel constructor: vtable 0x441e88, setup 0x4123b0(a, b, c, d).
 pub unsafe extern "thiscall" fn ctor_4124e0(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 { unsafe { ctor_panel(this, 0x0044_1e88, 0x0041_23b0, a, b, c, d) } }
+
+// --- batch 23 --------------------------------------------------------------------------
+
+/// 0x0041b450 (thiscall): destructor: vtable 0x442600, 0x433f5a, frees field_4c, deletes the
+/// owned window at field_44 (runtime class 0x442388), base 0x41bd90.
+pub unsafe extern "thiscall" fn dtor_41b450(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_2600u32);
+        orig::thiscall0(0x0043_3f5a, this);
+        let p: u32 = rd(this, 0x4c);
+        if p != 0 {
+            orig::cdecl1(0x0043_31e1, p);
+        }
+        let w: *mut u8 = rd(this, 0x44);
+        if !w.is_null() && orig::thiscall1(0x0043_5fe4, w, 0x0044_2388) != 0 {
+            let w: *mut u8 = rd(this, 0x44);
+            if !w.is_null() {
+                vdelete(w);
+            }
+        }
+        orig::thiscall0(0x0041_bd90, this)
+    }
+}
+
+/// 0x00417bd0 (thiscall): sprite destructor: vtable 0x4423a0, deletes its images and frames
+/// (0x418c50, 0x4180f0), frees field_90, destroys the frame list (+0x58) and the array
+/// (+0x38), then the DIB destructor 0x420050.
+pub unsafe extern "thiscall" fn dtor_417bd0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_23a0u32);
+        delete_array_38(this);
+        delete_all_58(this);
+        let p: u32 = rd(this, 0x90);
+        if p != 0 {
+            orig::cdecl1(0x0043_31e1, p);
+        }
+        orig::thiscall0(0x0043_1832, this.add(0x58));
+        orig::thiscall0(0x0043_1a1b, this.add(0x38));
+        dtor_420050(this)
+    }
+}
+
+/// 0x0041ee70 (thiscall, ret 4): builds a GDI palette from palette source `src` (count from
+/// 0x41c980, transparent index from 0x41c9d0 into field_0c, entries via 0x41c990):
+/// LOGPALETTE in field_08, CreatePalette, CGdiObject::Attach.
+pub unsafe extern "thiscall" fn make_palette_41ee70(this: *mut u8, src: *mut u8) -> u32 {
+    unsafe {
+        if src.is_null() {
+            return 0;
+        }
+        let n = orig::thiscall0(0x0041_c980, src);
+        if n == 0 {
+            return 0;
+        }
+        wr(this, 0x0c, orig::thiscall0(0x0041_c9d0, src));
+        let p = orig::cdecl1(0x0042_2950, n.wrapping_mul(4).wrapping_add(8)) as *mut u8;
+        wr(this, 8, p as u32);
+        if p.is_null() {
+            return 0;
+        }
+        wr(p, 0, 0x300u16);
+        wr(p, 2, n as u16);
+        child4_v40(src, 0, n, p.add(4) as u32);
+        let create: unsafe extern "system" fn(*const u8) -> u32 = transmute(orig::import(0x0045_36a0));
+        let h = create(rd(this, 8));
+        orig::thiscall1(0x0043_813e, this, h)
+    }
+}
+
+/// 0x0041f220 (thiscall): destructor: vtable 0x442bf0, CString at +0x58, the vectors at
+/// +0x38 and +0x20, the member at +8, then base 0x420f30.
+pub unsafe extern "thiscall" fn dtor_41f220(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_2bf0u32);
+        orig::thiscall0(0x0043_61d2, this.add(0x58));
+        for o in [0x38, 0x20] {
+            wr(this, o, 0x0044_1548u32);
+            orig::thiscall0(0x0042_0f30, this.add(o));
+        }
+        orig::thiscall0(0x0041_e110, this.add(8));
+        orig::thiscall0(0x0042_0f30, this)
+    }
+}
+
+/// 0x00415bb0 (thiscall, ret 16): sets up this control window around sprite `sprite`
+/// (frame field_40, flagged +0xd8, placed at rect field_48), keeps `a` in field_3c, and
+/// creates the window ("SWindCtrl", WS_CHILD) in `parent` with id `id`; true on success.
+pub unsafe extern "thiscall" fn setup_ctrl_415bb0(this: *mut u8, a: u32, sprite: *mut u8, parent: u32, id: u32) -> u32 {
+    unsafe {
+        wr(this, 0x44, sprite as u32);
+        orig::thiscall1(0x0041_8130, sprite, rd(this, 0x40));
+        let sp: *mut u8 = rd(this, 0x44);
+        wr(sp, 0xd8, 1u32);
+        let sp: *mut u8 = rd(this, 0x44);
+        let place: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(sp, 0x30));
+        place(sp, rd(this, 0x48));
+        wr(this, 0x3c, a);
+        let mut cursor = *(0x0044_f710usize as *const u32);
+        if cursor == 0 {
+            let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+            let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+            cursor = load(rd(state(), 8), 0x7f00);
+        }
+        let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
+        let class = reg(3, cursor, 0, 0);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32, u32) -> u32 = transmute(0x0043_3d4busize);
+        (create(this, class, 0x0044_b510, 0x4000_0000, rd(this, 0x48), parent, id, 0) != 0) as u32
+    }
+}
+
+/// 0x00417960 (thiscall): sprite init: clears position, size, frame and state fields and
+/// calls 0x418bc0(1).
+pub unsafe extern "thiscall" fn init_sprite_417960(this: *mut u8) -> u32 {
+    unsafe {
+        for o in [0x18, 0x1c, 0x20, 0x24] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x28, 0u8);
+        for o in [0x2c, 0x30, 0x34] {
+            wr(this, o, 0u32);
+        }
+        let r = orig::thiscall1(0x0041_8bc0, this, 1);
+        for o in [0x4c, 0x78, 0x50, 0x54, 0x80, 0x7c, 0x88, 0x84, 0x8c, 0x90, 0xd4, 0xd8, 0xe0, 0xdc, 0xf0, 0xec, 0xe8, 0xe4, 0x74] {
+            wr(this, o, 0u32);
+        }
+        r
+    }
+}
+
+/// 0x0040c7b0 (thiscall): destructor: vtable 0x4418f8, deletes field_0c, takes the sprite
+/// field_04 off the scene (field_40 + 0xd4) when there is one and deletes it, base 0x41f440.
+pub unsafe extern "thiscall" fn dtor_40c7b0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_18f8u32);
+        let p: *mut u8 = rd(this, 0x0c);
+        if !p.is_null() {
+            vdelete(p);
+        }
+        let w: *mut u8 = rd(this, 0x40);
+        if !w.is_null() {
+            remove_sprite(w.add(0xd4), rd(this, 4));
+        }
+        let s: *mut u8 = rd(this, 4);
+        if !s.is_null() {
+            vdelete(s);
+        }
+        orig::thiscall0(0x0041_f440, this)
+    }
+}
