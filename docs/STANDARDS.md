@@ -41,3 +41,10 @@ When a port passes a pointer to a local buffer into original code (a virtual cal
 import), size the buffer like the original stack frame, not like what the port reads
 back. Example: 0x41bcd0 reads only a point, but the callee fills a whole RECT; an
 8-byte buffer there corrupted the stack and crashed the Options screen.
+
+## Virtual calls: thiscall or stdcall
+
+A call through a vtable is `thiscall` when the object stays in `ecx` and is not pushed (game
+classes, such as listener `vfunc_14`), and `stdcall` when the object is pushed as the first
+argument (COM: DirectDraw, DirectSound). Read the pushes before the call, not the slot: a
+wrong guess leaves the stack off by four bytes and the game exits at startup.

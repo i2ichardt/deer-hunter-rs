@@ -4113,3 +4113,174 @@ pub unsafe extern "thiscall" fn init_419500(this: *mut u8) -> u32 {
     }
     1
 }
+
+// --- batch 28 --------------------------------------------------------------------------
+
+/// 0x0040c300 (thiscall): the object (iterated with 0x40b9b0 / 0x40b9d0) nearest to the
+/// hunter view field_9c, comparing (x +0x10, y +0x18) positions, within 100000; null if none.
+pub unsafe extern "thiscall" fn nearest_object(this: *mut u8) -> *mut u8 {
+    unsafe {
+        let mut best = 100000.0f64;
+        let mut found: *mut u8 = core::ptr::null_mut();
+        let mut o = orig::thiscall0(0x0040_b9b0, this) as *mut u8;
+        while !o.is_null() {
+            let v: *const u8 = rd(this, 0x9c);
+            let dx = rd::<f64>(o, 0x10) - rd::<f64>(v, 0x10);
+            let dy = rd::<f64>(o, 0x18) - rd::<f64>(v, 0x18);
+            let d = (dx * dx + dy * dy).sqrt();
+            if d < best || d.is_nan() || best.is_nan() {
+                best = d;
+                found = o;
+            }
+            o = orig::thiscall0(0x0040_b9d0, this) as *mut u8;
+        }
+        found
+    }
+}
+
+/// 0x00419090 (thiscall, ret 16): plays sound `id` from bank `kind` (0: 0x4191e0, 1:
+/// 0x4192a0, 2: 0x419240, each asked with `b`) through `sound_play(id, c)` when the bank
+/// accepts it; needs sound on (field_38) and a device (field_34); always 0.
+pub unsafe extern "thiscall" fn play_from_bank(this: *mut u8, id: u32, kind: u32, b: u32, c: u32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x38) == 0 || rd::<u32>(this, 0x34) == 0 {
+            return 0;
+        }
+        let check = match kind {
+            0 => 0x0041_91e0,
+            1 => 0x0041_92a0,
+            2 => 0x0041_9240,
+            _ => return 0,
+        };
+        if orig::thiscall2(check, this, id, b) == 0 {
+            orig::thiscall2(0x0041_9030, this, id, c);
+        }
+    }
+    0
+}
+
+/// 0x00419af0 (thiscall, ret 20): attaches this view to window `a` and surface set `b`;
+/// with a source `c` (0x419a20) also sets the origin (d, e); recomputes the layout
+/// (0x419ba0), copies b's size (+0x14/+0x18) and the rect field_0c into 90..a4, resets the
+/// clip list (clipper field_74 SetClipList(+0x78)) and tells the listener field_70
+/// (vfunc_14(0, 4, rect, 0)).
+pub unsafe extern "thiscall" fn attach_view(this: *mut u8, a: u32, b: *const u8, c: u32, d: u32, e: u32) -> u32 {
+    unsafe {
+        wr(this, 4, a);
+        wr(this, 8, b as u32);
+        if c != 0 {
+            orig::thiscall1(0x0041_9a20, this, c);
+            wr(this, 0x14, d);
+            wr(this, 0x18, e);
+        }
+        orig::thiscall0(0x0041_9ba0, this);
+        wr(this, 0x90, rd::<u32>(b, 0x14));
+        wr(this, 0x94, rd::<u32>(b, 0x18));
+        let rc: *const u32 = rd(this, 0x0c);
+        wr(this, 0x98, *rc);
+        wr(this, 0xa0, *rc.add(2));
+        wr(this, 0x9c, *rc.add(1));
+        wr(this, 0xa4, *rc.add(3));
+        let cl: *mut u8 = rd(this, 0x74);
+        let mut r = cl as u32;
+        if !cl.is_null() {
+            let set: unsafe extern "system" fn(*mut u8, *mut u8, u32) -> u32 = transmute(vfn(cl, 0x1c));
+            r = set(cl, this.add(0x78), 0);
+            wr(this, 0x64, 0u32);
+            let n: *mut u8 = rd(this, 0x70);
+            if !n.is_null() {
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32) -> u32 = transmute(vfn(n, 0x14));
+                r = f(n, 0, 4, rd(this, 0x0c), 0);
+            }
+        }
+        r
+    }
+}
+
+/// 0x0040b170 (thiscall): steps this animal toward its target (+0x78/+0x80) when it is
+/// closer than the app's limit (field_94 + 0xc0): a non-zero speed (+0x88) costs 100 points
+/// of field_a8 and is zeroed, then the move is applied (0x403610 on the vector at +8 with the
+/// heading at +0x70); 1 when it moved, else 0.
+pub unsafe extern "thiscall" fn step_toward(this: *mut u8) -> u32 {
+    unsafe {
+        let dx = rd::<f64>(this, 0x78) - rd::<f64>(this, 0x10);
+        let dy = rd::<f64>(this, 0x80) - rd::<f64>(this, 0x18);
+        let d = (dx * dx + dy * dy).sqrt().abs();
+        let app: *const u8 = rd(this, 0x94);
+        if !(rd::<f64>(app, 0xc0) > d) {
+            return 0;
+        }
+        let sp: f64 = rd(this, 0x88);
+        if !(sp == 0.0 || sp.is_nan()) {
+            wr(this, 0xa8, rd::<i32>(this, 0xa8).wrapping_sub(100));
+            wr(this, 0x88, 0u32);
+            wr(this, 0x8c, 0u32);
+        }
+        let mut tmp = [0f64; 3];
+        let t = tmp.as_mut_ptr() as *mut u8;
+        orig::thiscall2(0x0040_3610, this.add(8), t as u32, this.add(0x70) as u32);
+        orig::thiscall0(0x0041_e110, t);
+    }
+    1
+}
+
+/// 0x00417300 (thiscall, ret 8): places this sprite so its scaled hot spot (field_2c,
+/// field_30 times the scale at +0xf8, rounded) is at (x, y), marking the old and new
+/// rectangles dirty and telling the listener field_18 (vfunc_14(this, 2, old, new)).
+pub unsafe extern "thiscall" fn place_scaled(this: *mut u8, x: i32, y: i32) {
+    unsafe {
+        let mut old = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, old.as_mut_ptr());
+        let scr: *mut u8 = rd(this, 0x8c);
+        if !scr.is_null() {
+            mark_dirty(scr, old.as_mut_ptr(), 0);
+        }
+        let s: f64 = rd(this, 0xf8);
+        let hx = (rd::<i32>(this, 0x2c) as f64 * s + 0.5) as i32;
+        wr(this, 0x1c, x.wrapping_sub(hx));
+        let hy = (rd::<i32>(this, 0x30) as f64 * s + 0.5) as i32;
+        wr(this, 0x20, y.wrapping_sub(hy));
+        let mut new = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, new.as_mut_ptr());
+        let scr: *mut u8 = rd(this, 0x8c);
+        if !scr.is_null() {
+            mark_dirty(scr, new.as_mut_ptr(), 0);
+        }
+        let l: *mut u8 = rd(this, 0x18);
+        if !l.is_null() {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut i32, *mut i32) -> u32 = transmute(vfn(l, 0x14));
+            f(l, this, 2, old.as_mut_ptr(), new.as_mut_ptr());
+        }
+    }
+}
+
+/// 0x0041a210 (thiscall, ret 8): scrolls this view by (dx, dy) unless the bitmap (field_04)
+/// exactly fits the view rect field_0c and neither scroll flag (field_5c, field_60) is set:
+/// moves the origin (field_14/18), clears field_64, re-lays out (0x419ba0) and redraws
+/// (0x41a1f0).
+pub unsafe extern "thiscall" fn scroll_by(this: *mut u8, dx: i32, dy: i32) -> u32 {
+    unsafe {
+        let bmp: *const u8 = rd(this, 4);
+        if bmp.is_null() || (dx == 0 && dy == 0) {
+            return 0;
+        }
+        let mut t = [0i32; 4];
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        set(t.as_mut_ptr(), 0, 0, rd(bmp, 0x14), rd(bmp, 0x18));
+        let r: *const i32 = rd(this, 0x0c);
+        if t[2] - t[0] == *r.add(2) - *r
+            && t[3] - t[1] == *r.add(3) - *r.add(1)
+            && rd::<u32>(this, 0x5c) == 0
+            && rd::<u32>(this, 0x60) == 0
+        {
+            return 0;
+        }
+        wr(this, 0x14, rd::<i32>(this, 0x14).wrapping_add(dx));
+        wr(this, 0x18, rd::<i32>(this, 0x18).wrapping_add(dy));
+        wr(this, 0x64, 0u32);
+        orig::thiscall0(0x0041_9ba0, this);
+        orig::thiscall0(0x0041_a1f0, this)
+    }
+}
