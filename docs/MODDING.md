@@ -1,68 +1,205 @@
-﻿# Replacing the game's art
+﻿# Making art packs
 
-1. Export the original sprites (they stay private in `orig/`):
+An art pack replaces the game's pictures with your own: sprites (deer, weapons, buttons,
+trees), full-screen pictures (menus, hunt panoramas, map ground) and the backgrounds the
+game builds itself. You can paint the art by hand, upscale the original with Real-ESRGAN,
+or have Grok Imagine draw new art. Packs are picked in the F9 menu.
 
-   ```powershell
-   cargo run -p dh-sprites --target x86_64-pc-windows-msvc -- export
-   ```
+Before you start, run `tools\setup.ps1` once (see the [README](../README.md)). It exports
+the original art that you work from:
 
-   This writes `orig/sprites/<DLL>/<SPRITE>.png` and `orig/sprites/sprites.csv`, which lists every sprite with its size.
+- `orig/sprites/<DLL>/<SPRITE>.png`: every sprite, and `orig/sprites/sprites.csv`, which
+  lists them with their size and what they are.
+- `orig/pictures/<FILE>/<ID>.png`: the full-screen pictures.
 
-2. Copy the sprites you want to change to `mods/<DLL>/<SPRITE>.png`, for example `mods/CTRLS/CREDITS_N.png` (the "Game Credits" button), and edit them.
+These exports are made from your copy of the game. Keep them, and anything made from them,
+to yourself.
 
-3. Start the game with `tools\run.ps1`. It loads `mods\` by default; `-Mods <folder>` picks another folder. The log (`orig/game/dh_ddraw.log`) says how many sprites each art file had replaced, and why a file was skipped.
+## 1. Where things are
 
-Rules for now:
+The game keeps its art in five files. Each one is a folder in a pack:
 
-- A replacement must be exactly the original sprite's size.
-- Any PNG works. Colours are matched to the nearest colour of the game's 256-colour palette for that art file; pixels with alpha below 128 are transparent. To control the colours exactly, edit the exported indexed PNG without changing its palette.
-- `mods/` is git-ignored, because edits of original art are derived from the game. Art you made yourself can be committed elsewhere.
+| Art file | What's in it |
+|---|---|
+| `CTRLS` | Buttons, the toolbar, weapons as you hold them (rifle scope, shotgun, bow), binoculars, the hunting options, the deer-sign pictures, the compass and wind arrows |
+| `DEER` | Every frame of every deer animation (walk, run, eat, scrape, fall) in each direction |
+| `MAP1` | Indiana winter: trees, bushes, rocks, and the tiny tree dots on the map |
+| `MAP2`, `MAP3` | The other two hunting areas, with the same kinds of sprites |
+| `MAP4` | The target range: targets, arrows and bullet holes |
 
-## High-resolution art
+Full-screen pictures are under `pictures/`:
 
-Start the game with `tools\run.ps1 -Scale 2` (or 3, 4): the window shows the game that many times larger. The game still runs at 640x480; only the picture is bigger.
+| Picture | What it is |
+|---|---|
+| `pictures/DEERHUNT/132` | The main menu |
+| `pictures/DEERHUNT/159` | The hunting options dialog |
+| `pictures/DEERHUNT/142`, `144` | The location picker board and the map screen board |
+| `pictures/DEERHUNT/157` | The toolbar along the bottom |
+| `pictures/MAP1/150` (and `MAP2`, `MAP3`) | The hunt panorama: the 360° view around you, 2560 x 800 |
+| `pictures/MAP1/152` (and `MAP2`, `MAP3`) | The map's ground, seen from above |
+| `pictures/MAP4/129` | The target range panorama |
 
-Put full-colour art in `mods/<DLL>/hd/<SPRITE>.png`, for example `mods/CTRLS/hd/CREDITS_N.png`. Any size works: it is resized to the scale times the sprite's size, so a 4x picture stays sharp up to `-Scale 4`. Pixels with alpha below 128 are transparent.
+To find a sprite, look through `orig/sprites/<DLL>/` or search `orig/sprites/sprites.csv`.
+Buttons come in pairs or triples: `_N` is normal, and `_P` or `_I` is pressed or
+highlighted.
 
-How it works: every surface can carry an HD layer next to its 8-bit pixels. Sprite atlases get theirs from the HD files; every blit carries it along (also through the game's intermediate surfaces), and `present` shows the HD colour wherever there is one and the 8-bit pixel through the palette everywhere else. Whatever the game draws straight into memory or with GDI shows its 8-bit pixels again.
+## 2. The pack folder
 
-Limits for now:
+A pack is a folder in `mods/packs/`. Its name is what the F9 menu shows.
 
-- The sprite's 8-bit shape decides where it is drawn: HD art can be transparent inside it, but cannot reach outside it.
-- HD colours ignore palette effects (if the game fades by changing the palette, HD art does not fade).
-- Without HD art, `-Scale` just enlarges the original pixels.
+```
+mods/
+  packs/
+    My Pack/
+      CTRLS/
+        hd/
+          RIFLE.png          high-resolution art for the sprite RIFLE
+          OK.png
+        OK.png               optional: a new low-resolution shape for OK (see step 4)
+      DEER/
+        hd/
+          STANDE01.png
+      MAP1/
+        hd/
+          TREE01.png
+      pictures/
+        DEERHUNT/
+          132.png            a new main menu
+        MAP1/
+          150.png            a new hunt panorama
+      textures/
+        640x56_f6927d1bb8a08d8a.png
+  settings.ini               your F9 settings
+```
 
-## AI-upscaled art
+Then press F9, set **Art pack** to your pack, and choose **Restart the game to apply**.
 
-`python tools/hd_upscale.py [DLL ...]` makes 4x HD art for every sprite with Real-ESRGAN (`realesrgan-ncnn-vulkan`, expected in `C:\tools\realesrgan`; `--exe` to change). It reads `orig/sprites` (run `dh-sprites export` first) and writes `mods/<DLL>/hd`. All 289 sprites take about 11 minutes on an RTX 5060. Then run the game with `-Scale 2` or higher. The first screen with HD art loads a few seconds slower.
+## 3. High-resolution art (`<DLL>/hd/<SPRITE>.png`)
 
+- Use the sprite's name exactly as in `orig/sprites`, as a PNG.
+- Any size works: the picture is stretched over the sprite. Make it **4 times the
+  original size** (the original's width and height times 4), so it stays sharp at every
+  window size.
+- Use transparency for everything that isn't part of the sprite. Soft edges are fine:
+  partly transparent pixels are blended with what's behind them.
+- Keep the same layout as the original: the deer's feet, the gun's barrel, the button's
+  edges should be where they were. The game places, flips and hit-tests the sprite by its
+  original pixels.
+- **See-through parts stay see-through.** The rifle scope lens and the binocular lenses
+  are pure red (255, 0, 0) in the original sprite: the game shows the zoomed view
+  there. Leave those areas fully transparent in your art.
 
-## Hit masks
+## 4. When the new art has a different shape (`<DLL>/<SPRITE>.png`)
 
-`mods/<DLL>/hit/<SPRITE>.png` changes where a sprite can be hit (any size; stretched over the sprite). Transparent: shots pass through. Red (255, 0, 0): a deer's kill zone. Any other colour: solid (a wounding hit on a deer). Sprites without a mask work as in the original. How the game tests hits: docs/HITS.md. `DH_HITMASKS=0` turns the hooks off.
+The game still draws its original low-resolution sprite, and your HD art goes on top of
+it. Where your art is transparent but the original sprite isn't, the old pixels show
+through. That looks like a thin outline, an old frame around a button, or old letters
+behind new ones.
 
+To fix it, give the pack a low-resolution sprite with your art's outline:
 
-To paint masks, open `tools/hitmask-editor.html` in a browser: open the sprite from `orig/sprites/<DLL>/`, press *Start from the sprite's shape*, paint the kill zone red or erase gaps, then *Save mask PNG* and move the file into `mods/<DLL>/hit/`. Nothing leaves the computer.
+- Same name, in `<DLL>/` instead of `<DLL>/hd/`, at **exactly the original size**.
+- Start from the exported sprite in `orig/sprites/<DLL>/` and keep its palette.
+- Paint pixels that should be empty with the transparent colour (palette index 1, the
+  magenta 255, 0, 255), or give them alpha below 128.
 
+The low-resolution sprite also decides where shots hit, unless you give it a hit mask
+(see [HITBOXES.md](HITBOXES.md)). Don't make a deer or a tree much smaller than its art,
+or shots will pass through visible parts.
 
-## Pictures (splash, menus, hunt panoramas, ground)
+HD art may reach a little outside the old sprite's outline, but not far.
 
-`python tools/extract_pictures.py` saves them to `orig/pictures/<FILE>/<ID>.png`. New art goes in `mods/pictures/<FILE>/<ID>.png` (any size) and shows at `-Scale 2` and up.
+## 5. Full-screen pictures (`pictures/<FILE>/<ID>.png`)
 
-## New art with Grok Imagine
+- Same names as `orig/pictures`, any size. 4x (2560 x 1920 for a 640 x 480 screen) is
+  sharp at every window size.
+- The mod recognises pictures through `mods/pictures/index.txt`, which
+  `tools/extract_pictures.py` writes. Run it again if that file is missing.
+- **Hunt panoramas wrap around.** `MAPn/150` is a 360° view, so its right edge must
+  continue seamlessly into its left edge.
+- **Keep the horizon where it was.** Trees, bushes and deer are placed on the original
+  picture's ground line. If your horizon is higher or lower, they'll float or sink.
+- The map ground (`MAPn/152`) is seen from high above. Close-up grass looks far too big
+  next to the map's tree dots.
 
-Set your xAI API key in `XAI_API_KEY`, then `python tools/grok_art.py --list pictures` / `python tools/grok_art.py DEER/STANDE01`. Each call is billed by xAI; it prints the cost.
+## 6. Pictures the game builds itself (`textures/`)
 
-## Settings (F9)
+Some backgrounds are assembled by the game while it runs, and have no file of their own.
+Start the game with `tools\run.ps1 -Dump`: every one it builds is saved to
+`orig/dump/textures/<width>x<height>_<hash>.png`. Put your version in the pack's
+`textures/` folder under the same name.
 
-F9 in the game opens the mod settings: hunt view scroll speed (25% to 400%), saved in `mods/settings.ini`.
+## 7. Making a pack with AI
 
-## Help
+### Real-ESRGAN upscaling (free, on your PC)
 
-How to Play and the in-hunt Help open the game's own help as a web page (`python tools/hlp2html.py` converts DEERHUNT.HLP to `orig/help/index.html`), which links the offline copy of the old Sunstorm website (`python tools/archive_site.py` saves it to `orig/website`). Windows 10 and 11 can no longer show .HLP files.
+```powershell
+python tools/hd_upscale.py              # every sprite
+python tools/hd_upscale.py CTRLS DEER   # only these art files
+```
 
+This upscales the original art 4x with Real-ESRGAN, which keeps the original look but
+sharper. It writes the `AI Upscale` pack. It needs `realesrgan-ncnn-vulkan` in
+`C:\tools\realesrgan` (or pass `--exe`). All sprites take about 11 minutes on an RTX
+5060.
 
-## Texture packs
+### Grok Imagine (new art, paid per picture)
 
-Art lives in packs: `mods/packs/<NAME>/` holds `<DLL>/hd/<SPRITE>.png`, `pictures/<FILE>/<ID>.png` and `textures/`. Pick a pack with F9 (it loads at the next start); the default is the original art. `tools/hd_upscale.py` and `texture_upscale.py` write the `AI Upscale` pack, `tools/grok_art.py` the `Grok` pack (`--pack NAME` for another). Hit masks stay in `mods/<DLL>/hit`.
+```powershell
+$env:XAI_API_KEY = "<your xAI API key>"
+python tools/grok_art.py --list             # what can be made, and what's done
+python tools/grok_art.py DEER/STANDE01      # one sprite
+python tools/grok_art.py "MAP1/TREE*"       # several
+python tools/grok_art.py pictures           # all full-screen pictures
+python tools/grok_art.py --all              # everything not done yet
+```
 
+Grok redraws each picture as modern, realistic art, using the original as a guide for
+shape and layout. It writes the `Grok` pack (`--pack NAME` for another). It skips
+pictures that already exist, so you can stop and continue. `--force` redraws them, which
+also overwrites any fixes you made by hand.
+
+Each picture is billed to your xAI account, and the tool prints the cost: about $0.04 to
+$0.07 a picture, and roughly $14 for the whole game. Remove the key from your
+environment when you're done (`Remove-Item Env:XAI_API_KEY`).
+
+### Check the AI's work
+
+AI art needs a look-over. These are the problems that came up in the Grok pack, and how
+to fix them:
+
+| Problem | Cause | Fix |
+|---|---|---|
+| Pink or magenta edges | Grok draws sprites on magenta, and some of it stays at the edges | Remove the leftover tint from the edge pixels, or trim the edge by a pixel or two |
+| A thin outline or an old frame around something | The original sprite is bigger than the new art | Add a low-resolution sprite with the new outline (step 4) |
+| Blurry, odd or misspelled words on buttons | AI can't draw text well | Erase the words and type them with a real font. Use the same font everywhere |
+| The normal and highlighted button look different | They were drawn separately | Use one picture for both, and change only the text colour |
+| A see-through part is filled in (scope, binoculars) | The AI painted over the red lens | Make the lens area fully transparent again, in the original's exact shape |
+| Something unrelated (a forest instead of snow, towers instead of arrows) | The original was too small or too plain to show what it is | Describe it better and redraw it, or leave the original |
+| A visible seam in the hunt view | The panorama's left and right edges don't match | Blend the last strip of the right edge into the start of the left |
+| Floating trees | The panorama's horizon moved | Move the ground line back to where the original had it |
+
+Tiny sprites, such as the 3 x 3 and 5 x 5 pixel tree dots on the map, are better drawn by
+hand or left as they are.
+
+## 8. Sharing a pack
+
+A pack made from the original art is a derivative of the game. That includes upscales and
+AI redraws that used the original as a guide. Keep those to yourself. Art you made
+entirely yourself is yours to share.
+
+## How it works
+
+Every DirectDraw surface carries a high-resolution layer next to its 8-bit pixels. Sprite
+sheets get theirs from the pack's `hd` files, and every blit carries it along, also
+through the game's scratch surfaces. When a frame is shown, the mod uses the
+high-resolution colour wherever there is one and the original 8-bit pixel everywhere else.
+Whatever the game draws straight into memory or with GDI shows its 8-bit pixels.
+
+Limits:
+
+- High-resolution colours ignore palette effects: if the game fades by changing the
+  palette, HD art doesn't fade.
+- Without HD art, a larger window just enlarges the original pixels.
+
+The sprite format is described in [SPRITEMAP.md](SPRITEMAP.md).

@@ -10,3 +10,6 @@ Copy-Item orig/disc/DISK1/* orig/game -Force
 cargo run -q --release -p dh-analyze -- check-image
 if (-not (Test-Path config/functions.csv)) { cargo run -q --release -p dh-analyze -- scan }
 cargo run -q --release -p dh-analyze -- progress
+# Export the art (private, in orig/): sprites for art packs and hit masks, and the pictures.
+cargo run -q --release -p dh-sprites --target x86_64-pc-windows-msvc -- export
+if (Get-Command python -ErrorAction SilentlyContinue) { python tools/extract_pictures.py } else { "Python not found: run python tools/extract_pictures.py later to export the pictures." }

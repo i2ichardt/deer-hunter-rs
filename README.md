@@ -1,80 +1,146 @@
-# deer-hunter-rs
+# Deer Hunter HD (deer-hunter-rs)
 
-A function-by-function decompilation of **Deer Hunter** (Sunstorm Interactive, 1997, Windows)
-into Rust, laid out like [f4decomp](https://f4decomp.com/). The goal is a full Rust
-reimplementation of the game's code, so the graphics can be modernized (higher resolution,
-filtering, replacement sprites) while it still plays exactly like the original.
+A mod for **Deer Hunter** (Sunstorm Interactive, 1997, Windows) that runs the game in a
+modern window, at higher resolution, with replaceable art, and with its game code rebuilt
+in Rust.
 
-**No game files are in this repository.** You need your own copy of the CD. Everything
-extracted from it goes to `orig/`, which is git-ignored. Don't commit or share it.
+![The original main menu (left) and the same screen with a modern art pack (right)](docs/images/before-after-menu.jpg)
 
-## How it works
+- **Runs on Windows 10 and 11** in a window or borderless full screen, at 1x to 4x size.
+  The original exclusive full screen mode is no longer needed.
+- **Art packs**: every sprite, button and background can be replaced with high-resolution
+  art. You can make packs with AI tools (Real-ESRGAN upscaling or Grok Imagine), or paint
+  your own.
+- **Hit boxes**: a small browser tool paints where a deer or a tree can be hit, including
+  a deer's kill zone.
+- **In-game settings (F9)**: scroll speed, display mode, window size, art pack, NVIDIA RTX
+  Video Super Resolution and the game's cheat codes.
+- **Fixes**: the help pages open again (Windows 11 can't show the old .HLP files), the
+  map no longer glitches after walking, frames are paced smoothly, and edge scrolling runs
+  at the same speed on any PC.
+- **Rust port**: all 671 game functions are rewritten in Rust and patched into the running
+  game, so the game can be changed in readable code.
 
-f4decomp rebuilds each function as C++ that compiles to the *same bytes* as the original.
-Byte matching isn't possible from Rust, so this project matches *behavior* instead:
+**No game files are in this repository.** You need your own copy of the Deer Hunter CD.
+Everything taken from it goes to `orig/`, and art packs go to `mods/`. Both folders are
+git-ignored. Don't commit or share them, because they contain the original game or are
+made from it.
 
-1. `dh-analyze` finds every function in `DEERHUNT.EXE` and tracks it in `config/functions.csv`.
-2. A function is rewritten in Rust in `crates/dh-game`, with the same calling convention
-   and the same object layout.
-3. `crates/dh-ddraw` builds a `ddraw.dll` that sits next to the game. Windows loads it
-   instead of the system one; on startup it patches each Rust function over the original
-   (a `jmp` at its first byte) and forwards DirectDraw to the real `ddraw.dll`.
-4. The game runs with a mix of original and Rust code. Each port can be switched off
-   (`tools\run.ps1 -Skip <addr>`) to compare it against the original.
-5. When every game function is ported, the Rust code no longer needs the EXE at all.
+## Screenshots
 
-Because the game draws only through DirectDraw (no Direct3D), the same `ddraw.dll` is the
-hook point for the graphics upgrade.
+| | |
+|---|---|
+| ![Main menu](docs/images/main-menu.jpg) | ![F9 settings](docs/images/settings-f9.jpg) |
+| Main menu with an AI-made art pack | The F9 mod settings |
+| ![Choosing a hunting area](docs/images/location-picker.jpg) | ![The map screen](docs/images/map-screen.jpg) |
+| Choosing a hunting area | The map screen (Indiana winter) |
+| ![The hunt view](docs/images/hunt-view.jpg) | ![Looking through binoculars](docs/images/binoculars.jpg) |
+| The hunt view | Looking through the binoculars |
 
-## Setup (Windows)
+## Install
 
-Needs Rust (rustup) with the 32-bit target and the MSVC build tools:
+You need:
+
+- Windows 10 or 11.
+- Your Deer Hunter CD, or an image of it (`.bin`/`.cue`).
+- [Rust](https://rustup.rs) with the 32-bit Windows target, and the Visual Studio C++
+  build tools (the "Desktop development with C++" workload).
+- Python 3 with Pillow and NumPy (`pip install pillow numpy`), for the art tools.
+
+Then, in PowerShell in this folder:
 
 ```powershell
 rustup target add i686-pc-windows-msvc
-powershell -File tools\setup.ps1 -Image "..\Deer-Hunter_Win_EN\deer-hunter\Deer Hunter.bin"
+powershell -File tools\setup.ps1 -Image "D:\path\to\Deer Hunter.bin"
 ```
 
-`setup.ps1` extracts the disc to `orig/`, checks the EXE (`IMAGE OK`), and prints progress.
-Build output goes to `C:\dev\cargo-target\deer-hunter-rs` (outside OneDrive; see
-`.cargo/config.toml`).
+`setup.ps1` copies the game from the disc image to `orig/game`, checks that the EXE is the
+version this mod expects (it prints `IMAGE OK`), and exports the original art to
+`orig/sprites` and `orig/pictures` for you to work from.
 
-## Everyday commands
+Build output goes to `C:\dev\cargo-target\deer-hunter-rs` (see `.cargo/config.toml`), so
+it stays out of OneDrive and other synced folders.
+
+## Play
 
 ```powershell
-tools\run.ps1                                  # play with the Rust ports active
-tools\run.ps1 -Original                        # original game code only (still windowed)
-# Ctrl+Shift+F12 always quits the game
-cargo run -q --release -p dh-analyze -- disasm 0x4044e0   # read a function
-cargo run -q --release -p dh-analyze -- xrefs 0x4044e0    # who calls it
-cargo run -q --release -p dh-analyze -- progress          # how far along we are
+tools\run.ps1
 ```
 
-## Layout
+This builds the mod, copies its `ddraw.dll` next to `DEERHUNT.EXE` in `orig/game` and
+starts the game. After the first build you can also start `orig\game\DEERHUNT.EXE`
+directly.
+
+**Ctrl+Shift+F12 always closes the game**, even if it stops responding.
+
+| Command | What it does |
+|---|---|
+| `tools\run.ps1` | Play with the Rust code and your F9 settings |
+| `tools\run.ps1 -Original` | Run the original game code (still windowed, still with art packs) |
+| `tools\run.ps1 -Scale 3` | Use this window size for this run, whatever F9 says |
+| `tools\run.ps1 -Mods D:\my-mods` | Load mods from another folder instead of `mods\` |
+| `tools\run.ps1 -AutoQuit 60` | Close the game by itself after 60 seconds |
+
+The log is `orig/game/dh_ddraw.log`. It shows which art pack loaded, how many sprites
+were replaced, and why a file was skipped.
+
+## In-game settings (F9)
+
+Press **F9** at any time in the game. Click a row or use the mouse wheel to change it
+(right click goes back), or use the arrow keys. F9 or Esc closes the menu.
+
+| Setting | What it does |
+|---|---|
+| Hunt view scroll speed | How fast the view turns when the mouse is at a screen edge, from 10% to 400% of the original |
+| Display | Windowed, or full screen (a borderless window over a black backdrop) |
+| Window size | 1x (640x480) up to the largest size that fits your screen |
+| RTX Video Super Resolution | On NVIDIA RTX cards, also upscales the picture on the GPU |
+| Art pack | `Original`, or any folder in `mods/packs/` |
+| Doe in heat, Stealth, Show deer on the map | The game's own cheats (`dhdoeinheat`, `dhstealth`, `dhbambi`). Deer you harvest with them are marked "Cheated!" |
+
+Display, window size and art pack need a restart. The menu then shows **Restart the game
+to apply**, which restarts it for you. Settings are saved in `mods/settings.ini`.
+
+## Make your own art
+
+- **[docs/MODDING.md](docs/MODDING.md)**: how art packs work, and how to make one by hand,
+  with Real-ESRGAN or with Grok Imagine.
+- **[docs/HITBOXES.md](docs/HITBOXES.md)**: how to change where things can be hit, with
+  the hitbox editor.
+
+![The hitbox editor with a kill zone painted on a deer](docs/images/hitmask-editor.jpg)
+
+## For developers
+
+The game's code is rebuilt function by function in Rust, in the style of
+[f4decomp](https://f4decomp.com/), but matched by behaviour instead of by bytes:
+
+1. `dh-analyze` finds every function in `DEERHUNT.EXE` and tracks it in
+   `config/functions.csv`.
+2. Each function is rewritten in Rust in `crates/dh-game`, with the same calling
+   convention and object layout.
+3. `crates/dh-ddraw` builds a `ddraw.dll` that the game loads instead of the system one.
+   On startup it patches each Rust function over the original (a `jmp` at its first
+   byte). It also implements DirectDraw itself, which is where the art and resolution
+   changes happen.
+4. Any port can be switched off (`tools\run.ps1 -Skip 4044e0`) to compare it with the
+   original.
+
+```powershell
+cargo run -q --release -p dh-analyze -- disasm 0x4044e0   # read a function
+cargo run -q --release -p dh-analyze -- xrefs 0x4044e0    # who calls it
+cargo run -q --release -p dh-analyze -- progress          # how far along it is
+```
 
 | Path | What |
 |---|---|
-| `config/functions.csv` | every function: address, size, status, name, notes |
-| `crates/dh-game` | the decompilation: Rust ports (`engine/` = Sunstorm engine, `game/` = Deer Hunter) |
-| `crates/dh-ddraw` | `ddraw.dll` proxy that installs the ports into the running game |
-| `tools/dh-analyze` | function finder, disassembler, xrefs, progress (the `f4check` equivalent) |
-| `tools/dh-extract` | reads the CD image (.bin, MODE2/2352) |
-| `docs/NOTES.md` | what we know about the program so far |
-| `docs/STANDARDS.md` | rules for a port to count as done |
-| `orig/` | your extracted game files (git-ignored) |
+| `crates/dh-game` | The Rust ports (`engine/` = Sunstorm engine, `game/` = Deer Hunter) |
+| `crates/dh-ddraw` | The `ddraw.dll`: DirectDraw, art packs, settings menu, hit masks |
+| `config/functions.csv` | Every function: address, size, status, name, notes |
+| `tools/` | Disc extraction, sprite export, art tools, hitbox editor, run scripts |
+| `docs/NOTES.md`, `docs/HITS.md`, `docs/SPRITEMAP.md` | What is known about the program and its file formats |
+| `docs/STANDARDS.md` | Rules for a port to count as done |
 
-## Status values
-
-`todo` → `ported` (Rust version exists and is hooked in) → `verified` (played in game and
-compared against the original). `lib` = statically linked MFC 4.2 / MSVC 5 C runtime and
-`thunk` = import stubs: these are not ported and don't count toward progress, as in f4decomp.
-
-## Progress
-
-See `docs/PROGRESS.md` (regenerate with `dh-analyze progress --md`).
-
-## Art
-
-`cargo run -p dh-sprites --target x86_64-pc-windows-msvc -- export` writes every sprite of the game's art DLLs to `orig/sprites` as PNG. The format is in docs/SPRITEMAP.md.
-
-Replacement art goes in `mods\<DLL>\<SPRITE>.png`; see docs/MODDING.md.
+Function status: `todo`, then `ported` (a Rust version is hooked in), then `verified`
+(played and compared with the original). `lib` (MFC 4.2 and the MSVC 5 runtime) and
+`thunk` (import stubs) are not ported. Progress is in [docs/PROGRESS.md](docs/PROGRESS.md).

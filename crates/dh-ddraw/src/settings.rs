@@ -690,7 +690,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
         fill(&rc(PX + 8, ny, PW - 16, 1), 0x0040_4a38);
         text(&note, &rc(PX + 16, ny + 4, PW - 32, 34), note_col, small, DT_LEFT | DT_WORDBREAK);
         text(
-            "Click or wheel to change (right click goes back), or use the arrow keys. F9 or Esc closes.",
+            "Click, wheel or arrow keys to change. F9 or Esc closes.",
             &rc(PX + 16, PY + PH - 22, PW - 32, 18),
             DIM,
             small,
