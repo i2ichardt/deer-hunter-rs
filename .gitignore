@@ -7,4 +7,8 @@
 # Local analysis databases
 /analysis/ghidra/
 /target/
-/mods/
+# Your mods and settings stay local. The Grok art pack is shared in this private repo.
+/mods/*
+!/mods/packs/
+/mods/packs/*
+!/mods/packs/Grok/

@@ -84,6 +84,16 @@ directly.
 The log is `orig/game/dh_ddraw.log`. It shows which art pack loaded, how many sprites
 were replaced, and why a file was skipped.
 
+## The Grok art pack
+
+This repo includes the **Grok** art pack (`mods/packs/Grok`, about 280 MB): new art for
+the menus, buttons, weapons, deer, trees and all four hunting areas, made with Grok
+Imagine and fixed by hand. To use it, press F9, set **Art pack** to `Grok` and choose
+**Restart the game to apply**. `setup.ps1` must have run first, because the pack's
+full-screen pictures are matched through `mods/pictures/index.txt`, which setup writes.
+
+The pack was made from the original art, so it's only for people who own the game.
+
 ## In-game settings (F9)
 
 Press **F9** at any time in the game. Click a row or use the mouse wheel to change it
