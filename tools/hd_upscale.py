@@ -1,7 +1,7 @@
 ﻿"""Make HD sprite art with an AI upscaler.
 
 Reads the sprites exported by dh-sprites (orig/sprites/<DLL>/<NAME>.png), upscales
-them 4x with realesrgan-ncnn-vulkan and writes mods/<DLL>/hd/<NAME>.png.
+them 4x with realesrgan-ncnn-vulkan and writes mods/packs/AI Upscale/<DLL>/hd/<NAME>.png.
 
     python tools/hd_upscale.py [--exe PATH] [--model realesrgan-x4plus] [DLL ...]
 
@@ -56,7 +56,7 @@ def main():
         for f in sorted(tmp_in.glob("*.png")):
             subprocess.run([args.exe, "-i", str(f), "-o", str(tmp_out / f.name), "-n", args.model, "-s", "4"],
                            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        dst = ROOT / "mods" / dll / "hd"
+        dst = ROOT / "mods" / "packs" / "AI Upscale" / dll / "hd"
         dst.mkdir(parents=True, exist_ok=True)
         for name, mask in masks.items():
             up = Image.open(tmp_out / f"{name}.png").convert("RGB")

@@ -15,6 +15,8 @@ use crate::log;
 
 static SCROLL_PCT: AtomicU32 = AtomicU32::new(100);
 static OPEN: AtomicBool = AtomicBool::new(false);
+/// Texture pack chosen in the window; used at the next start.
+static PACK: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 const MIN_PCT: i32 = 25;
 const MAX_PCT: i32 = 400;
@@ -27,6 +29,9 @@ fn ini() -> std::path::PathBuf {
 pub fn load() {
     let text = std::fs::read_to_string(ini()).unwrap_or_default();
     for l in text.lines() {
+        if let Some(v) = l.strip_prefix("pack=") {
+            *PACK.lock().unwrap() = v.trim().to_string();
+        }
         if let Some(v) = l.strip_prefix("scroll_speed=") {
             if let Ok(p) = v.trim().parse::<i32>() {
                 SCROLL_PCT.store(p.clamp(MIN_PCT, MAX_PCT) as u32, Ordering::Relaxed);
@@ -38,11 +43,36 @@ pub fn load() {
 
 fn save() {
     let _ = std::fs::create_dir_all(crate::art::mods_dir());
-    let _ = std::fs::write(ini(), format!("scroll_speed={}\n", SCROLL_PCT.load(Ordering::Relaxed)));
+    let pack = PACK.lock().unwrap().clone();
+    let _ = std::fs::write(ini(), format!("scroll_speed={}\npack={}\n", SCROLL_PCT.load(Ordering::Relaxed), pack));
+}
+
+/// The texture pack in mods/settings.ini ("" or "Original" for the original art).
+pub fn pack() -> String {
+    load_once();
+    PACK.lock().unwrap().clone()
+}
+
+fn load_once() {
+    static DONE: std::sync::Once = std::sync::Once::new();
+    DONE.call_once(load);
+}
+
+/// Names of the packs in mods/packs.
+fn packs() -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(crate::art::mods_dir().join("packs"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().is_dir())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    v.sort();
+    v
 }
 
 pub fn install() {
-    load();
+    load_once();
     unsafe { crate::hook::patch_jmp(0x406980, edge_scroll as *const ()) };
 }
 
@@ -97,6 +127,7 @@ unsafe extern "thiscall" fn edge_scroll(this: *mut u8) {
 const ID_LABEL: i32 = 100;
 const ID_BAR: i32 = 101;
 const ID_OK: i32 = 102;
+const ID_PACK: i32 = 103;
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -139,7 +170,7 @@ pub fn open() {
             x,
             y,
             340,
-            150,
+            215,
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             core::ptr::null_mut(),
@@ -164,8 +195,19 @@ pub fn open() {
             nTrackPos: 0,
         };
         SetScrollInfo(bar, SB_CTL, &si, 1);
-        child("BUTTON", &wide("OK"), BS_DEFPUSHBUTTON as u32, 232, 66, 80, 26, ID_OK);
-        child("STATIC", &wide("F9 opens this window."), 0, 12, 72, 200, 18, 0);
+        child("STATIC", &wide("Art (texture pack), used from the next start:"), 0, 12, 64, 300, 18, 0);
+        let combo = child("COMBOBOX", &wide(""), CBS_DROPDOWNLIST as u32 | WS_VSCROLL, 12, 84, 300, 200, ID_PACK);
+        let cur = pack();
+        let mut names = vec!["Original".to_string()];
+        names.extend(packs());
+        for (i, n) in names.iter().enumerate() {
+            SendMessageW(combo, CB_ADDSTRING, 0, wide(n).as_ptr() as isize);
+            if n.eq_ignore_ascii_case(&cur) || (i == 0 && cur.is_empty()) {
+                SendMessageW(combo, CB_SETCURSEL, i, 0);
+            }
+        }
+        child("BUTTON", &wide("OK"), BS_DEFPUSHBUTTON as u32, 232, 130, 80, 26, ID_OK);
+        child("STATIC", &wide("F9 opens this window."), 0, 12, 136, 200, 18, 0);
         let mut msg = core::mem::zeroed::<MSG>();
         while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);
@@ -192,6 +234,15 @@ unsafe extern "system" fn wnd_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRE
                 SetScrollPos(bar, SB_CTL, new, 1);
                 SCROLL_PCT.store(new as u32, Ordering::Relaxed);
                 SetWindowTextW(GetDlgItem(h, ID_LABEL), label_text().as_ptr());
+                0
+            }
+            WM_COMMAND if (w & 0xffff) as i32 == ID_PACK && (w >> 16) as u32 == CBN_SELCHANGE => {
+                let combo = l as HWND;
+                let i = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+                let mut buf = [0u16; 260];
+                let n = SendMessageW(combo, CB_GETLBTEXT, i as usize, buf.as_mut_ptr() as isize).max(0) as usize;
+                let name = String::from_utf16_lossy(&buf[..n.min(260)]);
+                *PACK.lock().unwrap() = if name == "Original" { String::new() } else { name };
                 0
             }
             WM_COMMAND if (w & 0xffff) as i32 == ID_OK => {

@@ -5,8 +5,9 @@ version with the same subject, pose and framing on a flat magenta background. Th
 result is keyed back to transparency, fitted to the original's size (4x) and written
 where the mod loads HD art:
 
-    sprites   orig/sprites/<DLL>/<NAME>.png      ->  mods/<DLL>/hd/<NAME>.png
-    pictures  orig/pictures/<FILE>/<ID>.png      ->  mods/pictures/<FILE>/<ID>.png
+    sprites   orig/sprites/<DLL>/<NAME>.png  ->  mods/packs/Grok/<DLL>/hd/<NAME>.png
+    pictures  orig/pictures/<FILE>/<ID>.png  ->  mods/packs/Grok/pictures/<FILE>/<ID>.png
+(another pack folder with --pack NAME; choose the pack in the game with F9)
 
 Needs an xAI API key in the XAI_API_KEY environment variable (https://console.x.ai;
 billed by xAI, not part of a Grok chat subscription). Usage:
@@ -44,17 +45,17 @@ STYLE = ("photorealistic, natural light, sharp fine detail, North American woodl
          "late 1990s hunting game look but high definition")
 
 
-def jobs(patterns, everything):
+def jobs(patterns, everything, pack):
     out = []
     for d in sorted((ROOT / "orig" / "sprites").glob("*")):
         for f in sorted(d.glob("*.png")):
             if f.name == "atlas.png":
                 continue
             key = f"{d.name}/{f.stem}"
-            out.append((key, f, ROOT / "mods" / d.name / "hd" / f.name, True))
+            out.append((key, f, pack / d.name / "hd" / f.name, True))
     for d in sorted((ROOT / "orig" / "pictures").glob("*")):
         for f in sorted(d.glob("*.png")):
-            out.append((f"pictures/{d.name}/{f.stem}", f, ROOT / "mods" / "pictures" / d.name / f.name, False))
+            out.append((f"pictures/{d.name}/{f.stem}", f, pack / "pictures" / d.name / f.name, False))
     if everything:
         return out
     pats = [p if "/" in p else p + "/*" for p in patterns]
@@ -148,12 +149,13 @@ def main():
     p.add_argument("--model", default=os.environ.get("GROK_IMAGE_MODEL", "grok-imagine-image-2.0"))
     p.add_argument("--resolution", default="1k", choices=["1k", "1.5k", "2k"])
     p.add_argument("--style", default=STYLE)
+    p.add_argument("--pack", default="Grok", help="texture pack folder under mods/packs (default Grok)")
     a = p.parse_args()
     if (ROOT / "orig" / "pictures").exists() is False:
         print("Run tools/extract_pictures.py first to get the splash, menu and panorama pictures.")
     if not a.targets and not a.all:
         p.error("name what to make (or --all, or --list with a pattern)")
-    todo = [j for j in jobs(a.targets, a.all) if a.force or not j[2].exists() or a.list]
+    todo = [j for j in jobs(a.targets, a.all, ROOT / "mods" / "packs" / a.pack) if a.force or not j[2].exists() or a.list]
     if a.list:
         for j in todo:
             print(j[0])

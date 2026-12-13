@@ -111,6 +111,28 @@ fn module_stem(m: usize) -> String {
     file.split('.').next().unwrap_or("").to_ascii_uppercase()
 }
 
+/// The art of the texture pack chosen in the settings (F9): mods/packs/<name>. None for
+/// the original art.
+pub fn pack_dir() -> Option<PathBuf> {
+    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        let name = crate::settings::pack();
+        if name.is_empty() || name.eq_ignore_ascii_case("original") {
+            log::line("art: original (no texture pack)");
+            return None;
+        }
+        let d = mods_dir().join("packs").join(&name);
+        if d.is_dir() {
+            log::line(&format!("art: texture pack {name}"));
+            Some(d)
+        } else {
+            log::line(&format!("art: texture pack {name} not found in {}; using the original art", d.display()));
+            None
+        }
+    })
+    .clone()
+}
+
 pub fn mods_dir() -> PathBuf {
     std::env::var_os("DH_MODS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("mods"))
 }
@@ -122,7 +144,7 @@ fn u32le(d: &[u8], o: usize) -> u32 {
 /// A copy of the SPRITEMAP with every sprite that has a PNG replaced, or None if no
 /// sprite of this map is replaced.
 fn patch(stem: &str, data: &[u8]) -> Option<Vec<u8>> {
-    let dir = mods_dir().join(stem);
+    let dir = pack_dir()?.join(stem);
     if !dir.is_dir() || data.len() < HEADER {
         return None;
     }
@@ -212,7 +234,7 @@ fn remember_layout(stem: &str, data: &[u8]) {
 pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
     let layouts = LAYOUTS.lock().unwrap();
     let l = layouts.iter().find(|l| l.atlas == (w, h))?;
-    let dir = mods_dir().join(&l.stem).join("hd");
+    let dir = pack_dir()?.join(&l.stem).join("hd");
     if !dir.is_dir() {
         return None;
     }
@@ -257,12 +279,13 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
 /// HD art for a whole surface the game filled itself: `<mods>/textures/<name>.png`, any
 /// size, resized to k times the surface. Alpha below 128 shows the 8-bit pixel.
 pub fn texture_hd(name: &str, w: usize, h: usize, k: usize) -> Option<Vec<u32>> {
-    let mut file = mods_dir().join("textures").join(format!("{name}.png"));
+    let pack = pack_dir()?;
+    let mut file = pack.join("textures").join(format!("{name}.png"));
     if !file.is_file() {
         // A picture resource by name: mods/pictures/<FILE>/<ID>.png, found through the
         // index tools/extract_pictures.py writes.
         let pic = picture_index().get(name)?;
-        file = mods_dir().join("pictures").join(format!("{pic}.png"));
+        file = pack.join("pictures").join(format!("{pic}.png"));
         if !file.is_file() {
             return None;
         }

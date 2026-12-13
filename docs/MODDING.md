@@ -61,3 +61,8 @@ F9 in the game opens the mod settings: hunt view scroll speed (25% to 400%), sav
 
 How to Play and the in-hunt Help open the game's own help as a web page (`python tools/hlp2html.py` converts DEERHUNT.HLP to `orig/help/index.html`), which links the offline copy of the old Sunstorm website (`python tools/archive_site.py` saves it to `orig/website`). Windows 10 and 11 can no longer show .HLP files.
 
+
+## Texture packs
+
+Art lives in packs: `mods/packs/<NAME>/` holds `<DLL>/hd/<SPRITE>.png`, `pictures/<FILE>/<ID>.png` and `textures/`. Pick a pack with F9 (it loads at the next start); the default is the original art. `tools/hd_upscale.py` and `texture_upscale.py` write the `AI Upscale` pack, `tools/grok_art.py` the `Grok` pack (`--pack NAME` for another). Hit masks stay in `mods/<DLL>/hit`.
+

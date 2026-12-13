@@ -1,11 +1,11 @@
-"""AI-upscales the pictures the game builds itself (backgrounds, the hunt panorama).
+﻿"""AI-upscales the pictures the game builds itself (backgrounds, the hunt panorama).
 
 Run the game once with `tools/run.ps1 -Scale 2 -Dump` to write them to
 orig/dump/textures, then:
 
     python tools/texture_upscale.py [--exe PATH] [--model realesrgan-x4plus] [--all]
 
-Writes mods/textures/<W>x<H>_<HASH>.png, which the game loads at -Scale 2 and up when the
+Writes mods/packs/AI Upscale/textures/<W>x<H>_<HASH>.png, which the game loads at -Scale 2 and up when the
 same picture appears again. Sizes that show up many times with different contents are
 scratch surfaces the game redraws all the time; they are skipped unless --all is given.
 """
@@ -30,7 +30,7 @@ def main():
     a = p.parse_args()
 
     src = ROOT / "orig" / "dump" / "textures"
-    out = ROOT / "mods" / "textures"
+    out = ROOT / "mods" / "packs" / "AI Upscale" / "textures"
     out.mkdir(parents=True, exist_ok=True)
     files = sorted(src.glob("*.png"))
     sizes = collections.Counter(f.stem.split("_")[0] for f in files)
