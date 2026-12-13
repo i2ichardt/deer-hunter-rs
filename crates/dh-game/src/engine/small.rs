@@ -6591,3 +6591,89 @@ pub unsafe extern "C" fn load_deer_art(app: *mut u8) {
         };
     }
 }
+
+// --- batch 48 --------------------------------------------------------------------------
+
+/// Shared body of the scope-jiggle steps (0x410c40, 0x411d60): every `period` ticks the
+/// sprite (field_04) moves by its drift (field_24/28), bouncing inside a box: `calm` when
+/// the owner (field_40) has neither +0x190 nor +0x194 set, else the wider `shaky` box, in
+/// which the new position is also kept in field_1c/20. Boxes are (x0, x1, y0, y1).
+unsafe fn jiggle_step(this: *mut u8, period: u32, calm: [i32; 4], shaky: [i32; 4]) {
+    unsafe {
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        let t = rd::<i32>(this, 0x14) - 1;
+        wr(this, 0x14, t);
+        if t > 0 {
+            return;
+        }
+        wr(this, 0x14, period);
+        let s: *mut u8 = rd(this, 4);
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+        let mut x = gx(s).wrapping_add(rd(this, 0x24));
+        let s: *mut u8 = rd(this, 4);
+        let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+        let mut y = gy(s).wrapping_add(rd(this, 0x28));
+        let o: *const u8 = rd(this, 0x40);
+        let shake = rd::<u32>(o, 0x190) != 0 || rd::<u32>(o, 0x194) != 0;
+        let b = if shake { shaky } else { calm };
+        if x < b[0] {
+            x = b[0];
+            wr(this, 0x24, 1i32);
+        } else if x > b[1] {
+            x = b[1];
+            wr(this, 0x24, -1i32);
+        }
+        if y < b[2] {
+            y = b[2];
+            wr(this, 0x28, 1i32);
+        } else if y > b[3] {
+            y = b[3];
+            wr(this, 0x28, -1i32);
+        }
+        if shake {
+            wr(this, 0x1c, x);
+            wr(this, 0x20, y);
+        }
+        move_sprite_to(rd(this, 4), x, y);
+    }
+}
+
+/// 0x00410c40 (thiscall): scope jiggle step, every 6 ticks.
+pub unsafe extern "thiscall" fn jiggle_410c40(this: *mut u8) {
+    unsafe { jiggle_step(this, 6, [0x13f, 0x142, 0x1ab, 0x1b0], [0x13e, 0x142, 0x1a8, 0x1b3]) }
+}
+
+/// 0x00411d60 (thiscall): scope jiggle step, every 3 ticks.
+pub unsafe extern "thiscall" fn jiggle_411d60(this: *mut u8) {
+    unsafe { jiggle_step(this, 3, [0x13e, 0x142, 0x1b1, 0x1b8], [0x13d, 0x143, 0x1af, 0x1ba]) }
+}
+
+/// 0x0040a970 (thiscall, ret 16): opens the 199 x 249 dialog: image from bitmap resource
+/// 0xe4 at field_90 with its sprite at field_8c, the window (0x41a540(a, b, rect, 1, 0)),
+/// shown with 0x4358f5(0), the dialog setup 0x40aaa0(a, c, d) and the sprite as its
+/// background (field_4c). Returns 1.
+pub unsafe extern "thiscall" fn open_dialog_40a970(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> u32 {
+    unsafe {
+        let rc: [i32; 4] = [0, 0, 0xc7, 0xf9];
+        let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+        let img = if m.is_null() { 0 } else { orig::thiscall0(0x0041_c750, m) };
+        wr(this, 0x90, img);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let ms = state();
+        load_bitmap_res(rd(this, 0x90), 0xe4, rd(ms, 8));
+        orig::thiscall1(0x0041_c9b0, rd(this, 0x90), 1);
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        let s = if m.is_null() { 0 } else { orig::thiscall3(0x0041_bf00, m, a, rd(this, 0x90), 0) };
+        wr(this, 0x8c, s);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, *const i32, u32, u32) -> u32 = transmute(0x0041_a540usize);
+        create(this, a, b, rc.as_ptr(), 1, 0);
+        orig::thiscall1(0x0043_58f5, this, 0);
+        orig::thiscall3(0x0040_aaa0, this, a, c, d);
+        let s: u32 = rd(this, 0x8c);
+        if s != 0 {
+            wr(this, 0x4c, s);
+        }
+    }
+    1
+}
