@@ -8613,3 +8613,181 @@ pub unsafe extern "thiscall" fn open_hunting_popup(this: *mut u8, parent: u32, g
         r
     }
 }
+
+// --- batch 62 --------------------------------------------------------------------------
+
+/// 0x00415f80 (thiscall, ret 12): attaches sprite `s` of game `g` to this cutout: its
+/// rect (field_0c) is `rc`, or the sprite's size at the origin; a new off-screen surface
+/// (field_14, 0x41be90) the size of the sprite's frame takes the sprite's colour key and
+/// becomes its target (0x417c60, layer 0x2f4); sprite field_d8 = 0. 0 without g or s.
+pub unsafe extern "thiscall" fn attach_cutout(this: *mut u8, g: *const u8, s: *mut u8, rc: *const i32) -> u32 {
+    unsafe {
+        if g.is_null() || s.is_null() {
+            return 0;
+        }
+        wr(this, 8, g as u32);
+        wr(this, 4, s as u32);
+        if rc.is_null() {
+            let mut r = [0i32; 4];
+            let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+            get(s, r.as_mut_ptr());
+            let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+            set(rd(this, 0xc), 0, 0, r[2] - r[0], r[3] - r[1]);
+        } else {
+            let copy: unsafe extern "system" fn(*mut i32, *const i32) -> i32 = transmute(orig::import(0x0045_39ec));
+            copy(rd(this, 0xc), rc);
+        }
+        orig::thiscall0(0x0041_6190, this);
+        let old: *mut u8 = rd(this, 0x14);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        let surf = if m.is_null() {
+            m
+        } else {
+            let s: *const u8 = rd(this, 4);
+            let fr: *const i32 = rd(s, 0x74);
+            let h = if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) };
+            let w = if fr.is_null() { 0 } else { *fr.add(3) - *fr.add(1) };
+            let g: *const u8 = rd(this, 8);
+            orig::thiscall3(0x0041_be90, m, rd(g, 0x80), w as u32, h as u32) as *mut u8
+        };
+        wr(this, 0x14, surf as u32);
+        let s: *const u8 = rd(this, 4);
+        let pal: *const u8 = rd(s, 0x84);
+        let c: u32 = rd(pal, 0x20);
+        wr(surf, 0x20, c);
+        let dds: *mut u8 = rd(surf, 8);
+        if !dds.is_null() {
+            let key = [c, c];
+            let set: unsafe extern "system" fn(*mut u8, u32, *const u32) -> i32 = transmute(vfn(dds, 0x74));
+            set(dds, 8, key.as_ptr());
+        }
+        let g: *const u8 = rd(this, 8);
+        let d: *const u8 = rd(g, 0x80);
+        orig::thiscall2(0x0041_7c60, rd(this, 4), rd(this, 0x14), rd(d, 0x2f4));
+        let s: *mut u8 = rd(this, 4);
+        wr(s, 0xd8, 0u32);
+    }
+    1
+}
+
+/// 0x0041c0a0 (thiscall, ret 12): creates this surface on display `dd`: with no size the
+/// flipping primary with one back buffer, else a `w` x `h` off-screen surface in video
+/// memory that falls back to system memory when video memory or the parameters fail. The
+/// surface (field_04) is queried for the newer interface (field_08); then 0x41c4d0 and
+/// 0x41c540(0, -1). 0 on failure (DirectDraw errors reported only for off-screen ones).
+pub unsafe extern "thiscall" fn create_surface(this: *mut u8, dd: *const u8, w: i32, h: i32) -> u32 {
+    unsafe {
+        if dd.is_null() || rd::<u32>(dd, 8) == 0 {
+            return 0;
+        }
+        wr(this, 0x24, dd as u32);
+        let mut desc = [0u32; 0x1b];
+        desc[0] = 0x6c;
+        let create = |desc: &mut [u32; 0x1b]| {
+            let dd: *const u8 = rd(this, 0x24);
+            let o: *mut u8 = rd(dd, 8);
+            let f: unsafe extern "system" fn(*mut u8, *mut u32, *mut u8, u32) -> i32 = transmute(vfn(o, 0x18));
+            f(o, desc.as_mut_ptr(), this.add(4), 0)
+        };
+        let fail = || {
+            wr(this, 0x28, 0u32);
+            wr(this, 4, 0u32);
+            0
+        };
+        if w == 0 && h == 0 {
+            desc[1] = 0x21;
+            desc[5] = 1;
+            desc[0x1a] = 0x218;
+            wr(this, 0x28, 0x218u32);
+            let o: *mut u8 = rd(dd, 8);
+            let f: unsafe extern "system" fn(*mut u8, *mut u32, *mut u8, u32) -> i32 = transmute(vfn(o, 0x18));
+            if f(o, desc.as_mut_ptr(), this.add(4), 0) != 0 {
+                return fail();
+            }
+        } else {
+            if w <= 0 || h <= 0 {
+                return 0;
+            }
+            desc[1] = 7;
+            wr(this, 0x28, 0x40u32);
+            desc[0x1a] = 0x4040;
+            desc[3] = w as u32;
+            desc[2] = h as u32;
+            let mut hr = create(&mut desc);
+            if hr == 0x8007_0057u32 as i32 || hr == 0x8876_017cu32 as i32 || hr == 0x8876_0233u32 as i32 {
+                desc[0x1a] = rd::<u32>(this, 0x28) | 0x800;
+                hr = create(&mut desc);
+            }
+            if hr != 0 {
+                dd_error(rd(this, 0x24), hr);
+                return fail();
+            }
+        }
+        let s: *mut u8 = rd(this, 4);
+        let qi: unsafe extern "system" fn(*mut u8, u32, *mut u8) -> i32 = transmute(vfn(s, 0));
+        if qi(s, 0x0044_5f18, this.add(8)) != 0 {
+            let s: *mut u8 = rd(this, 4);
+            wr(this, 8, 0u32);
+            let rel: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(s, 8));
+            rel(s);
+            wr(this, 4, 0u32);
+            wr(this, 0x28, 0u32);
+            return 0;
+        }
+        orig::thiscall0(0x0041_c4d0, this);
+        orig::thiscall2(0x0041_c540, this, 0, u32::MAX);
+    }
+    1
+}
+
+/// 0x0040cdd0 (thiscall, ret 4): moves the player-name dialog's data: saving (1) reads the
+/// name edit (field_b4) into +0xd4, the three option boxes into +0xd8/+0xdc/+0xe0 and the
+/// weapon radio buttons into +0xe4 (0x15, 0x16 or 7); loading (0) does the reverse.
+/// Returns 1.
+pub unsafe extern "thiscall" fn exchange_name_dialog(this: *mut u8, save: u32) -> u32 {
+    unsafe {
+        let check = |o: usize| rd::<u32>(rd::<*const u8>(this, o), 0x7c);
+        let set = |o: usize, on: bool| {
+            orig::thiscall1(0x0041_fb00, rd(this, o), on as u32);
+        };
+        match save {
+            1 => {
+                orig::thiscall1(0x0043_40df, rd(this, 0xb4), this.add(0xd4) as u32);
+                wr(this, 0xd8, check(0x9c));
+                wr(this, 0xdc, check(0xa0));
+                wr(this, 0xe0, check(0xa4));
+                if check(0xa8) != 0 {
+                    wr(this, 0xe4, 0x15u32);
+                }
+                if check(0xac) != 0 {
+                    wr(this, 0xe4, 0x16u32);
+                }
+                if check(0xb0) != 0 {
+                    wr(this, 0xe4, 7u32);
+                }
+            }
+            0 => {
+                orig::thiscall1(0x0043_5cd8, rd(this, 0xb4), rd(this, 0xd4));
+                set(0x9c, rd::<u32>(this, 0xd8) != 0);
+                set(0xa0, rd::<u32>(this, 0xdc) != 0);
+                set(0xa4, rd::<u32>(this, 0xe0) != 0);
+                let pick = match rd::<u32>(this, 0xe4) {
+                    7 => Some([false, false, true]),
+                    0x15 => Some([true, false, false]),
+                    0x16 => Some([false, true, false]),
+                    _ => None,
+                };
+                if let Some(p) = pick {
+                    set(0xa8, p[0]);
+                    set(0xac, p[1]);
+                    set(0xb0, p[2]);
+                }
+            }
+            _ => {}
+        }
+    }
+    1
+}

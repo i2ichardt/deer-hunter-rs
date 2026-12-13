@@ -219,7 +219,7 @@ address,size,status,name,notes
 0x0040cb20,266,ported,dtor_screen_40cb20,(thiscall): destructor for the screen built by `ctor_screen_40ca10`
 0x0040cc30,307,ported,open_panel_40cc30,"(thiscall, ret 16): opens the 320 x 329 panel: image from bitmap resource"
 0x0040cd70,83,ported,fwd_syskey,"(thiscall, ret 12): message handler that also forwards WM_SYSKEYDOWN to the"
-0x0040cdd0,434,todo,,
+0x0040cdd0,434,ported,exchange_name_dialog,"(thiscall, ret 4): moves the player-name dialog's data: saving (1) reads the"
 0x0040cf90,1783,todo,,
 0x0040d690,60,ported,delete_all_b8,(thiscall): `if (field_c4)` deletes every object in the list at +0xb8.
 0x0040d6d0,60,ported,ctor_0040d6d0,"(thiscall): constructor: base 0x41bd50, vtable 0x441a00, `field_4c = 0`, `field_48 = 0`, `field_3c = 0`, `field_50 = 0`, `field_54 = 0`, `field_58 = 0`, `field_5c = 0`, `field_64 = 0`, `field_68 = 0`,"
@@ -347,7 +347,7 @@ address,size,status,name,notes
 0x00415e80,102,ported,init_415e80,"(thiscall): init: two new zeroed 16-byte blocks at field_0c / field_10, a"
 0x00415ef0,30,ported,sdd_00415ef0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x416120,"
 0x00415f10,97,ported,ctor_415f10,"(thiscall, ret 12): constructor: vtable 0x442288, init 0x415e80, setup 0x415f80(a, b, c)."
-0x00415f80,415,todo,,
+0x00415f80,415,ported,attach_cutout,"(thiscall, ret 12): attaches sprite `s` of game `g` to this cutout: its"
 0x00416120,112,ported,dtor_416120,"(thiscall): destructor: vtable 0x442288, frees the blocks at fields 0c and 10,"
 0x00416190,120,ported,shrink_rect,"(thiscall): when shown (field_04) with a source rectangle (field_0c), copies it"
 0x00416210,2835,todo,,
@@ -504,7 +504,7 @@ address,size,status,name,notes
 0x0041bf00,97,ported,ctor_41bf00,"(thiscall, ret 12): constructor: vtable 0x4427c8, reset 0x41bde0, setup 0x41c260(a, b, c)."
 0x0041bf70,92,ported,ctor_41bf70,"(thiscall, ret 8): constructor: base 0x41e140, vtable 0x4427c8, reset"
 0x0041bfd0,201,ported,dtor_surface,(thiscall): surface destructor: vtable 0x4427c8; detaches and releases the
-0x0041c0a0,433,todo,,
+0x0041c0a0,433,ported,create_surface,"(thiscall, ret 12): creates this surface on display `dd`: with no size the"
 0x0041c260,358,ported,surface_from_bitmap,"(thiscall, ret 12): builds this surface from bitmap `bmp` on display `disp`"
 0x0041c3d0,127,ported,create_from_bitmap,"(thiscall, ret 8): creates this surface like bitmap `src` (0x41c0a0(a, width"
 0x0041c450,116,ported,attach_back_buffer,"(thiscall, ret 4): attaches to the back buffer of primary surface object `src`"
