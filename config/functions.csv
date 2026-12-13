@@ -20,7 +20,7 @@ address,size,status,name,notes
 0x00401400,365,ported,setup_sign_post,(thiscall): sign post (image 0x1c) with its card (0x100-byte 0x4170e0
 0x00401570,94,ported,slide_up_401570,"(thiscall): raises this panel one step (state 2, first frame, sprite up 4 px);"
 0x004015d0,84,ported,slide_down_4015d0,"(thiscall): like 0x411b90 (lowers the panel 4 px in state 1 or 3), but leaving"
-0x00401630,372,todo,,
+0x00401630,372,ported,animal3_down_step,(thiscall): the down step for the third animal kind (see `deer_down_step`)
 0x004017b0,395,todo,,
 0x00401940,39,ported,defaults_401940,"(thiscall): `this->vfunc_30()`, then sets its defaults: field_2c = 6,"
 0x00401970,276,ported,fall_sign_step,"(thiscall): steps the falling-sign animation: in state 3 (unless paused,"
@@ -163,7 +163,7 @@ address,size,status,name,notes
 0x0040b090,140,ported,set_range_band,"(thiscall, ret 4): sets the range band field_68 from distance `d`: 7 (up to"
 0x0040b120,72,ported,start_move_40b120,"(thiscall, ret 16): starts a move: field_88 = 10.0 (double), field_a8 += 100,"
 0x0040b170,163,ported,step_toward,(thiscall): steps this animal toward its target (+0x78/+0x80) when it is
-0x0040b220,375,todo,,
+0x0040b220,375,ported,hunter_move_step,"(thiscall): moves the hunter one tick: unless field_c0, sets field_b0 = 750"
 0x0040b3a0,285,ported,make_scene,(thiscall): replaces the hunt's terrain scene (field_90) with the one for
 0x0040b4c0,32,ported,delete_90,(thiscall): `delete field_90; field_90 = 0`.
 0x0040b4e0,41,ported,child90_v2c,(thiscall): `if (!field_90) return 0; field_b0 += 50; field_90->vfunc_2c(); return 1`.
@@ -241,7 +241,7 @@ address,size,status,name,notes
 0x0040ec30,129,ported,ctor_40ec30,"(thiscall, ret 16): panel constructor: vtable 0x441b40, setup 0x40eb00(a, b, c, d)."
 0x0040ecc0,30,ported,sdd_0040ecc0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ece0,"
 0x0040ece0,176,ported,dtor_40ece0,"(thiscall): panel destructor: vtable 0x441b40, deletes the children at"
-0x0040ed90,384,todo,,
+0x0040ed90,384,ported,panel_wndproc,"(thiscall, ret 12): window procedure of the full-screen panels: WM_ERASEBKGND"
 0x0040ef11,255,junk,,not a function start (analysis leftover)
 0x0040f010,819,todo,,
 0x0040f350,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441c10 (MFC GetRuntimeClass).

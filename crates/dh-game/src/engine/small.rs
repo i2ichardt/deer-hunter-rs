@@ -8038,3 +8038,151 @@ pub unsafe extern "thiscall" fn ctor_display(this: *mut u8) -> *mut u8 {
     }
     this
 }
+// --- batch 58 --------------------------------------------------------------------------
+
+/// 0x00401630 (thiscall): the down step for the third animal kind (see `deer_down_step`):
+/// counts the kill in global 0x44f6e8, shows the animal's fallen frame, puts its sprite
+/// (field_a0, half scale) 2 px left of and 80 px above it, adds it to the scene, steps
+/// again (vfunc_30) and plays sound 0xb7.
+pub unsafe extern "thiscall" fn animal3_down_step(this: *mut u8) {
+    unsafe {
+        wr(this, 0x2c, 4u32);
+        if rd::<u32>(this, 0x30) == 4 {
+            let t = rd::<i32>(this, 0x14) - 1;
+            wr(this, 0x14, t);
+            if t < 0 {
+                wr(this, 0x28, 0xfu32);
+                wr(this, 0x14, 3u32);
+                wr(this, 0x2c, 5u32);
+            }
+            return;
+        }
+        place_marker(this);
+        *(0x0044_f6e8usize as *mut u32) += 1;
+        show_frame(rd(this, 4), 1);
+        set_scale(rd(this, 0xa0), 0.5);
+        let s: *mut u8 = rd(this, 4);
+        let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+        let y1 = gy(s) - 0x50;
+        let x1 = gx(s) - 2;
+        let y2 = gy(s) - 0x50;
+        let x2 = gx(s) - 2;
+        let mut rc: [i32; 4] = [x2, y2, x1, y1];
+        let o: *const u8 = rd(this, 0x40);
+        mark_dirty(rd(o, 0x118), rc.as_mut_ptr(), 1);
+        place_scaled(rd(this, 0xa0), rc[0], rc[1]);
+        let b: *mut u8 = rd(this, 0xa0);
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(b, 0x30));
+        get(b, rc.as_mut_ptr());
+        let o: *mut u8 = rd(this, 0x40);
+        let l = o.add(0xf0);
+        let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+        f(l, 0, 4, rc.as_mut_ptr(), 0);
+        let o: *mut u8 = rd(this, 0x40);
+        add_sprite_sorted(o.add(0xd4), rd(this, 0xa0));
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        orig::thiscall1(0x0041_9140, rd(this, 0x3c), 0xb7);
+        orig::thiscall2(0x0041_9300, rd(this, 0x3c), 0xb7, 0);
+        orig::thiscall2(0x0041_9030, rd(this, 0x3c), 0xb7, 0);
+        wr(this, 0x14, 3u32);
+        wr(this, 0x30, 4u32);
+    }
+}
+
+/// 0x0040b220 (thiscall): moves the hunter one tick: unless field_c0, sets field_b0 = 750
+/// once the nearest animal is more than 300 away; unless field_c4, steps toward the target
+/// (+0x78/+0x80) at speed (animal count * rate (+0xc0) of the animal manager field_94) *
+/// field_88 / 1000 along the unit direction (kept at +0x28/+0x30, zero at the target);
+/// with field_c4 set the position vector is advanced by +0x70 instead (0x403610).
+pub unsafe extern "thiscall" fn hunter_move_step(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 0xc0) == 0 {
+            let a = nearest_animal(rd(this, 0x94));
+            let dx = rd::<f64>(a, 0x10) - rd::<f64>(this, 0x10);
+            let dy = rd::<f64>(a, 0x18) - rd::<f64>(this, 0x18);
+            if (dx * dx + dy * dy).sqrt() > *(0x0044_17b0usize as *const f64) {
+                wr(this, 0xb0, 0x2eeu32);
+            }
+        }
+        if rd::<u32>(this, 0xc4) != 0 {
+            let mut tmp = [0u32; 6];
+            orig::thiscall2(0x0040_3610, this.add(8), tmp.as_mut_ptr() as u32, this.add(0x70) as u32);
+            orig::thiscall0(0x0041_e110, tmp.as_mut_ptr() as *mut u8);
+            return;
+        }
+        let y: f64 = rd(this, 0x18);
+        wr(this, 0x28, rd::<f64>(this, 0x78) - rd::<f64>(this, 0x10));
+        wr(this, 0x30, rd::<f64>(this, 0x80) - y);
+        let dx: f64 = rd(this, 0x28);
+        let dy: f64 = rd(this, 0x30);
+        let mgr: *const u8 = rd(this, 0x94);
+        let n = rd::<u32>(mgr, 0xd0) as f64;
+        let len = (dx * dx + dy * dy).sqrt();
+        let speed = n * rd::<f64>(mgr, 0xc0) * rd::<f64>(this, 0x88) * *(0x0044_17b8usize as *const f64);
+        if len == *(0x0044_17a8usize as *const f64) || len.is_nan() {
+            wr(this, 0x28, 0u64);
+            wr(this, 0x30, 0u64);
+        } else {
+            wr(this, 0x28, rd::<f64>(this, 0x28) / len);
+            wr(this, 0x30, rd::<f64>(this, 0x30) / len);
+        }
+        wr(this, 0x28, speed * rd::<f64>(this, 0x28));
+        wr(this, 0x30, speed * rd::<f64>(this, 0x30));
+        let y: f64 = rd(this, 0x18);
+        let x: f64 = rd(this, 0x10);
+        wr(this, 0x18, rd::<f64>(this, 0x30) + y);
+        wr(this, 0x10, rd::<f64>(this, 0x28) + x);
+    }
+}
+
+/// 0x0040ed90 (thiscall, ret 12): window procedure of the full-screen panels: WM_ERASEBKGND
+/// is swallowed (1); WM_SHOWWINDOW hiding the panel tells its three child panels
+/// (+0x94/+0x98/+0x9c, vfunc_c8(2)); WM_ACTIVATEAPP goes to the owner window only (0);
+/// WM_NOTIFY, key and char messages and F10 (WM_SYSKEYDOWN) are passed to the owner too.
+/// The owner is the HWND field_20, else the parent window. Everything else, and the
+/// forwarded messages afterwards, go to the base procedure 0x41aad0.
+pub unsafe extern "thiscall" fn panel_wndproc(this: *mut u8, msg: u32, wp: u32, lp: u32) -> u32 {
+    unsafe {
+        let send_owner = |wp: u32| {
+            let mut h: u32 = rd(this, 0x20);
+            if h == 0 {
+                let parent: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a4c));
+                h = parent(rd(this, 0x1c));
+            }
+            let from: unsafe extern "system" fn(u32) -> *const u8 = transmute(0x0043_364busize);
+            let w = from(h);
+            let send: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3a50));
+            send(rd(w, 0x1c), msg, wp, lp)
+        };
+        match msg {
+            0x14 => return 1,
+            0x18 => {
+                if wp == 0 {
+                    for o in [0x94, 0x98, 0x9c] {
+                        let c: *mut u8 = rd(this, o);
+                        if !c.is_null() {
+                            let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(c, 0xc8));
+                            f(c, 2);
+                        }
+                    }
+                }
+            }
+            0x1c => {
+                send_owner(wp);
+                return 0;
+            }
+            0x4e | 0x100 | 0x101 | 0x102 => {
+                send_owner(wp);
+            }
+            0x104 => {
+                if wp != 9 && wp == 0x79 {
+                    send_owner(0x79);
+                }
+            }
+            _ => {}
+        }
+        orig::thiscall3(0x0041_aad0, this, msg, wp, lp)
+    }
+}
