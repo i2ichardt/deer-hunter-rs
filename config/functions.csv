@@ -82,7 +82,7 @@ address,size,status,name,notes
 0x00404520,111,todo,,
 0x00404590,332,todo,,
 0x004046e0,864,todo,,
-0x00404a40,110,todo,,
+0x00404a40,110,ported,set_length,"(thiscall, ret 8): sets this vector's length to `len` (normalize, then scale;"
 0x00404ab0,86,ported,normalize,"(thiscall): normalizes this 2D vector (doubles +0x08, +0x10); a zero-length"
 0x00404b10,105,ported,point_assign_441548,"(thiscall, ret 8): `*out = (*this = *src)` for vectors of vtable 0x441548."
 0x00404b80,84,ported,point_add,"(cdecl, returns by hidden pointer): `*out = a + b` for 2D points (doubles at"
@@ -148,7 +148,7 @@ address,size,status,name,notes
 0x0040a830,70,ported,dtor_40a830,"(thiscall): destructor (vtable 0x443eb4, cleanup 0x438195, base 0x443334)."
 0x0040a880,95,ported,ctor_40a880,"(thiscall, ret 16): constructor: base 0x41a410, vtable 0x4416b8, then"
 0x0040a8e0,30,ported,sdd_0040a8e0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40a900,"
-0x0040a900,108,todo,,
+0x0040a900,108,ported,dtor_40a900,"(thiscall): destructor: vtable 0x4416b8, deletes fields 8c and 90, base 0x41a4a0."
 0x0040a970,300,todo,,
 0x0040aaa0,8,ported,returns 1,returns 1; ignores its 3 stack argument(s) (callee pops 12 bytes; `this` unused).
 0x0040aab0,146,todo,,
@@ -319,7 +319,7 @@ address,size,status,name,notes
 0x00414200,34,ported,clear_414200,"(thiscall): `field_5c = -1`, clears fields 3c..58."
 0x00414230,73,ported,ctor_414230,"(thiscall): constructor: base 0x41bd50, vtable 0x4420b8, init 0x414200."
 0x00414280,30,ported,sdd_00414280,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4142a0,"
-0x004142a0,107,todo,,
+0x004142a0,107,ported,dtor_4142a0,"(thiscall): destructor: vtable 0x4420b8, frees its parts (0x4147d0), deletes"
 0x00414310,564,todo,,
 0x00414544,9,junk,,not a function start (analysis leftover)
 0x004145f0,469,todo,,
@@ -363,7 +363,7 @@ address,size,status,name,notes
 0x00416fa0,115,todo,,
 0x00417020,31,ported,check_then_416ec0,"(thiscall, ret 4): `if (this->fn_416fa0(a)) this->fn_416ec0(a)`."
 0x00417040,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4422b8 (MFC GetRuntimeClass).
-0x00417050,107,todo,,
+0x00417050,107,ported,init_sprite_417050,"(thiscall): sprite init: clears position, size and state fields, 0x418bc0(1),"
 0x004170c0,30,ported,sdd_004170c0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x417150,"
 0x004170e0,112,todo,,
 0x00417150,79,ported,dtor_417150,"(thiscall): destructor: vtable 0x4422e8, frees its frames (0x4180f0), base 0x417bd0."
@@ -419,9 +419,9 @@ address,size,status,name,notes
 0x00418c90,9,ported,sum_1c_2c,(thiscall): returns `this->field_1c + this->field_2c` (a right or bottom
 0x00418ca0,9,ported,sum_20_30,(thiscall): returns `this->field_20 + this->field_30`.
 0x00418cb0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442470 (MFC GetRuntimeClass).
-0x00418cc0,110,todo,,
+0x00418cc0,110,ported,ctor_418cc0,"(thiscall): sound bank base constructor: base 0x420b90, a CDWordArray member at"
 0x00418d30,30,ported,sdd_00418d30,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x418d50,"
-0x00418d50,108,todo,,
+0x00418d50,108,ported,dtor_418d50,"(thiscall): destructor: vtable 0x442488, releases its COM object (0x4194d0),"
 0x00418dc0,221,todo,,
 0x00418ea0,138,todo,,
 0x00418f30,246,todo,,
@@ -441,7 +441,7 @@ address,size,status,name,notes
 0x004194f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4424b8 (MFC GetRuntimeClass).
 0x00419500,161,todo,,
 0x004195b0,30,ported,sdd_004195b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4195d0,"
-0x004195d0,106,todo,,
+0x004195d0,106,ported,dtor_4195d0,"(thiscall): sound bank destructor: vtable 0x4424d0, frees the id and item"
 0x00419640,87,ported,ctor_419640,"(thiscall, ret 4): sound bank constructor: base 0x41e140, vtable 0x4424d0,"
 0x004196a0,112,todo,,
 0x00419710,54,ported,setup_419710,"(thiscall, ret 24): `fn_419750(a); fn_419af0(b, c, d, e, f); return 1`."
@@ -509,7 +509,7 @@ address,size,status,name,notes
 0x0041c3d0,127,todo,,
 0x0041c450,116,todo,,
 0x0041c4d0,102,ported,read_surface_desc,(thiscall): reads this surface's description (IDirectDrawSurface
-0x0041c540,108,todo,,
+0x0041c540,108,ported,fill_rect,"(thiscall, ret 8): fills `rect` (or the whole surface when null) of the surface"
 0x0041c5b0,74,ported,new_item_41c5b0,"(thiscall): when a stream (field_08) of type 0x218 is open, creates an item"
 0x0041c600,114,todo,,
 0x0041c680,27,ported,com_80,"(thiscall): `this->field_08 ? this->field_08->vtbl[0x80](this->field_08, this->field_2c)"
@@ -541,7 +541,7 @@ address,size,status,name,notes
 0x0041ccd0,711,todo,,
 0x0041cfa0,154,todo,,
 0x0041d040,154,todo,,
-0x0041d0e0,108,todo,,
+0x0041d0e0,108,ported,drain_queue,(thiscall): drains the queue (CPtrList at field_33c) while running (field_380)
 0x0041d150,45,ported,free_all_33c,(thiscall): frees every block in the list at field_33c.
 0x0041d180,45,ported,free_all_338,(thiscall): frees every block in the list at field_338.
 0x0041d1b0,71,ported,attach_panes,"(thiscall, ret 4): takes its two child panes and two values from `p`"

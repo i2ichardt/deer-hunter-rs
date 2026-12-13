@@ -2590,3 +2590,156 @@ pub unsafe extern "thiscall" fn move_by(this: *mut u8, dx: i32, dy: i32) -> u32 
         s(w, pt[0].wrapping_add(dx), pt[1].wrapping_add(dy))
     }
 }
+
+// --- batch 17 --------------------------------------------------------------------------
+
+/// 0x004195d0 (thiscall): sound bank destructor: vtable 0x4424d0, frees the id and item
+/// arrays (fields 0c, 10, operator delete), base 0x420f30.
+pub unsafe extern "thiscall" fn dtor_4195d0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_24d0u32);
+        for f in [0x0c, 0x10] {
+            let p: u32 = rd(this, f);
+            if p != 0 {
+                orig::cdecl1(0x0043_31e1, p);
+            }
+        }
+        orig::thiscall0(0x0042_0f30, this)
+    }
+}
+
+/// 0x004142a0 (thiscall): destructor: vtable 0x4420b8, frees its parts (0x4147d0), deletes
+/// fields 50 and 4c, base 0x41bd90.
+pub unsafe extern "thiscall" fn dtor_4142a0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_20b8u32);
+        free_parts_4147d0(this);
+        for f in [0x50, 0x4c] {
+            let p: *mut u8 = rd(this, f);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        orig::thiscall0(0x0041_bd90, this)
+    }
+}
+
+/// 0x00417050 (thiscall): sprite init: clears position, size and state fields, 0x418bc0(1),
+/// scale (double +0xf8) = 1.0.
+pub unsafe extern "thiscall" fn init_sprite_417050(this: *mut u8) -> u32 {
+    unsafe {
+        for o in [0x1c, 0x20, 0x24] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x28, 0u8);
+        for o in [0x18, 0x2c, 0x30] {
+            wr(this, o, 0u32);
+        }
+        let r = orig::thiscall1(0x0041_8bc0, this, 1);
+        for o in [0xf8, 0x4c, 0x88, 0x84, 0x8c, 0x90, 0xd4, 0xd8, 0xe0, 0xdc, 0x74] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0xfc, 0x3ff0_0000u32);
+        r
+    }
+}
+
+/// 0x0040a900 (thiscall): destructor: vtable 0x4416b8, deletes fields 8c and 90, base 0x41a4a0.
+pub unsafe extern "thiscall" fn dtor_40a900(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_16b8u32);
+        for f in [0x8c, 0x90] {
+            let p: *mut u8 = rd(this, f);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        orig::thiscall0(0x0041_a4a0, this)
+    }
+}
+
+/// 0x00418d50 (thiscall): destructor: vtable 0x442488, releases its COM object (0x4194d0),
+/// frees field_08, destroys the array at +0x14 (0x431a1b), base 0x420bd0.
+pub unsafe extern "thiscall" fn dtor_418d50(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_2488u32);
+        release_4(this);
+        let p: u32 = rd(this, 8);
+        if p != 0 {
+            orig::cdecl1(0x0043_31e1, p);
+        }
+        orig::thiscall0(0x0043_1a1b, this.add(0x14));
+        orig::thiscall0(0x0042_0bd0, this)
+    }
+}
+
+/// 0x0041c540 (thiscall, ret 8): fills `rect` (or the whole surface when null) of the surface
+/// at field_08 with `color` (-1: the default colour field_20) using
+/// Blt(DDBLT_COLORFILL | DDBLT_WAIT); reports a failure to field_24 (0x41d990).
+pub unsafe extern "thiscall" fn fill_rect(this: *mut u8, rect: u32, color: i32) -> u32 {
+    unsafe {
+        let mut fx = [0u32; 0x19];
+        fx[0] = 0x64;
+        fx[0x14] = if color == -1 { rd(this, 0x20) } else { color as u32 };
+        let s: *mut u8 = rd(this, 8);
+        let blt: unsafe extern "system" fn(*mut u8, u32, u32, u32, u32, *mut u32) -> u32 = transmute(vfn(s, 0x14));
+        let r = blt(s, rect, 0, 0, 0x0100_0400, fx.as_mut_ptr());
+        if r != 0 {
+            orig::thiscall1(0x0041_d990, rd(this, 0x24), r);
+        }
+        r
+    }
+}
+
+/// 0x0041d0e0 (thiscall): drains the queue (CPtrList at field_33c) while running (field_380):
+/// each block goes to 0x41d260 and is freed; then swaps the queues at 0x338 / 0x33c.
+/// field_384 is set while it works.
+pub unsafe extern "thiscall" fn drain_queue(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0x384, 1u32);
+        while rd::<u32>(this, 0x380) != 0 {
+            let l: *mut u8 = rd(this, 0x33c);
+            if rd::<u32>(l, 0x0c) == 0 {
+                break;
+            }
+            let p = orig::thiscall0(0x0043_1d8e, l);
+            orig::thiscall1(0x0041_d260, this, p);
+            orig::cdecl1(0x0043_31e1, p);
+        }
+        let a: u32 = rd(this, 0x338);
+        let b: u32 = rd(this, 0x33c);
+        wr(this, 0x384, 0u32);
+        wr(this, 0x338, b);
+        wr(this, 0x33c, a);
+        a
+    }
+}
+
+/// 0x00404a40 (thiscall, ret 8): sets this vector's length to `len` (normalize, then scale;
+/// a zero vector stays zero).
+pub unsafe extern "thiscall" fn set_length(this: *mut u8, len: f64) {
+    unsafe {
+        normalize(this);
+        let x: f64 = rd(this, 8);
+        let y: f64 = rd(this, 0x10);
+        wr(this, 8, len * x);
+        wr(this, 0x10, len * y);
+    }
+}
+
+/// 0x00418cc0 (thiscall): sound bank base constructor: base 0x420b90, a CDWordArray member at
+/// +0x14 (0x4319e8, vtable 0x4424a0), vtable 0x442488, fields 34 and 38 = 1, others 0.
+pub unsafe extern "thiscall" fn ctor_418cc0(this: *mut u8) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0042_0b90, this);
+        orig::thiscall0(0x0043_19e8, this.add(0x14));
+        wr(this, 0x14, 0x0044_24a0u32);
+        wr(this, 0x34, 1u32);
+        wr(this, 0x38, 1u32);
+        wr(this, 0, 0x0044_2488u32);
+        for o in [4, 0x2c, 0x0c, 8, 0x28] {
+            wr(this, o, 0u32);
+        }
+    }
+    this
+}

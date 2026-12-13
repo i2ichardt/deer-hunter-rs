@@ -2,7 +2,7 @@ param([string]$Skip = "")
 $s = $env:DH_SCRATCH  # folder with clickp.ps1 and shot.ps1
 Set-Location "C:\Users\i2ich\OneDrive\Desktop\Deer Hunter\deer-hunter-rs"
 if ($Skip) { $env:DH_SKIP = $Skip } else { Remove-Item Env:DH_SKIP -ErrorAction SilentlyContinue }
-.\tools\run.ps1 -AutoQuit 200 -Scale 2 | Out-Null
+.\tools\run.ps1 -AutoQuit 200 -Scale 2 -Skip $Skip | Out-Null
 $steps = @()
 function Alive { [bool](Get-Process DEERHUNT -ErrorAction SilentlyContinue) }
 function Step($n) { $script:steps += "$n=$(if(Alive){'ok'}else{'DEAD'})" }
