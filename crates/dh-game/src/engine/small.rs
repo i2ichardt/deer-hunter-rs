@@ -4535,3 +4535,142 @@ pub unsafe extern "thiscall" fn dd_error(_this: *mut u8, hr: i32) -> i32 {
         hr
     }
 }
+
+// --- batch 31 --------------------------------------------------------------------------
+
+/// 0x00407d30 (thiscall, ret 16): with `chance` percent odds, plays ambient sound `id` from
+/// the sound bank field_128 with a random pan (+-10000, 0x419240), a random cut of up to
+/// 1000 (0x4192a0) and the default settings (0x419140, 0x419300(0)); 1 when played.
+pub unsafe extern "thiscall" fn ambient_sound(this: *mut u8, id: u32, chance: i32, _c: u32, _d: u32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x128) == 0 || crt_rand() % 100 >= chance {
+            return 0;
+        }
+        orig::thiscall1(0x0041_9140, rd(this, 0x128), id);
+        orig::thiscall2(0x0041_9300, rd(this, 0x128), id, 0);
+        let mut pan = crt_rand() % 10000;
+        if crt_rand() % 2 != 0 {
+            pan = -pan;
+        }
+        orig::thiscall2(0x0041_9240, rd(this, 0x128), id, pan as u32);
+        let cut = -(crt_rand() % 1000);
+        orig::thiscall2(0x0041_92a0, rd(this, 0x128), id, cut as u32);
+        orig::thiscall2(0x0041_9030, rd(this, 0x128), id, 0);
+    }
+    1
+}
+
+/// 0x00418270 (thiscall, ret 8): pixel-exact hit test: (x, y) is inside the sprite's
+/// rectangle (0x417ee0) and, with a mask bitmap (field_84 -> field_10), the frame's pixel there
+/// (mirrored when flipped, field_7c / field_80) is not the transparent colour.
+pub unsafe extern "thiscall" fn hit_test(this: *mut u8, x: i32, y: i32) -> u32 {
+    unsafe {
+        let mut rc = [0i32; 4];
+        sprite_rect(this, rc.as_mut_ptr());
+        let inside: unsafe extern "system" fn(*const i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a40));
+        if inside(rc.as_ptr(), x, y) == 0 || rd::<u32>(this, 0x74) == 0 {
+            return 0;
+        }
+        let mut dx = x.wrapping_sub(rc[0]);
+        let mut dy = y.wrapping_sub(rc[1]);
+        if rd::<u32>(this, 0x7c) != 0 {
+            dx = rc[2].wrapping_sub(dx).wrapping_sub(rc[0]);
+        }
+        if rd::<u32>(this, 0x80) != 0 {
+            dy = rc[3].wrapping_sub(dy).wrapping_sub(rc[1]);
+        }
+        let m: *const u8 = rd(this, 0x84);
+        let bmp: *mut u8 = rd(m, 0x10);
+        if bmp.is_null() {
+            return 0;
+        }
+        let f: *const u8 = rd(this, 0x74);
+        let px = image_pixel(bmp, rd(f, 0x14), dx, dy);
+        let m: *const u8 = rd(this, 0x84);
+        let bmp: *const u8 = rd(m, 0x10);
+        (px != rd::<i32>(bmp, 0x30)) as u32
+    }
+}
+
+/// 0x00406060 (thiscall): application destructor: vtable 0x441590, deletes the sound bank
+/// (+0x128) and +0x130, then destroys the CString at +0x198, +0x150 (0x41ea00), the list at
+/// +0xfc, the sprite lists at +0xd4 and +0xac (0x416e30), then base 0x41e950.
+pub unsafe extern "thiscall" fn dtor_app_406060(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1590u32);
+        for o in [0x128, 0x130] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        orig::thiscall0(0x0043_61d2, this.add(0x198));
+        orig::thiscall0(0x0041_ea00, this.add(0x150));
+        orig::thiscall0(0x0043_1832, this.add(0xfc));
+        orig::thiscall0(0x0041_6e30, this.add(0xd4));
+        orig::thiscall0(0x0041_6e30, this.add(0xac));
+        orig::thiscall0(0x0041_e950, this)
+    }
+}
+
+/// 0x0040ea20 (thiscall): closes this dialog like `close_414130`, for the hunt screen at
+/// field_48: buttons at field_3c +0xa4/+0xa8, 0x40c6b0 on the hunt's field_04, then
+/// 0x40e6a0; returns 1.
+pub unsafe extern "thiscall" fn close_40ea20(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall1(0x0043_5daa, this, 0);
+        wr(this, 0x40, 0u32);
+        let h: *const u8 = rd(this, 0x48);
+        orig::thiscall0(0x0040_b4c0, rd(h, 8));
+        let p: *mut u8 = rd(this, 0x5c);
+        if !p.is_null() {
+            vdelete(p);
+        }
+        wr(this, 0x5c, 0u32);
+        let show: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_39f4));
+        while show(1) < 0 {}
+        let clip: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_39f8));
+        clip(0);
+        for o in [0xa4, 0xa8] {
+            let w: *const u8 = rd(this, 0x3c);
+            let b: *mut u8 = rd(w, o);
+            if rd::<u32>(b, 0x7c) != 0 {
+                orig::thiscall1(0x0041_fb00, b, 0);
+            }
+        }
+        let h: *const u8 = rd(this, 0x48);
+        orig::thiscall0(0x0040_c6b0, rd(h, 4));
+        let h: *mut u8 = rd(this, 0x48);
+        orig::thiscall0(0x0041_6e90, h.add(0xac));
+        for o in [0x54, 0x50] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            wr(this, o, 0u32);
+        }
+        orig::thiscall0(0x0040_e6a0, this);
+    }
+    1
+}
+
+/// 0x004106c0 (thiscall, ret 12): constructor: base `ctor_40c6e0(a, b, c)`, vtable 0x441d20,
+/// fields cleared, field_48/4c = 0x33/0x34, field_34 = 1, field_70/74 = 1000/0x3e800000,
+/// field_88 = -1, then 0x410820.
+pub unsafe extern "thiscall" fn ctor_4106c0(this: *mut u8, a: u32, b: u32, c: u32) -> *mut u8 {
+    unsafe {
+        ctor_40c6e0(this, a, b, c);
+        for o in [0xa0, 0x7c, 0x80, 0x84, 0x8c, 0x94, 0x98, 0x9c, 0x90] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x48, 0x33u32);
+        wr(this, 0x4c, 0x34u32);
+        wr(this, 0, 0x0044_1d20u32);
+        wr(this, 0x34, 1u32);
+        wr(this, 0x70, 0x3e8u32);
+        wr(this, 0x74, 0x3e80_0000u32);
+        wr(this, 0x88, u32::MAX);
+        orig::thiscall0(0x0041_0820, this);
+    }
+    this
+}

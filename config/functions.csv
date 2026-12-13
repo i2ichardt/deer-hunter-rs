@@ -102,7 +102,7 @@ address,size,status,name,notes
 0x00405e20,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441578 (MFC GetRuntimeClass).
 0x00405e30,522,todo,,
 0x00406040,30,ported,sdd_00406040,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x406060,"
-0x00406060,188,todo,,
+0x00406060,188,ported,dtor_app,"(thiscall): application destructor: vtable 0x441590, deletes the sound bank"
 0x00406120,409,todo,,
 0x004062c0,50,ported,delete_all_fc,(thiscall): deletes every object in the list at +0xfc and empties it.
 0x00406410,1268,todo,,
@@ -115,7 +115,7 @@ address,size,status,name,notes
 0x00407590,51,ported,reset_two_407590,"(thiscall): `if (field_80) { field_80->field_2e4->fn_41c540(0, 0);"
 0x004075d0,820,todo,,
 0x00407910,1016,todo,,
-0x00407d30,182,todo,,
+0x00407d30,182,ported,ambient_sound,"(thiscall, ret 16): with `chance` percent odds, plays ambient sound `id` from"
 0x00407df0,57,ported,child128_407df0,"(thiscall, ret 4): `if (p = field_128) { p->fn_419140(a); p->fn_419300(a, 0);"
 0x00407e30,2332,todo,,
 0x00408750,386,todo,,
@@ -234,7 +234,7 @@ address,size,status,name,notes
 0x0040e6a0,11,ported,child3c_435daa,(thiscall): `this->field_3c->fn_435daa(0)` (MFC call on a child window).
 0x0040e6b0,748,todo,,
 0x0040e9a0,125,ported,open_40e9a0,"(thiscall): opens this panel like 0x4140b0 (hunter at field_48), also clearing"
-0x0040ea20,188,todo,,
+0x0040ea20,188,ported,close_40ea20,"(thiscall): closes this dialog like `close_414130`, for the hunt screen at"
 0x0040eae0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b10 (MFC GetRuntimeClass).
 0x0040eaf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b28 (MFC GetRuntimeClass).
 0x0040eb00,291,todo,,
@@ -262,7 +262,7 @@ address,size,status,name,notes
 0x00410600,51,ported,open_410600,(thiscall): `if (!fn_40f670()) return 0; field_3c = 1; ShowWindow-style
 0x00410640,98,ported,close_410640,"(thiscall): closes this panel: hides it, clears field_3c, deletes its parts at"
 0x004106b0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441d00 (MFC GetRuntimeClass).
-0x004106c0,190,todo,,
+0x004106c0,190,ported,ctor_4106c0,"(thiscall, ret 12): constructor: base `ctor_40c6e0(a, b, c)`, vtable 0x441d20,"
 0x00410780,30,ported,sdd_00410780,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4107a0,"
 0x004107a0,116,ported,dtor_4107a0,"(thiscall): destructor: vtable 0x441d20, removes and deletes sprite field_a0."
 0x00410820,365,todo,,
@@ -408,7 +408,7 @@ address,size,status,name,notes
 0x004180f0,51,ported,delete_all_58,"(thiscall): deletes every object in the list at +0x58, empties it, field_74 = 0."
 0x00418130,207,todo,,
 0x00418200,101,ported,select_frame,"(thiscall, ret 4): makes the frame with id `id` (+0x14) current: field_78 ="
-0x00418270,182,todo,,
+0x00418270,182,ported,hit_test,"(thiscall, ret 8): pixel-exact hit test: (x, y) is inside the sprite's"
 0x00418330,247,todo,,
 0x00418430,1402,todo,,
 0x004189b0,235,todo,,
