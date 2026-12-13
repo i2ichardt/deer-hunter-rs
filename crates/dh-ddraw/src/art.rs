@@ -257,9 +257,15 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
 /// HD art for a whole surface the game filled itself: `<mods>/textures/<name>.png`, any
 /// size, resized to k times the surface. Alpha below 128 shows the 8-bit pixel.
 pub fn texture_hd(name: &str, w: usize, h: usize, k: usize) -> Option<Vec<u32>> {
-    let file = mods_dir().join("textures").join(format!("{name}.png"));
+    let mut file = mods_dir().join("textures").join(format!("{name}.png"));
     if !file.is_file() {
-        return None;
+        // A picture resource by name: mods/pictures/<FILE>/<ID>.png, found through the
+        // index tools/extract_pictures.py writes.
+        let pic = picture_index().get(name)?;
+        file = mods_dir().join("pictures").join(format!("{pic}.png"));
+        if !file.is_file() {
+            return None;
+        }
     }
     let (iw, ih, px) = match load_rgba(&file) {
         Ok(v) => v,
@@ -269,6 +275,15 @@ pub fn texture_hd(name: &str, w: usize, h: usize, k: usize) -> Option<Vec<u32>> 
         }
     };
     Some(resize_hd(&px, iw, ih, w * k, h * k))
+}
+
+/// mods/pictures/index.txt: "<WxH_hash> <FILE>/<ID>" lines.
+fn picture_index() -> &'static std::collections::HashMap<String, String> {
+    static IDX: std::sync::OnceLock<std::collections::HashMap<String, String>> = std::sync::OnceLock::new();
+    IDX.get_or_init(|| {
+        let text = std::fs::read_to_string(mods_dir().join("pictures").join("index.txt")).unwrap_or_default();
+        text.lines().filter_map(|l| l.split_once(' ')).map(|(h, p)| (h.to_string(), p.trim().to_string())).collect()
+    })
 }
 
 /// RGBA picture to an HD layer of tw x th (alpha below 128 shows the 8-bit pixel).
