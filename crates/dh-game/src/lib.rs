@@ -618,6 +618,7 @@ pub fn ports() -> Vec<Port> {
         Port { addr: 0x0041f480, name: "ctor_41f480", func: engine::small::ctor_41f480 as *const () },
         Port { addr: 0x0041f500, name: "destructor (vtable reset)", func: engine::glue::dtor_0041f500 as *const () },
         Port { addr: 0x0041f510, name: "state_41f510", func: engine::small::state_41f510 as *const () },
+        Port { addr: 0x0041f540, name: "radio_button_wndproc", func: engine::small::radio_button_wndproc as *const () },
         Port { addr: 0x0041fb00, name: "set_pressed", func: engine::small::set_pressed as *const () },
         Port { addr: 0x0041fb50, name: "GetRuntimeClass", func: engine::glue::runtime_class_0041fb50 as *const () },
         Port { addr: 0x0041fb60, name: "clear +0x3c,+0x4c", func: engine::glue::clear2_0041fb60 as *const () },

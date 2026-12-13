@@ -633,7 +633,7 @@ address,size,status,name,notes
 0x0041f480,117,ported,ctor_41f480,"(thiscall, ret 28): constructor: base 0x41b290, vtable 0x442cf8, init 0x41da60, setup 0x41b380."
 0x0041f500,11,ported,destructor (vtable reset),"`*this = vtable 0x442cf8`, then the base destructor at 0x41b450."
 0x0041f510,46,ported,state_41f510,"(thiscall, ret 4): `if (field_7c && !field_50 && !field_54 && a == 2)"
-0x0041f540,1436,todo,,
+0x0041f540,1436,ported,radio_button_wndproc,"(thiscall, ret 12): the radio button's window procedure: like the toggle"
 0x0041fadd,35,junk,,not a function start (analysis leftover)
 0x0041fb00,68,ported,set_pressed,"(thiscall, ret 4): `field_7c = on; this->vfunc_c8(on ? 8 : field_54 ? 4 : 2)`"
 0x0041fb50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442dc8 (MFC GetRuntimeClass).

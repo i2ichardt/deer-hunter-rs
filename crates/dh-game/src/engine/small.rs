@@ -13380,3 +13380,118 @@ pub unsafe extern "thiscall" fn split_wrapped_sprite(this: *mut u8, src: *const 
         }
     }
 }
+
+// --- batch 86 --------------------------------------------------------------------------
+
+/// 0x0041f540 (thiscall, ret 12): the radio button's window procedure: like the toggle
+/// button (0x41db50) but a click only ever turns it on (field_7c = 1, picture 8); the
+/// press still notifies -2 so the parent can turn the others off.
+pub unsafe extern "thiscall" fn radio_button_wndproc(this: *mut u8, msg: u32, w: u32, l: u32) -> u32 {
+    unsafe {
+        let on = |this: *mut u8| rd::<u32>(this, 0x7c) != 0;
+        let action_key = |w: u32| w == 0xd || w == 0x20;
+        let pass_key = |w: u32| w == 9 || w == 0x10 || w == 0x1b;
+        let rest = |this: *mut u8| button_state(this, if on(this) { 8 } else { 2 });
+        let enter = |this: *mut u8| {
+            button_nmhdr(this, -7);
+            button_send_notify(this);
+            wr(this, 0x54, 1u32);
+        };
+        match msg {
+            8 => {
+                wr(this, 0x54, 0u32);
+                button_nmhdr(this, -8);
+                button_send_notify(this);
+                rest(this);
+            }
+            0xf => {
+                orig::thiscall1(0x0041_b6f0, this, 0);
+                let mut rc = [0i32; 4];
+                let get: unsafe extern "system" fn(u32, *mut i32, i32) -> i32 = transmute(orig::import(0x0045_3a34));
+                if get(rd(this, 0x1c), rc.as_mut_ptr(), 0) != 0 {
+                    let val: unsafe extern "system" fn(u32, *const i32) -> i32 = transmute(orig::import(0x0045_3a38));
+                    val(rd(this, 0x1c), rc.as_ptr());
+                }
+                return 0;
+            }
+            7 => {
+                button_state(this, if on(this) { 8 } else { 4 });
+                enter(this);
+            }
+            0x14 => return 1,
+            0x87 => return 0x2002,
+            0x100 | 0x101 if w == 2 => return 0,
+            0x100 if action_key(w) && rd::<u32>(this, 0x50) == 0 => {
+                if !on(this) {
+                    button_state(this, 8);
+                }
+                wr(this, 0x50, 1u32);
+                return 0;
+            }
+            0x100 if action_key(w) || pass_key(w) => {
+                button_pass_key(this, 0x100, w, l);
+                return 0;
+            }
+            0x101 if action_key(w) => {
+                if rd::<u32>(this, 0x50) == 0 {
+                    return 0;
+                }
+                if !on(this) {
+                    button_state(this, 8);
+                    wr(this, 0x7c, 1u32);
+                }
+                button_nmhdr(this, -2);
+                button_send_notify(this);
+                return 0;
+            }
+            0x101 if pass_key(w) => {
+                button_pass_key(this, 0x101, w, l);
+                return 0;
+            }
+            0x200 => {
+                let pressed = (w & 1) != 0;
+                if orig::thiscall2(0x0041_bcd0, this, l & 0xffff, l >> 16) != 0 {
+                    if rd::<u32>(this, 0x54) == 0 {
+                        if !pressed {
+                            button_state(this, if on(this) { 8 } else { 4 });
+                        } else if rd::<u32>(this, 0x50) != 0 && !on(this) {
+                            button_state(this, 8);
+                        }
+                        enter(this);
+                    }
+                } else if rd::<u32>(this, 0x54) != 0 {
+                    wr(this, 0x54, 0u32);
+                    button_nmhdr(this, -8);
+                    button_send_notify(this);
+                    if !pressed || rd::<u32>(this, 0x50) != 0 {
+                        rest(this);
+                    }
+                }
+            }
+            0x201 => {
+                if rd::<u32>(this, 0x54) != 0 {
+                    if !on(this) {
+                        button_state(this, 8);
+                    }
+                    wr(this, 0x50, 1u32);
+                }
+            }
+            0x202 => {
+                if rd::<u32>(this, 0x50) != 0 && rd::<u32>(this, 0x54) != 0 {
+                    wr(this, 0x50, 0u32);
+                    wr(this, 0x5c, rd::<u32>(this, 0x1c));
+                    wr(this, 0x60, orig::thiscall0(0x0043_5cff, this));
+                    wr(this, 0x64, -2i32);
+                    if !on(this) {
+                        button_state(this, 8);
+                        wr(this, 0x7c, 1u32);
+                    }
+                    button_send_notify(this);
+                }
+            }
+            0x204 => return 0,
+            _ => {}
+        }
+        orig::thiscall3(0x0043_4576, this, msg, w, l)
+    }
+}
