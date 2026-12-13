@@ -25,7 +25,7 @@ $env:DH_TRACE = if ($Trace) { "1" } else { "" }
 $env:DH_MODS = if ($Mods) { (Resolve-Path $Mods).Path } else { Join-Path (Get-Location) "mods" }
 $env:DH_SCALE = "$Scale"
 # How to Play / Help open the offline copy of the old Sunstorm website (tools/archive_site.py).
-$env:DH_HELP = Join-Path (Get-Location) "orig\website\sunstorm.net\index.html"
+$env:DH_HELP = Join-Path (Get-Location) "orig\website\www.sunstorm.net\products\windows_value\deer_hunter\index.htm"
 # -Dump: write every picture the game builds itself (backgrounds, ground) to orig\dump\textures for upscaling.
 $env:DH_DUMP = if ($Dump) { Join-Path (Get-Location) "orig\dump\textures" } else { $null }
 Start-Process -FilePath "$game\DEERHUNT.EXE" -WorkingDirectory $game
