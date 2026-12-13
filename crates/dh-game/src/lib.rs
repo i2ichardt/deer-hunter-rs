@@ -234,6 +234,7 @@ pub fn ports() -> Vec<Port> {
         Port { addr: 0x0040cc30, name: "open_panel_40cc30", func: engine::small::open_panel_40cc30 as *const () },
         Port { addr: 0x0040cd70, name: "fwd_syskey", func: engine::small::fwd_syskey as *const () },
         Port { addr: 0x0040cdd0, name: "exchange_name_dialog", func: engine::small::exchange_name_dialog as *const () },
+        Port { addr: 0x0040cf90, name: "build_options_popup", func: engine::small::build_options_popup as *const () },
         Port { addr: 0x0040d690, name: "delete_all_b8", func: engine::small::delete_all_b8 as *const () },
         Port { addr: 0x0040d6d0, name: "ctor_0040d6d0", func: engine::lifetime::ctor_0040d6d0 as *const () },
         Port { addr: 0x0040d710, name: "sdd_0040d710", func: engine::lifetime::sdd_0040d710 as *const () },

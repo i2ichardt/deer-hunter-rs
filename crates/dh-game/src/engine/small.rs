@@ -13797,3 +13797,71 @@ pub unsafe extern "thiscall" fn build_hunt_bar(this: *mut u8, d: *mut u8, bank: 
     }
     1
 }
+
+// --- batch 89 --------------------------------------------------------------------------
+
+/// 0x0040cf90 (thiscall, ret 12): builds the hunting-options popup on display `d` from
+/// bank `bank`: OK (65,280, image 0x11, id 1, field_94) and Cancel (180,280, 9, id 2,
+/// field_98) push buttons, also kept in the list at +0xb8; toggles Tree stand (150,82,
+/// 0x19), Cover scent (150,144, 5) and Attractant scent (150,209, 6 -> id 0x6a) in
+/// field_9c/a0/a4; weapon radio buttons Rifle (35,100, 0x15), Shotgun (35,163, 0x16)
+/// and Bow (35,216, 7 -> id 0x6b) in field_a8/ac/b0; and the name edit box (30,65 to
+/// 280,81, 500 chars) in field_b4. Returns 1.
+pub unsafe extern "thiscall" fn build_options_popup(this: *mut u8, d: *mut u8, bank: *mut u8, snd: u32) -> u32 {
+    unsafe {
+        let picture = |x: u32, y: u32, img: u32, layer: u32| -> *mut u8 {
+            let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+            let s = if m.is_null() {
+                m
+            } else {
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, *mut u8, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+                f(m, x, y, 0, bank, img, rd(bank, 0x10))
+            };
+            orig::thiscall2(0x0041_7c60, s, layer, rd(this, 0x50));
+            s
+        };
+        // (x, y, image, id, field, size, ctor, kind, release sound, keep in +0xb8)
+        let items: [(u32, u32, u32, u32, usize, u32, usize, u32, bool, bool); 8] = [
+            (0x41, 0x118, 0x11, 1, 0x94, 0x7c, 0x0041_b300, 0xe, true, true),
+            (0xb4, 0x118, 9, 2, 0x98, 0x7c, 0x0041_b300, 0xe, true, true),
+            (0x96, 0x52, 0x19, 0x19, 0x9c, 0x80, 0x0041_da90, 0xa, false, false),
+            (0x96, 0x90, 5, 5, 0xa0, 0x80, 0x0041_da90, 0xa, true, false),
+            (0x96, 0xd1, 6, 0x6a, 0xa4, 0x80, 0x0041_da90, 0xa, false, false),
+            (0x23, 0x64, 0x15, 0x15, 0xa8, 0x80, 0x0041_f480, 0xa, false, false),
+            (0x23, 0xa3, 0x16, 0x16, 0xac, 0x80, 0x0041_f480, 0xa, false, false),
+            (0x23, 0xd8, 7, 0x6b, 0xb0, 0x80, 0x0041_f480, 0xa, false, false),
+        ];
+        for (k, &(x, y, img, id, field, size, ctor, kind, release, keep)) in items.iter().enumerate() {
+            let layer = if k == 5 { rd(rd::<*const u8>(this, 0x44), 0x2e4) } else { rd(d, 0x2e4) };
+            let s = picture(x, y, img, layer);
+            let m = orig::cdecl1(0x0043_31a5, size) as *mut u8;
+            let b = if m.is_null() {
+                m
+            } else {
+                let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut u8, *mut u8, u32, u32, u32) -> *mut u8 = transmute(ctor);
+                f(m, d, kind, s, this, id, snd, 0)
+            };
+            wr(this, field, b as u32);
+            orig::thiscall2(0x0041_b4e0, b, 8, 0x8d);
+            if release {
+                orig::thiscall2(0x0041_b4e0, rd(this, field), 4, 0x8c);
+            }
+            wr(rd::<*mut u8>(this, field), 0x58, 0u32);
+            if keep {
+                orig::thiscall1(0x0043_18a8, this.add(0xb8), rd(this, field));
+            }
+            orig::thiscall1(0x0041_b200, this, rd(this, field));
+        }
+        let mut rc: [i32; 4] = [0x1e, 0x41, 0x118, 0x51];
+        let m = orig::cdecl1(0x0043_31a5, 0x50) as *mut u8;
+        let e = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, *mut u8, *mut i32, u32) -> *mut u8 = transmute(0x0041_fb90usize);
+            f(m, d, this, rc.as_mut_ptr(), 0x1f4)
+        };
+        wr(this, 0xb4, e as u32);
+        orig::thiscall1(0x0041_b200, this, e as u32);
+    }
+    1
+}
