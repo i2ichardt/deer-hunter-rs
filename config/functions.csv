@@ -120,7 +120,7 @@ address,size,status,name,notes
 0x00407e30,2332,todo,,
 0x00408750,386,ported,load_ctrl_art,"(thiscall): loads the control art: leaves the current screen (0x40c920),"
 0x004088e0,1132,todo,,
-0x00408d50,616,todo,,
+0x00408d50,616,ported,load_area_art,"(thiscall): loads the current hunting area's art (field_20: 0x8b map4,"
 0x00408fe0,16,ported,child130_41ec80,(thiscall): `if (this->field_130) this->field_130->fn_41ec80()`.
 0x00409320,32,ported,sdd_409320,"(thiscall, ret 4): base-class deleting destructor: `*this = vtable 0x443334;"
 0x00409340,7,ported,destructor (vtable reset),`*this = vtable 0x443334` (base class destructor body).
@@ -254,7 +254,7 @@ address,size,status,name,notes
 0x0040f9d0,48,ported,show_state_40f9d0,(thiscall): `v = field_40->field_04->fn_40bfc0(); field_50->fn_418130(v == 25 ? 0
 0x0040fa00,307,ported,begin_map_drag,"(thiscall, ret 8): starts dragging the hunter marker on the map when (x, y)"
 0x0040fb40,357,ported,map_drag_step,"(thiscall, ret 8): drag step on the map (unless field_6c): redraws the map"
-0x0040fcb0,596,todo,,
+0x0040fcb0,596,ported,walk_to_map_point,"(thiscall, ret 8): walks the hunter to the map point (x, y) released after a"
 0x0040ff10,272,ported,end_map_drag,(thiscall): ends a drag on the map (unless field_6c): redraws the map view
 0x00410020,1191,todo,,
 0x004104d0,174,ported,open_4104d0,(thiscall): opens the panel at field_48 (created with 0x40ec30 like
@@ -397,7 +397,7 @@ address,size,status,name,notes
 0x00417b70,92,ported,place_417b70,"(thiscall, ret 24): places this sprite: needs an image `img` and a successful"
 0x00417bd0,131,ported,dtor_417bd0,"(thiscall): sprite destructor: vtable 0x4423a0, deletes its images and frames"
 0x00417c60,23,ported,set_88_8c,"(thiscall, ret 8): `this->field_88 = a; this->field_8c = b`."
-0x00417c80,596,todo,,
+0x00417c80,596,ported,draw_sprite_clipped,"(thiscall, ret 12): draws this sprite (when it has an image, field_84) to"
 0x00417ee0,111,ported,sprite_rect,"(thiscall, ret 4): this sprite's screen rectangle: top-left (field_1c, field_20)"
 0x00417f50,64,ported,load_frames,"(thiscall, ret 8): empties the frame list, loads frames `a` from `src`"
 0x00417f90,70,ported,load_frame,"(thiscall, ret 8): empties the frame list, loads one frame `a` from `src` into"

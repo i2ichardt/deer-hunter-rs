@@ -10358,3 +10358,239 @@ pub unsafe extern "thiscall" fn hunt_frame(this: *mut u8, run: u32) {
         }
     }
 }
+
+// --- batch 71 --------------------------------------------------------------------------
+
+/// Puts the map's hunter marker (field_4c) at the hunter's (game +0x08) map position and
+/// redraws the map and its markers.
+unsafe fn map_show_hunter(this: *mut u8) {
+    unsafe {
+        let o: *const u8 = rd(this, 0x40);
+        let h: *const u8 = rd(o, 8);
+        let k = *(0x0044_1c28usize as *const f64);
+        let y = ftol(rd::<f64>(h, 0x18) * k);
+        let x = ftol(rd::<f64>(h, 0x10) * k);
+        move_sprite_to(rd(this, 0x4c), x, 300 - y);
+        let o: *const u8 = rd(this, 0x40);
+        draw_view(rd(o, 0x118));
+        let o: *const u8 = rd(this, 0x40);
+        draw_map_markers(rd(o, 4));
+    }
+}
+
+/// 0x0040fcb0 (thiscall, ret 8): walks the hunter to the map point (x, y) released after a
+/// drag (unless one is under way, field_6c): sets the hunter's target (0x40b120, map
+/// pixels * the double at 0x441c30, y up from 300), then until he arrives (0x40b170)
+/// each frame redraws the map, the drag line (field_78/7c to field_70/74) and his
+/// marker, flips and steps the hunt (0x40c3b0(1)); finally shows the map once more
+/// without the line (0x40f9d0), restores the cursor and frees it.
+pub unsafe extern "thiscall" fn walk_to_map_point(this: *mut u8, x: i32, y: i32) {
+    unsafe {
+        if rd::<u32>(this, 0x6c) != 0 {
+            return;
+        }
+        let mut org = [0i32; 4];
+        let o: *const u8 = rd(this, 0x40);
+        orig::thiscall1(0x0041_99f0, rd(o, 0x118), org.as_mut_ptr() as u32);
+        let x = x - org[0];
+        let y = y - org[1];
+        let k = *(0x0044_1c30usize as *const f64);
+        let yd = (300 - y) as f64 * k;
+        let xd = x as f64 * k;
+        let o: *const u8 = rd(this, 0x40);
+        let target: unsafe extern "thiscall" fn(*mut u8, f64, f64) -> u32 = transmute(0x0040_b120usize);
+        target(rd(o, 8), xd, yd);
+        wr(this, 0x6c, 1u32);
+        let back = || {
+            let o: *const u8 = rd(this, 0x40);
+            let d: *const u8 = rd(o, 0x80);
+            rd::<*mut u8>(d, 0x2e8)
+        };
+        let flip = || {
+            let o: *const u8 = rd(this, 0x40);
+            let d: *const u8 = rd(o, 0x80);
+            orig::thiscall0(0x0041_c5b0, rd(d, 0x2e4));
+        };
+        let draw_marker = || {
+            let m: *mut u8 = rd(this, 0x4c);
+            let f84: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(m, 0x84));
+            f84(m);
+        };
+        let arrived = || {
+            let o: *const u8 = rd(this, 0x40);
+            orig::thiscall0(0x0040_b170, rd(o, 8)) != 0
+        };
+        while !arrived() {
+            map_show_hunter(this);
+            let mut hdc: u32 = 0;
+            let mut hr;
+            loop {
+                hr = orig::thiscall1(0x0041_c6a0, back(), &mut hdc as *mut u32 as u32);
+                if hr != 0x8876_021c {
+                    break;
+                }
+            }
+            if hr == 0 {
+                let from: unsafe extern "system" fn(u32) -> *mut u8 = transmute(0x0043_7a13usize);
+                let dc = from(hdc);
+                let rop: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(dc, 0x2c));
+                rop(dc, 4);
+                let mut pt = [0i32; 2];
+                orig::thiscall3(0x0043_7eb6, dc, pt.as_mut_ptr() as u32, rd(this, 0x78), rd(this, 0x7c));
+                orig::thiscall2(0x0043_7f02, dc, rd(this, 0x70), rd(this, 0x74));
+                orig::thiscall1(0x0041_c6c0, back(), hdc);
+            }
+            draw_marker();
+            flip();
+            let o: *const u8 = rd(this, 0x40);
+            orig::thiscall1(0x0040_c3b0, rd(o, 4), 1);
+        }
+        map_show_hunter(this);
+        draw_marker();
+        orig::thiscall0(0x0040_f9d0, this);
+        flip();
+        let show: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_39f4));
+        if show(1) < 0 {
+            while show(1) < 0 {}
+        }
+        let clip: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39f8));
+        clip(core::ptr::null());
+        wr(this, 0x6c, 0u32);
+        wr(this, 0x68, 0u32);
+    }
+}
+
+/// 0x00417c80 (thiscall, ret 12): draws this sprite (when it has an image, field_84) to
+/// its view's back buffer (`to_view`: field_8c, marking the rect dirty) or its own target
+/// (field_88), clipped to `clip` when given (nothing when the clipped rect is empty), with
+/// the frame's source rect trimmed to match and mirrored for flipped sprites (field_7c /
+/// field_80); the source rect is kept at +0x94 and the frame drawn by 0x418330.
+pub unsafe extern "thiscall" fn draw_sprite_clipped(this: *mut u8, clip: *const i32, _a2: u32, to_view: u32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x84) == 0 {
+            return 0;
+        }
+        if to_view == 0 {
+            if rd::<u32>(this, 0x88) == 0 {
+                return 0;
+            }
+        } else if rd::<u32>(this, 0x8c) == 0 {
+            return 0;
+        }
+        let copy: unsafe extern "system" fn(*mut i32, *const i32) -> i32 = transmute(orig::import(0x0045_39ec));
+        let mut scr = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, scr.as_mut_ptr());
+        let fr: *const i32 = (rd::<*const u8>(this, 0x74)).add(4) as *const i32;
+        let mut tmp = [*fr, *fr.add(1), *fr.add(2), *fr.add(3)];
+        let mut src = [0i32; 4];
+        copy(src.as_mut_ptr(), tmp.as_ptr());
+        if to_view != 0 {
+            mark_dirty(rd(this, 0x8c), scr.as_mut_ptr(), 0);
+        }
+        if !clip.is_null() {
+            let meet: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
+            meet(tmp.as_mut_ptr(), scr.as_ptr(), clip);
+            let cut = tmp;
+            let empty: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39e8));
+            if empty(cut.as_ptr()) != 0 {
+                return 0;
+            }
+            let equal: unsafe extern "system" fn(*const i32, *const i32) -> i32 = transmute(orig::import(0x0045_39e4));
+            if equal(cut.as_ptr(), scr.as_ptr()) == 0 {
+                src[0] += cut[0] - scr[0];
+                src[2] += cut[2] - scr[2];
+                src[1] += cut[1] - scr[1];
+                src[3] += cut[3] - scr[3];
+                copy(scr.as_mut_ptr(), cut.as_ptr());
+            }
+        }
+        let saved: u32 = rd(this, 0x88);
+        if to_view != 0 {
+            let v: *const u8 = rd(this, 0x8c);
+            wr(this, 0x88, rd::<u32>(v, 8));
+            orig::thiscall0(0x0041_a380, rd(this, 0x8c));
+        }
+        let fr: *const i32 = (rd::<*const u8>(this, 0x74)).add(4) as *const i32;
+        let (fl, ft, fr_, fb) = (*fr, *fr.add(1), *fr.add(2), *fr.add(3));
+        let keep = this.add(0x94) as *mut i32;
+        for i in 0..4 {
+            *keep.add(i) = src[i];
+        }
+        let offset: unsafe extern "system" fn(*mut i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a18));
+        if rd::<u32>(this, 0x7c) != 0 {
+            offset(keep, fr_ + fl - src[2] - src[0], 0);
+        }
+        if rd::<u32>(this, 0x80) != 0 {
+            offset(keep, 0, fb + ft - src[3] - src[1]);
+        }
+        orig::thiscall3(0x0041_8330, this, 0, scr[0] as u32, scr[1] as u32);
+        if to_view != 0 {
+            wr(this, 0x88, saved);
+            orig::thiscall0(0x0041_a3a0, rd(this, 0x8c));
+        }
+    }
+    1
+}
+
+/// 0x00408d50 (thiscall): loads the current hunting area's art (field_20: 0x8b map4,
+/// 0x8d map2, 0xaa map1, 0xab map3; the map and camera get the area number through
+/// 0x40b810 / 0x411340) when it changed (field_24) or is missing: image bank 0x97 of the
+/// area's DLL into a new bank (field_120, its +0x30 set) and the surface built from it
+/// (field_a4, 0x41bf70). 0 when the DLL or the bank fails to load.
+pub unsafe extern "thiscall" fn load_area_art(this: *mut u8) -> u32 {
+    unsafe {
+        let changed = || rd::<u32>(this, 0x20) != rd::<u32>(this, 0x24);
+        if changed() || rd::<u32>(this, 0x120) == 0 {
+            let old: *mut u8 = rd(this, 0x120);
+            if !old.is_null() {
+                vdelete(old);
+            }
+            let m = orig::cdecl1(0x0043_31a5, 0x54) as *mut u8;
+            let b = if m.is_null() { 0 } else { orig::thiscall0(0x0041_e160, m) };
+            wr(this, 0x120, b);
+        }
+        let mut name = [0u8; 0x14];
+        let (dll, n, map): (&[u8], u32, bool) = match rd::<u32>(this, 0x20) {
+            0x8b => (b"map4.dll\0", 4, false),
+            0x8d => (b"map2.dll\0", 2, true),
+            0xaa => (b"map1.dll\0", 1, true),
+            0xab => (b"map3.dll\0", 3, true),
+            _ => (b"", 0, false),
+        };
+        if !dll.is_empty() {
+            name[..dll.len()].copy_from_slice(dll);
+            if map {
+                orig::thiscall1(0x0040_b810, rd(this, 4), n);
+            }
+            orig::thiscall1(0x0041_1340, rd(this, 0xc), n);
+        }
+        if changed() || rd::<u32>(this, 0xa4) == 0 {
+            let load: unsafe extern "system" fn(*const u8) -> u32 = transmute(orig::import(0x0045_386c));
+            let h = load(name.as_ptr());
+            if h == 0 {
+                return 0;
+            }
+            if load_image_bank(rd(this, 0x120), 0x97, h) == 0 {
+                let p: *mut u8 = rd(this, 0x120);
+                if !p.is_null() {
+                    vdelete(p);
+                }
+                wr(this, 0x120, 0u32);
+                return 0;
+            }
+            let free: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_3868));
+            free(h);
+            let b: *mut u8 = rd(this, 0x120);
+            wr(b, 0x30, 1u32);
+            let old: *mut u8 = rd(this, 0xa4);
+            if !old.is_null() {
+                vdelete(old);
+            }
+            let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+            let s = if m.is_null() { 0 } else { orig::thiscall2(0x0041_bf70, m, rd(this, 0x80), rd(this, 0x120)) };
+            wr(this, 0xa4, s);
+        }
+    }
+    1
+}
