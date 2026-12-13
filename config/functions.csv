@@ -14,7 +14,7 @@ address,size,status,name,notes
 0x00401240,16,todo,,
 0x00401250,37,ported,wait_ms,(cdecl): busy-waits until `ms` milliseconds have passed (GetTickCount).
 0x00401280,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4410f8 (MFC GetRuntimeClass).
-0x00401290,193,todo,,
+0x00401290,193,ported,ctor_401290,"(thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441120,"
 0x00401360,30,ported,sdd_00401360,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x401380,"
 0x00401380,116,ported,dtor_401380,"(thiscall): destructor: vtable 0x441120, removes and deletes sprite field_a0."
 0x00401400,365,todo,,
@@ -30,7 +30,7 @@ address,size,status,name,notes
 0x00401d00,916,todo,,
 0x004020a0,30,ported,sdd_004020a0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4021e0,"
 0x004020c0,284,todo,,
-0x004021e0,193,todo,,
+0x004021e0,193,ported,dtor_4021e0,"(thiscall): panel destructor: vtable 0x441170, deletes the children at"
 0x004022b0,503,todo,,
 0x004024b0,13,ported,disable_window,"(thiscall): `EnableWindow(this->m_hWnd, FALSE)`."
 0x004024c0,13,ported,enable_window,"(thiscall): `EnableWindow(this->m_hWnd, TRUE)`."
@@ -281,7 +281,7 @@ address,size,status,name,notes
 0x00411390,980,todo,,
 0x00411770,213,todo,,
 0x00411850,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e18 (MFC GetRuntimeClass).
-0x00411860,192,todo,,
+0x00411860,192,ported,ctor_411860,"(thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441e38,"
 0x00411920,30,ported,sdd_00411920,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x411940,"
 0x00411940,116,ported,dtor_411940,"(thiscall): destructor: vtable 0x441e38, removes and deletes sprite field_a4."
 0x004119c0,365,todo,,
@@ -482,7 +482,7 @@ address,size,status,name,notes
 0x0041b290,73,ported,ctor_41b290,"(thiscall): constructor: base 0x41bd50, vtable 0x442600, init 0x41b240."
 0x0041b2e0,30,ported,sdd_0041b2e0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41b450,"
 0x0041b300,117,ported,ctor_41b300,"(thiscall, ret 28): constructor: base 0x41bd50, vtable 0x442600, init 0x41b240, setup 0x41b380."
-0x0041b380,193,todo,,
+0x0041b380,193,ported,setup_button,"(thiscall, ret 28): sets up a button window: owner `owner`, sprite `sprite`"
 0x0041b450,130,ported,dtor_41b450,"(thiscall): destructor: vtable 0x442600, 0x433f5a, frees field_4c, deletes the"
 0x0041b4e0,43,ported,set_by_bit,"(thiscall, ret 8): stores `v` in slot log2(mask) of the table at +0x6c"
 0x0041b510,244,todo,,
@@ -520,7 +520,7 @@ address,size,status,name,notes
 0x0041c750,25,ported,ctor_41c750,"(thiscall): constructor: base 0x41e140, vtable 0x4427f8, `field_04 = 0`."
 0x0041c770,30,ported,sdd_0041c770,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41c790,"
 0x0041c790,88,ported,dtor_41c790,"(thiscall): destructor: vtable 0x4427f8, deletes field_04, base 0x420f30."
-0x0041c7f0,191,todo,,
+0x0041c7f0,191,ported,load_bitmap_res,"(thiscall, ret 8): loads bitmap resource `id` from `module` into a new DIB at"
 0x0041c8b0,35,ported,child4_v18,"(thiscall, ret 16): `if (field_04) field_04->vfunc_18(a, b, c, d)`."
 0x0041c8e0,35,ported,child4_v1c,"(thiscall, ret 16): `if (field_04) field_04->vfunc_1c(a, b, c, d)`."
 0x0041c910,30,ported,child4_v20,"(thiscall, ret 12): `if (field_04) field_04->vfunc_20(a, b, c)`."

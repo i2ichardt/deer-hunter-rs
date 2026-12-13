@@ -4674,3 +4674,126 @@ pub unsafe extern "thiscall" fn ctor_4106c0(this: *mut u8, a: u32, b: u32, c: u3
     }
     this
 }
+
+// --- batch 32 --------------------------------------------------------------------------
+
+/// 0x0041c7f0 (thiscall, ret 8): loads bitmap resource `id` from `module` into a new DIB at
+/// field_04 (deleting the old one; vfunc_5c(id, module)) when it is an RT_BITMAP; when it is
+/// only a "PCX" resource field_04 is cleared instead; 1 when loaded.
+pub unsafe extern "thiscall" fn load_bitmap_res(this: *mut u8, id: u32, module: u32) -> u32 {
+    unsafe {
+        let old: *mut u8 = rd(this, 4);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let find: unsafe extern "system" fn(u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3878));
+        let name = id & 0xffff;
+        if find(module, name, 2) != 0 {
+            let p = orig::cdecl1(0x0043_31a5, 0x18) as *mut u8;
+            let d = if p.is_null() { p } else { ctor_41ffd0(p) };
+            wr(this, 4, d as u32);
+            if !d.is_null() {
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32) -> u32 = transmute(vfn(d, 0x5c));
+                f(d, id, module);
+            }
+            return 1;
+        }
+        if find(module, name, 0x0044_b5d8) != 0 {
+            wr(this, 4, 0u32);
+        }
+        0
+    }
+}
+
+/// 0x00411860 (thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441e38,
+/// field_48/4c = 0x44/3, field_70/74 = 1000/0x3f800000, field_88 = -1, the rest cleared,
+/// then 0x4119c0.
+pub unsafe extern "thiscall" fn ctor_411860(this: *mut u8, a: u32, b: u32, c: u32) -> *mut u8 {
+    unsafe {
+        ctor_40c6e0(this, a, b, c);
+        for o in [0x8c, 0x90, 0x34, 0xa4, 0x7c, 0x80, 0x84, 0x94, 0x98, 0x9c, 0xa0] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x48, 0x44u32);
+        wr(this, 0, 0x0044_1e38u32);
+        wr(this, 0x70, 0x3e8u32);
+        wr(this, 0x74, 0x3f80_0000u32);
+        wr(this, 0x88, u32::MAX);
+        wr(this, 0x4c, 3u32);
+        orig::thiscall0(0x0041_19c0, this);
+    }
+    this
+}
+
+/// 0x00401290 (thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441120,
+/// field_48/4c = 0x36/0x127, field_34 = 2, field_70/74 = 1000/0x40a00000, field_88 = -1,
+/// the rest cleared, then 0x401400.
+pub unsafe extern "thiscall" fn ctor_401290(this: *mut u8, a: u32, b: u32, c: u32) -> *mut u8 {
+    unsafe {
+        ctor_40c6e0(this, a, b, c);
+        for o in [0x8c, 0x90, 0xa0, 0x7c, 0x80, 0x84, 0x94, 0x98, 0x9c, 0x10] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x48, 0x36u32);
+        wr(this, 0, 0x0044_1120u32);
+        wr(this, 0x34, 2u32);
+        wr(this, 0x70, 0x3e8u32);
+        wr(this, 0x74, 0x40a0_0000u32);
+        wr(this, 0x88, u32::MAX);
+        wr(this, 0x4c, 0x127u32);
+        orig::thiscall0(0x0040_1400, this);
+    }
+    this
+}
+
+/// 0x004021e0 (thiscall): panel destructor: vtable 0x441170, deletes the children at
+/// +0x8c..+0xa4, then base 0x41a4a0.
+pub unsafe extern "thiscall" fn dtor_4021e0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1170u32);
+        for o in [0x8c, 0x90, 0x94, 0x98, 0x9c, 0xa0, 0xa4] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        dtor_41a4a0(this)
+    }
+}
+
+/// 0x0041b380 (thiscall, ret 28): sets up a button window: owner `owner`, sprite `sprite`
+/// (flagged +0xd8, placed at rect field_4c), field_48 = `a`, then creates "SButton Window"
+/// (WS_CHILD, plus WS_GROUP when `group`) in `parent` with id `id`; `extra` goes to field_68
+/// when non-zero, field_3c = 0; 1 on success.
+pub unsafe extern "thiscall" fn setup_button(this: *mut u8, a: u32, owner: u32, sprite: *mut u8, parent: u32, id: u32, extra: u32, group: u32) -> u32 {
+    unsafe {
+        if owner == 0 || sprite.is_null() {
+            return 0;
+        }
+        wr(this, 0x40, owner);
+        wr(this, 0x44, sprite as u32);
+        wr(sprite, 0xd8, 1u32);
+        let sp: *mut u8 = rd(this, 0x44);
+        let place: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(sp, 0x30));
+        place(sp, rd(this, 0x4c));
+        let style = if group != 0 { 0x4002_0000 } else { 0x4000_0000 };
+        wr(this, 0x48, a);
+        let mut cursor = *(0x0044_f710usize as *const u32);
+        if cursor == 0 {
+            let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+            let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+            cursor = load(rd(state(), 8), 0x7f00);
+        }
+        let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
+        let class = reg(3, cursor, 0, 0);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32, u32) -> u32 = transmute(0x0043_3d4busize);
+        if create(this, class, 0x0044_b5ac, style, rd(this, 0x4c), parent, id, 0) == 0 {
+            return 0;
+        }
+        if extra != 0 {
+            wr(this, 0x68, extra);
+        }
+        wr(this, 0x3c, 0u32);
+    }
+    1
+}
