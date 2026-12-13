@@ -31,7 +31,7 @@ address,size,status,name,notes
 0x004020a0,30,ported,sdd_004020a0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4021e0,"
 0x004020c0,284,ported,ctor_panel_4020c0,"(thiscall, ret 20): 445 x 458 panel constructor: screen base (0x41a410),"
 0x004021e0,193,ported,dtor_4021e0,"(thiscall): panel destructor: vtable 0x441170, deletes the children at"
-0x004022b0,503,todo,,
+0x004022b0,503,ported,picker_wndproc,"(thiscall, ret 12): window procedure of the picture picker panel: after"
 0x004024b0,13,ported,disable_window,"(thiscall): `EnableWindow(this->m_hWnd, FALSE)`."
 0x004024c0,13,ported,enable_window,"(thiscall): `EnableWindow(this->m_hWnd, TRUE)`."
 0x004024d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441240 (MFC GetRuntimeClass).
@@ -290,7 +290,7 @@ address,size,status,name,notes
 0x00411bf0,364,ported,animal_down_step,(thiscall): the down step for the second animal kind (see `deer_down_step`)
 0x00411d60,298,ported,jiggle_411d60,"(thiscall): scope jiggle step, every 3 ticks."
 0x00411e90,365,ported,popup_target_step,(thiscall): steps the pop-up target: the card (field_a4) rises 2 px; while
-0x00412000,504,todo,,
+0x00412000,504,ported,sign_animal_step,(thiscall): step of the falling-sign animal: plays sound 0xa4 once; at
 0x00412200,405,ported,trace_shot_step,(thiscall): advances the shot's trace through the scene: while active
 0x004123a0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e70 (MFC GetRuntimeClass).
 0x004123b0,291,ported,open_panel_4123b0,"(thiscall, ret 16): opens the full-screen panel set up by 0x4128d0."
@@ -653,7 +653,7 @@ address,size,status,name,notes
 0x00420030,30,ported,sdd_00420030,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x420050,"
 0x00420050,57,ported,dtor_420050,"(thiscall): destructor: vtable 0x442ed0; frees field_0c, and field_10 when it"
 0x00420090,231,ported,create_dib8,"(thiscall, ret 8): makes this an empty `w` x `h` 8-bit DIB: frees the old"
-0x00420180,501,todo,,
+0x00420180,501,ported,read_dib,"(thiscall, ret 4): reads a .bmp from CFile `f` into this DIB: the header"
 0x00420380,360,ported,load_dib_res,"(thiscall, ret 8): loads an 8-bit uncompressed DIB from RT_BITMAP resource"
 0x004204f0,13,ported,fwd_420500,(thiscall): `fn_420500(this->field_0c)` (cdecl).
 0x00420500,96,ported,dib_colors,(cdecl): number of palette colours of a DIB header: from its bit count

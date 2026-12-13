@@ -9293,3 +9293,251 @@ pub unsafe extern "thiscall" fn clamp_view(this: *mut u8) {
         }
     }
 }
+
+// --- batch 66 --------------------------------------------------------------------------
+
+/// 0x00420180 (thiscall, ret 4): reads a .bmp from CFile `f` into this DIB: the header
+/// (an OS/2 core header is widened to a BITMAPINFOHEADER), a 0x428-byte info block with
+/// a 256-entry palette (read whole, or from the core header's RGB triples) into field_0c
+/// and the pixel bits (bfSize - bfOffBits bytes) into field_10, freeing the old ones
+/// (the old bits only when field_14 says they are owned). 0 when it is not a bitmap or
+/// memory runs out.
+pub unsafe extern "thiscall" fn read_dib(this: *mut u8, f: *mut u8) -> u32 {
+    unsafe {
+        let pos: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(f, 0x14));
+        let read = |buf: *mut u8, n: u32| {
+            let r: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32) -> u32 = transmute(vfn(f, 0x3c));
+            r(f, buf, n)
+        };
+        let seek = |off: u32| {
+            let s: unsafe extern "thiscall" fn(*mut u8, u32, u32) -> u32 = transmute(vfn(f, 0x30));
+            s(f, off, 0);
+        };
+        let start = pos(f);
+        let mut bfh = [0u8; 0xe];
+        read(bfh.as_mut_ptr(), 0xe);
+        if u16::from_le_bytes([bfh[0], bfh[1]]) != 0x4d42 {
+            return 0;
+        }
+        let mut bih = [0u8; 0x28];
+        read(bih.as_mut_ptr(), 0x28);
+        let mut core = false;
+        if u32::from_le_bytes([bih[0], bih[1], bih[2], bih[3]]) != 0x28 {
+            seek(start.wrapping_add(0xe));
+            core = true;
+            let mut c = [0u8; 0xc];
+            read(c.as_mut_ptr(), 0xc);
+            bih = [0u8; 0x28];
+            bih[0] = 0x28;
+            bih[4..6].copy_from_slice(&c[4..6]);
+            bih[8..10].copy_from_slice(&c[6..8]);
+            bih[0xc..0x10].copy_from_slice(&c[8..0xc]);
+        }
+        let ncolors = orig::cdecl1(0x0042_0500, bih.as_mut_ptr() as u32) as i32;
+        let rd32 = |b: &[u8], o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+        let size = rd32(&bfh, 2).wrapping_sub(rd32(&bfh, 0xa));
+        let info = orig::cdecl1(0x0042_2950, 0x428) as *mut u8;
+        if info.is_null() {
+            return 0;
+        }
+        core::ptr::copy_nonoverlapping(bih.as_ptr(), info, 0x28);
+        if !core {
+            read(info.add(0x28), 0x400);
+        } else {
+            let mut q = info.add(0x28);
+            for _ in 0..ncolors.max(0) {
+                let mut t = [0u8; 3];
+                read(t.as_mut_ptr(), 3);
+                *q = t[0];
+                *q.add(1) = t[1];
+                *q.add(2) = t[2];
+                *q.add(3) = 0;
+                q = q.add(4);
+            }
+        }
+        let bits = orig::cdecl1(0x0042_2950, size) as *mut u8;
+        if bits.is_null() {
+            orig::cdecl1(0x0042_28e0, info as u32);
+            return 0;
+        }
+        seek(rd32(&bfh, 0xa).wrapping_add(start));
+        read(bits, size);
+        let old: u32 = rd(this, 0xc);
+        if old != 0 {
+            orig::cdecl1(0x0042_28e0, old);
+        }
+        wr(this, 0xc, info as u32);
+        if rd::<u32>(this, 0x14) != 0 {
+            let old: u32 = rd(this, 0x10);
+            if old != 0 {
+                orig::cdecl1(0x0042_28e0, old);
+            }
+        }
+        wr(this, 0x10, bits as u32);
+    }
+    1
+}
+
+/// Draws the picker sprite (field_8c) at its window position and puts it back.
+unsafe fn draw_picker(this: *mut u8) {
+    unsafe {
+        let s: *mut u8 = rd(this, 0x8c);
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x88));
+        let x = gx(s);
+        let s: *mut u8 = rd(this, 0x8c);
+        let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x8c));
+        let y = gy(s);
+        let mut rc = [0i32; 4];
+        let get: unsafe extern "system" fn(u32, *mut i32) -> i32 = transmute(orig::import(0x0045_3a6c));
+        get(rd(this, 0x1c), rc.as_mut_ptr());
+        move_sprite_to(rd(this, 0x8c), rc[0].wrapping_add(x), rc[1].wrapping_add(y));
+        let s: *mut u8 = rd(this, 0x8c);
+        let draw: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(s, 0x84));
+        draw(s);
+        move_sprite_to(rd(this, 0x8c), x, y);
+    }
+}
+
+/// 0x004022b0 (thiscall, ret 12): window procedure of the picture picker panel: after
+/// WM_PAINT the picker sprite (field_8c) is drawn on top; clicks on buttons 0x66 / 0x67
+/// step its frame back / forward (wrapping) and redraw it; WM_SYSKEYDOWN is also sent to
+/// the owner. Everything goes through the base procedure 0x41aad0.
+pub unsafe extern "thiscall" fn picker_wndproc(this: *mut u8, msg: u32, wp: u32, lp: u32) -> u32 {
+    unsafe {
+        match msg {
+            0xf => {
+                let r = orig::thiscall3(0x0041_aad0, this, 0xf, wp, lp);
+                draw_picker(this);
+                return r;
+            }
+            0x4e => {
+                if lp != 0 && rd::<i32>(lp as *const u8, 8) == -2 {
+                    let s: *mut u8 = rd(this, 0x8c);
+                    let f: i32 = rd(s, 0x78);
+                    if wp == 0x66 {
+                        let mut f = f - 1;
+                        if f < 0 {
+                            f = rd::<i32>(s, 0x64) - 1;
+                        }
+                        show_frame(s, f);
+                        draw_picker(this);
+                    } else if wp == 0x67 {
+                        let mut f = f + 1;
+                        if f >= rd::<i32>(s, 0x64) {
+                            f = 0;
+                        }
+                        show_frame(s, f);
+                        draw_picker(this);
+                    }
+                }
+            }
+            0x104 => {
+                send_to_owner(this, 0x104, wp, lp);
+            }
+            _ => {}
+        }
+        orig::thiscall3(0x0041_aad0, this, msg, wp, lp)
+    }
+}
+
+/// 0x00412000 (thiscall): step of the falling-sign animal: plays sound 0xa4 once; at
+/// field_50 == 4 it starts falling (state 3), sliding down 4 px a tick until past y 510,
+/// when it leaves the scene (state 6). In state 6, once a second, it waits for sound 0x8d
+/// to finish and replays it while field_50 counts up from -4, then plays 0xa5 and starts
+/// over. Otherwise it animates its frames every 4 ticks, bouncing at the ends (0xa5 once
+/// at the last frame).
+pub unsafe extern "thiscall" fn sign_animal_step(this: *mut u8) {
+    unsafe {
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        wr(this, 0x14, rd::<i32>(this, 0x14) - 1);
+        let snd = |id: u32| {
+            orig::thiscall2(0x0041_9030, rd(this, 0x3c), id, 0);
+        };
+        if rd::<u32>(this, 0x98) == 0 {
+            wr(this, 0x98, 1u32);
+            snd(0xa4);
+        }
+        if rd::<i32>(this, 0x50) == 4 {
+            wr(this, 0x50, -4i32);
+            wr(this, 0x38, 3u32);
+        }
+        let state: u32 = rd(this, 0x38);
+        if state == 3 {
+            let s: *mut u8 = rd(this, 4);
+            let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+            let x = gx(s);
+            let s: *mut u8 = rd(this, 4);
+            let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+            let y = gy(s) + 4;
+            move_sprite_to(rd(this, 4), x, y);
+            if y > 0x1fe {
+                wr(this, 0x38, 6u32);
+                let mut rc = [0i32; 4];
+                let s: *mut u8 = rd(this, 4);
+                let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+                get(s, rc.as_mut_ptr());
+                let o: *mut u8 = rd(this, 0x40);
+                let l = o.add(0xf0);
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+                f(l, 0, 4, rc.as_mut_ptr(), 0);
+                let o: *mut u8 = rd(this, 0x40);
+                remove_sprite(o.add(0xd4), rd(this, 4));
+            }
+            return;
+        }
+        if state == 6 {
+            let tick: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3864));
+            if rd::<u32>(this, 0xa0) == 0 {
+                wr(this, 0xa0, tick());
+            }
+            if tick().wrapping_sub(rd(this, 0xa0)) < 1000 {
+                return;
+            }
+            wr(this, 0xa0, 0u32);
+            if rd::<i32>(this, 0x50) < 0 {
+                let mut playing = 0u32;
+                orig::thiscall2(0x0041_9420, rd(this, 0x3c), 0x8d, &mut playing as *mut u32 as u32);
+                if playing == 1 {
+                    return;
+                }
+                snd(0x8d);
+                wr(this, 0x50, rd::<i32>(this, 0x50) + 1);
+            } else {
+                snd(0xa5);
+                wr(this, 0x50, 0u32);
+                wr(this, 0x2c, 2u32);
+                wr(this, 0x30, 0u32);
+                wr(this, 0x14, 3u32);
+                wr(this, 0x24, 1u32);
+                wr(this, 0x28, 1u32);
+                wr(this, 0x98, 0u32);
+                wr(this, 0x9c, 0u32);
+            }
+            return;
+        }
+        if rd::<i32>(this, 0x14) >= 0 {
+            return;
+        }
+        let s: *const u8 = rd(this, 4);
+        let mut f = rd::<i32>(s, 0x78).wrapping_add(rd(this, 0x18));
+        if f < 0 {
+            wr(this, 0x2c, 1u32);
+            wr(this, 0x30, 1u32);
+            wr(this, 0x24, 1u32);
+            wr(this, 0x28, 1u32);
+            f = 0;
+            wr(this, 0x98, 0u32);
+            wr(this, 0x9c, 0u32);
+        } else if f >= rd::<i32>(s, 0x64) - 1 {
+            if rd::<u32>(this, 0x9c) == 0 {
+                wr(this, 0x9c, 1u32);
+                snd(0xa5);
+            }
+            wr(this, 0x18, -1i32);
+            f -= 2;
+        }
+        wr(this, 0x14, 3u32);
+        show_frame(rd(this, 4), f);
+    }
+}
