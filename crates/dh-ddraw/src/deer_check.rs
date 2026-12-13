@@ -40,6 +40,7 @@ struct State {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 pub fn install() {
+    dh_game::engine::small::SHOT_HOOK.store(shot as unsafe fn(*mut u8, u32) as usize, std::sync::atomic::Ordering::Relaxed);
     if std::env::var("DH_CHECK_DEER").is_ok_and(|v| v == "1") {
         dh_game::engine::small::FRAME_HOOK.store(check as unsafe fn(*mut u8) as usize, std::sync::atomic::Ordering::Relaxed);
         log::line("deer check: on (does each deer show the animation for the way it moves?)");
@@ -177,5 +178,19 @@ unsafe fn check(hunt: *mut u8) {
             ));
         }
         st.since = now;
+    }
+}
+
+/// Logs each shot trace: where it starts (hit point +0x60/+0x64, start top +0x5c), its drop
+/// per depth (+0x74), range (+0x70) and the cursor; and where it ends or hits.
+unsafe fn shot(t: *mut u8, ev: u32) {
+    unsafe {
+        let r = |o: usize| (t.add(o) as *const i32).read_unaligned();
+        let drop = (t.add(0x74) as *const f32).read_unaligned();
+        let what = ["start", "miss", "HIT"][ev.min(2) as usize];
+        log::line(&format!(
+            "shot {what}: point ({}, {}) top {} depth {} range {} drop {drop} kind {}",
+            r(0x60), r(0x64), r(0x5c), r(0x7c), r(0x70), r(0x88)
+        ));
     }
 }

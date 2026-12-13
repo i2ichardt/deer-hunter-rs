@@ -8433,6 +8433,7 @@ unsafe fn trace_step(this: *mut u8, step: i32, mul: i32, scale: usize, pre: Opti
         }
         let depth: i32 = rd(this, 0x7c);
         if depth == 0 {
+            shot_event(this, 0);
             wr(this, 0x84, 0u32);
         } else {
             let d = (depth as f64 * rd::<f32>(this, 0x74) as f64 * *(scale as *const f64)) as i32;
@@ -8452,6 +8453,7 @@ unsafe fn trace_step(this: *mut u8, step: i32, mul: i32, scale: usize, pre: Opti
             pos = orig::thiscall1(0x0043_1947, list, rd(this, 0x84)) as *const u8;
         }
         if pos.is_null() {
+            shot_event(this, 1);
             wr(this, 0x8c, 0u32);
             wr(this, 0x80, 0u32);
             wr(this, 0x7c, 0u32);
@@ -8490,6 +8492,7 @@ unsafe fn trace_step(this: *mut u8, step: i32, mul: i32, scale: usize, pre: Opti
                     wr(this, 0x94, z(s) / 100);
                     wr(this, 0x88, rd::<u32>(s, 0xd4));
                     wr(this, 8, s as u32);
+                    shot_event(this, 2);
                     if let Some(f) = done {
                         f(this);
                     }
@@ -10371,6 +10374,17 @@ pub static GAME: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsi
 /// When set, called with the hunt object at the end of every hunt frame (0x40c3b0); the
 /// mod uses it for tests such as the deer animation check (DH_CHECK_DEER=1).
 pub static FRAME_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// When set, called by the shot traces with the trace object and an event: 0 the trace
+/// starts, 1 it ends with no hit, 2 it hits; the mod logs it to show where shots land.
+pub static SHOT_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+unsafe fn shot_event(this: *mut u8, ev: u32) {
+    let hook = SHOT_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+    if hook != 0 {
+        unsafe { transmute::<usize, unsafe fn(*mut u8, u32)>(hook)(this, ev) }
+    }
+}
 
 // --- batch 71 --------------------------------------------------------------------------
 
