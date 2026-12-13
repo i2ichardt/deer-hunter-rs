@@ -528,7 +528,13 @@ unsafe extern "system" fn dd2_set_display_mode(_this: P, w: u32, h: u32, bpp: u3
     DD_OK
 }
 unsafe extern "system" fn dd_wait_for_vblank(_this: P, _flags: u32, _ev: P) -> i32 {
-    // Pace to ~60 Hz like a real vertical blank.
+    wait_vblank();
+    DD_OK
+}
+/// Waits for the next ~60 Hz "vertical blank", as a real WaitForVerticalBlank or a
+/// fullscreen Flip does. Without it the game's animation loops (the map walk) run as
+/// fast as the CPU allows.
+fn wait_vblank() {
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     let mut last = LAST.lock().unwrap();
     let frame = Duration::from_micros(16_667);
@@ -540,7 +546,6 @@ unsafe extern "system" fn dd_wait_for_vblank(_this: P, _flags: u32, _ev: P) -> i
         }
     }
     *last = Some(Instant::now());
-    DD_OK
 }
 unsafe extern "system" fn dd_get_available_vidmem(_this: P, _caps: P, total: *mut u32, free: *mut u32) -> i32 {
     unsafe {
@@ -1084,6 +1089,9 @@ unsafe extern "system" fn s_enum_overlay_z(_this: P, _f: u32, _c: P, _cb: P) -> 
 }
 unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
     trace(|| format!("Flip {}", surf_name(this)));
+    // A fullscreen flip shows the new frame at the next vertical blank, so the game
+    // never draws more than one frame per refresh.
+    wait_vblank();
     let front = this as *mut Surface;
     let back = surf(this).back;
     // Copy instead of swap: the front buffer gets the new frame (the game later draws
