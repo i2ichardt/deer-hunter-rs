@@ -10355,8 +10355,18 @@ pub unsafe extern "thiscall" fn hunt_frame(this: *mut u8, run: u32) {
             node = rd(node, 0);
             orig::thiscall0(0x0040_3890, a);
         }
+        // Not in the original: a test hook of the mod (the deer animation check).
+        let hook = FRAME_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+        if hook != 0 {
+            let f: unsafe fn(*mut u8) = transmute(hook);
+            f(this);
+        }
     }
 }
+
+/// When set, called with the hunt object at the end of every hunt frame (0x40c3b0); the
+/// mod uses it for tests such as the deer animation check (DH_CHECK_DEER=1).
+pub static FRAME_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 // --- batch 71 --------------------------------------------------------------------------
 
