@@ -153,7 +153,7 @@ address,size,status,name,notes
 0x0040aaa0,8,ported,returns 1,returns 1; ignores its 3 stack argument(s) (callee pops 12 bytes; `this` unused).
 0x0040aab0,146,ported,wndproc_40aab0,"(thiscall, ret 12): window procedure override: WM_ACTIVATEAPP is passed to the"
 0x0040ab50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441788 (MFC GetRuntimeClass).
-0x0040ab60,235,todo,,
+0x0040ab60,235,ported,ctor_hunter,"(thiscall, ret 8): hunter constructor: player base (0x41f120), vector +0x70,"
 0x0040ac50,30,ported,sdd_0040ac50,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ac70,"
 0x0040ac70,104,ported,dtor_40ac70,"(thiscall): destructor: vtable 0x4417c0, deletes field_90, destroys the member"
 0x0040ace0,198,ported,reset_hunter,(thiscall): resets the hunter for a new hunt: position (+0x10/+0x18) and
@@ -214,7 +214,7 @@ address,size,status,name,notes
 0x0040c920,1,inline,,too small to hook (under 5 bytes): ret 
 0x0040c930,204,ported,animal_tick,(thiscall): advances this animal's state machine (field_2c): states 1..6 run
 0x0040ca00,6,ported,returns 1,returns 1.
-0x0040ca10,233,todo,,
+0x0040ca10,233,ported,ctor_screen_40ca10,"(thiscall, ret 16): screen constructor: window base 0x41a410, list at +0xb8"
 0x0040cb00,30,ported,sdd_0040cb00,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40cb20,"
 0x0040cb20,266,todo,,
 0x0040cc30,307,todo,,
@@ -411,7 +411,7 @@ address,size,status,name,notes
 0x00418270,182,ported,hit_test,"(thiscall, ret 8): pixel-exact hit test: (x, y) is inside the sprite's"
 0x00418330,247,todo,,
 0x00418430,1402,todo,,
-0x004189b0,235,todo,,
+0x004189b0,235,ported,draw_sprite,"(thiscall): draws this sprite when it has a mask (field_84), a target"
 0x00418aa0,55,ported,child34_v5c,"(thiscall, ret 8): `if (!field_34 || !field_34->vfunc_5c(a, b)) return 0;"
 0x00418ae0,222,ported,replace_image,"(thiscall, ret 12): replaces image `index` of this sprite (below field_40)"
 0x00418bc0,144,ported,make_frames,"(thiscall, ret 4): gives this sprite `n` empty frames: deletes the old ones,"
@@ -454,7 +454,7 @@ address,size,status,name,notes
 0x00419ad0,19,ported,set8_refresh,"(thiscall, ret 4): `if (a) { this->field_08 = a; this->fn_419ba0(); }`."
 0x00419af0,162,ported,attach_view,"(thiscall, ret 20): attaches this view to window `a` and surface set `b`;"
 0x00419ba0,497,todo,,
-0x00419da0,233,todo,,
+0x00419da0,233,ported,redraw_part,"(thiscall, ret 4): redraws the part of `rc` inside this view: marks it dirty,"
 0x00419e90,229,ported,copy_rect,"(thiscall, ret 12): copies `src` of the source surface (field_04 -> +8) to"
 0x00419f80,310,todo,,
 0x0041a0c0,300,todo,,

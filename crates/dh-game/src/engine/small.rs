@@ -5703,3 +5703,124 @@ pub unsafe extern "thiscall" fn create_dib8(this: *mut u8, w: i32, h: i32) -> u3
     }
     1
 }
+
+// --- batch 39 --------------------------------------------------------------------------
+
+/// 0x0040ca10 (thiscall, ret 16): screen constructor: window base 0x41a410, list at +0xb8
+/// (vtable 0x4415a8), CString +0xd4, vtable 0x441930, fields 8c..e0 cleared, field_e4 =
+/// 0x16, then setup 0x40cc30(a, b, c, d).
+pub unsafe extern "thiscall" fn ctor_screen_40ca10(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 {
+    unsafe {
+        ctor_41a410(this);
+        orig::thiscall1(0x0043_17d3, this.add(0xb8), 10);
+        wr(this, 0xb8, 0x0044_15a8u32);
+        orig::thiscall0(0x0043_6087, this.add(0xd4));
+        wr(this, 0, 0x0044_1930u32);
+        for o in (0x8c..=0xb4).step_by(4).chain([0xd8, 0xdc, 0xe0]) {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0xe4, 0x16u32);
+        orig::thiscall4(0x0040_cc30, this, a, b, c, d);
+    }
+    this
+}
+
+/// 0x00419da0 (thiscall, ret 4): redraws the part of `rc` inside this view: marks it dirty,
+/// then temporarily narrows the view rect (field_0c) and origin (field_14/18) to the
+/// overlap, draws (0x41a0c0) and restores them.
+pub unsafe extern "thiscall" fn redraw_part(this: *mut u8, rc: *const i32) {
+    unsafe {
+        if rc.is_null() {
+            return;
+        }
+        let copy: unsafe extern "system" fn(*mut i32, *const i32) -> i32 = transmute(orig::import(0x0045_39ec));
+        let ox: i32 = rd(this, 0x14);
+        let oy: i32 = rd(this, 0x18);
+        let mut view = [0i32; 4];
+        copy(view.as_mut_ptr(), rd(this, 0x0c));
+        let mut r = [0i32; 4];
+        copy(r.as_mut_ptr(), rc);
+        mark_dirty(this, r.as_mut_ptr(), 0);
+        let inter: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
+        let mut i = [0i32; 4];
+        inter(i.as_mut_ptr(), view.as_ptr(), r.as_ptr());
+        let t = i;
+        let empty: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39e8));
+        if empty(t.as_ptr()) != 0 {
+            return;
+        }
+        wr(this, 0x14, rd::<i32>(this, 0x14).wrapping_add(t[0] - view[0]));
+        wr(this, 0x18, rd::<i32>(this, 0x18).wrapping_add(t[1] - view[1]));
+        copy(rd(this, 0x0c), t.as_ptr());
+        wr(this, 0x64, 0u32);
+        orig::thiscall0(0x0041_a0c0, this);
+        wr(this, 0x14, ox);
+        wr(this, 0x18, oy);
+        copy(rd(this, 0x0c), view.as_ptr());
+        wr(this, 0x64, 0u32);
+    }
+}
+
+/// 0x0040ab60 (thiscall, ret 8): hunter constructor: player base (0x41f120), vector +0x70,
+/// vtable 0x4417c0, game `a` in field_98 (its field_04 in field_94), view `b` in field_9c,
+/// position and target at (0, 5000), field_68 = 8, the rest cleared.
+pub unsafe extern "thiscall" fn ctor_hunter(this: *mut u8, a: *const u8, b: u32) -> *mut u8 {
+    unsafe {
+        ctor_player(this);
+        ctor_vector(this.add(0x70), 0x0044_1560);
+        wr(this, 0x98, a as u32);
+        wr(this, 0x88, 0u32);
+        wr(this, 0, 0x0044_17c0u32);
+        wr(this, 0x9c, b);
+        for o in [0x90, 0x8c, 0xa0, 0x10, 0x18, 0x78, 0x80] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x68, 8u32);
+        for o in [0x14, 0x1c, 0x7c, 0x84] {
+            wr(this, o, 0x40b3_8800u32);
+        }
+        wr(this, 0x94, rd::<u32>(a, 4));
+        for o in [0xa4, 0xa8, 0xac, 0xb0, 0xb4, 0xb8, 0xbc] {
+            wr(this, o, 0u32);
+        }
+    }
+    this
+}
+
+/// 0x004189b0 (thiscall): draws this sprite when it has a mask (field_84), a target
+/// (field_88 or the off-screen flag field_d8) and a frame: directly with 0x418430(0, 0, 0),
+/// or off-screen (field_d8) by locking its screen (field_8c, 0x41a380/0x41a3a0), drawing
+/// into the screen's surface at its rect (0x418330) and marking the rect dirty.
+pub unsafe extern "thiscall" fn draw_sprite(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x84) == 0 {
+            return 0;
+        }
+        let target: u32 = rd(this, 0x88);
+        let off = rd::<u32>(this, 0xd8) != 0;
+        if target == 0 && !off {
+            return 0;
+        }
+        if rd::<u32>(this, 0x8c) == 0 && off {
+            return 0;
+        }
+        if rd::<u32>(this, 0x74) == 0 {
+            return 0;
+        }
+        if !off {
+            return orig::thiscall3(0x0041_8430, this, 0, 0, 0);
+        }
+        orig::thiscall0(0x0041_a380, rd(this, 0x8c));
+        let scr: *const u8 = rd(this, 0x8c);
+        wr(this, 0x88, rd::<u32>(scr, 8));
+        let mut rc = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, rc.as_mut_ptr());
+        mark_dirty(rd(this, 0x8c), rc.as_mut_ptr(), 0);
+        let f: *const u8 = rd(this, 0x74);
+        core::ptr::copy_nonoverlapping(f.add(4), this.add(0x94), 16);
+        orig::thiscall3(0x0041_8330, this, 0, rc[0] as u32, rc[1] as u32);
+        wr(this, 0x88, target);
+        orig::thiscall0(0x0041_a3a0, rd(this, 0x8c))
+    }
+}
