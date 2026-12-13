@@ -55,3 +55,9 @@ pub unsafe fn rd<T: Copy>(p: *const u8, off: usize) -> T {
 pub unsafe fn wr<T>(p: *mut u8, off: usize, v: T) {
     unsafe { core::ptr::write_unaligned(p.add(off) as *mut T, v) }
 }
+
+/// Calls an original `thiscall` function with three stack arguments.
+pub unsafe fn thiscall3(addr: u32, this: *mut u8, a: u32, b: u32, c: u32) -> u32 {
+    let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    unsafe { f(this, a, b, c) }
+}

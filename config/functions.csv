@@ -1,6 +1,6 @@
 address,size,status,name,notes
 0x00401000,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441000 (MFC GetRuntimeClass).
-0x00401010,40,todo,,
+0x00401010,40,ported,ctor_401010,"(thiscall): constructor: base 0x43c12a(0), vtable 0x441050, field_c0 = field_c4 = 0."
 0x00401040,3,inline,,too small to hook (under 5 bytes): ret 4
 0x00401050,1,inline,,too small to hook (under 5 bytes): ret 
 0x00401060,30,ported,sdd_00401060,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x401080,"
@@ -22,7 +22,7 @@ address,size,status,name,notes
 0x004015d0,84,todo,,
 0x00401630,372,todo,,
 0x004017b0,395,todo,,
-0x00401940,39,todo,,
+0x00401940,39,ported,defaults_401940,"(thiscall): `this->vfunc_30()`, then sets its defaults: field_2c = 6,"
 0x00401970,276,todo,,
 0x00401a90,483,todo,,
 0x00401c80,98,todo,,
@@ -40,9 +40,9 @@ address,size,status,name,notes
 0x00402540,102,todo,,
 0x004025b0,138,todo,,
 0x00402640,125,todo,,
-0x004026c0,43,todo,,
+0x004026c0,43,ported,wnd_proc_4026c0,"(thiscall, ret 12): window procedure: on WM_PAINT first redraws"
 0x004026f0,168,todo,,
-0x004027a0,45,todo,,
+0x004027a0,45,ported,set_anim_redraw,"(thiscall, ret 4): `if (field_44 && field_44->field_74->field_14 != a &&"
 0x004027d0,159,todo,,
 0x00402870,30,ported,sdd_00402870,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x402890,"
 0x00402890,261,todo,,
@@ -104,7 +104,7 @@ address,size,status,name,notes
 0x00406040,30,ported,sdd_00406040,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x406060,"
 0x00406060,188,todo,,
 0x00406120,409,todo,,
-0x004062c0,50,todo,,
+0x004062c0,50,ported,delete_all_fc,(thiscall): deletes every object in the list at +0xfc and empties it.
 0x00406410,1268,todo,,
 0x00406905,27,junk,,not a function start (analysis leftover)
 0x00406920,87,todo,,
@@ -112,7 +112,7 @@ address,size,status,name,notes
 0x00406ad0,128,todo,,
 0x00406b50,1488,todo,,
 0x00407360,546,todo,,
-0x00407590,51,todo,,
+0x00407590,51,ported,reset_two_407590,"(thiscall): `if (field_80) { field_80->field_2e4->fn_41c540(0, 0);"
 0x004075d0,820,todo,,
 0x00407910,1016,todo,,
 0x00407d30,182,todo,,
@@ -166,7 +166,7 @@ address,size,status,name,notes
 0x0040b220,375,todo,,
 0x0040b3a0,285,todo,,
 0x0040b4c0,32,ported,delete_90,(thiscall): `delete field_90; field_90 = 0`.
-0x0040b4e0,41,todo,,
+0x0040b4e0,41,ported,child90_v2c,(thiscall): `if (!field_90) return 0; field_b0 += 50; field_90->vfunc_2c(); return 1`.
 0x0040b510,24,ported,child90_v28,(thiscall): `if (!this->field_90) return 0; this->field_90->vfunc_28(); return 1`.
 0x0040b530,112,todo,,
 0x0040b5a0,29,ported,child90_is0,(thiscall): `!this->field_90 || this->field_90->field_2c == 0`.
@@ -197,7 +197,7 @@ address,size,status,name,notes
 0x0040bfc0,213,todo,,
 0x0040c0a0,309,todo,,
 0x0040c1e0,58,todo,,
-0x0040c220,39,todo,,
+0x0040c220,39,ported,relative_dir,"(thiscall): the wind direction relative to the hunter's facing, 0..7"
 0x0040c250,174,todo,,
 0x0040c300,162,todo,,
 0x0040c3b0,584,todo,,
@@ -208,7 +208,7 @@ address,size,status,name,notes
 0x0040c6e0,174,todo,,
 0x0040c790,30,ported,sdd_0040c790,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40c7b0,"
 0x0040c7b0,137,todo,,
-0x0040c840,45,todo,,
+0x0040c840,45,ported,state2_40c840,(thiscall): `field_2c = 2; if (field_30 != 2) { (field_40 + 0xd4)->fn_416ec0(field_04);
 0x0040c870,8,ported,field +0x2c = 3,`this->field_2c = 3`.
 0x0040c880,157,todo,,
 0x0040c920,1,inline,,too small to hook (under 5 bytes): ret 
@@ -251,7 +251,7 @@ address,size,status,name,notes
 0x0040f420,117,todo,,
 0x0040f4a0,459,todo,,
 0x0040f670,856,todo,,
-0x0040f9d0,48,todo,,
+0x0040f9d0,48,ported,show_state_40f9d0,(thiscall): `v = field_40->field_04->fn_40bfc0(); field_50->fn_418130(v == 25 ? 0
 0x0040fa00,307,todo,,
 0x0040fb40,357,todo,,
 0x0040fcb0,596,todo,,
@@ -342,7 +342,7 @@ address,size,status,name,notes
 0x00415c40,125,todo,,
 0x00415cc0,227,todo,,
 0x00415db0,144,todo,,
-0x00415e40,40,todo,,
+0x00415e40,40,ported,set_frame_redraw,"(thiscall, ret 4): `if (field_44 && field_44->field_78 != a)"
 0x00415e70,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442260 (MFC GetRuntimeClass).
 0x00415e80,102,todo,,
 0x00415ef0,30,ported,sdd_00415ef0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x416120,"
@@ -358,7 +358,7 @@ address,size,status,name,notes
 0x00416e10,30,ported,sdd_00416e10,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x416e30,"
 0x00416e30,77,todo,,
 0x00416e80,13,ported,fwd_43198c,"(thiscall, ret 4): forwards to 0x43198c with the same `this` and argument."
-0x00416e90,43,todo,,
+0x00416e90,43,ported,delete_all_self,(thiscall): deletes every object in this list and empties it.
 0x00416ec0,210,todo,,
 0x00416fa0,115,todo,,
 0x00417020,31,ported,check_then_416ec0,"(thiscall, ret 4): `if (this->fn_416fa0(a)) this->fn_416ec0(a)`."
@@ -466,7 +466,7 @@ address,size,status,name,notes
 0x0041a3a0,26,ported,detach_74,"(thiscall): `surface->vtbl[0x70](surface, NULL)` (detaches it again)."
 0x0041a3c0,10,ported,setter +0x70,`this->field_70 = v` (setter).
 0x0041a3d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4424e8 (MFC GetRuntimeClass).
-0x0041a3e0,45,todo,,
+0x0041a3e0,45,ported,clear_41a3e0,(thiscall): clears fields 3c..88.
 0x0041a410,98,todo,,
 0x0041a480,30,ported,sdd_0041a480,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41a4a0,"
 0x0041a4a0,150,todo,,
@@ -484,7 +484,7 @@ address,size,status,name,notes
 0x0041b300,117,todo,,
 0x0041b380,193,todo,,
 0x0041b450,130,todo,,
-0x0041b4e0,43,todo,,
+0x0041b4e0,43,ported,set_by_bit,"(thiscall, ret 8): stores `v` in slot log2(mask) of the table at +0x6c"
 0x0041b510,244,todo,,
 0x0041b610,213,todo,,
 0x0041b6f0,326,todo,,
@@ -495,7 +495,7 @@ address,size,status,name,notes
 0x0041bd50,18,ported,ctor_41bd50,"(thiscall): constructor: base 0x4332fa, vtable 0x4426e8."
 0x0041bd70,30,ported,sdd_0041bd70,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41bd90,"
 0x0041bd90,11,ported,destructor (vtable reset),"`*this = vtable 0x4426e8`, then the base destructor at 0x433d97."
-0x0041bda0,48,todo,,
+0x0041bda0,48,ported,fwd_433c0c,"(thiscall, ret 32): forwards its eight arguments to 0x433c0c (same `this`)."
 0x0041bdd0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4427b0 (MFC GetRuntimeClass).
 0x0041bde0,51,todo,,
 0x0041be20,73,todo,,
@@ -513,8 +513,8 @@ address,size,status,name,notes
 0x0041c5b0,74,todo,,
 0x0041c600,114,todo,,
 0x0041c680,27,ported,com_80,"(thiscall): `this->field_08 ? this->field_08->vtbl[0x80](this->field_08, this->field_2c)"
-0x0041c6a0,29,todo,,
-0x0041c6c0,29,todo,,
+0x0041c6a0,29,ported,com_44,"(thiscall, ret 4): `field_08 ? field_08->vtbl[0x44](field_08, a) : E_FAIL` (COM)."
+0x0041c6c0,29,ported,com_68,"(thiscall, ret 4): `field_08 ? field_08->vtbl[0x68](field_08, a) : E_FAIL` (COM)."
 0x0041c6e0,90,todo,,
 0x0041c740,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4427e0 (MFC GetRuntimeClass).
 0x0041c750,25,ported,ctor_41c750,"(thiscall): constructor: base 0x41e140, vtable 0x4427f8, `field_04 = 0`."
@@ -542,8 +542,8 @@ address,size,status,name,notes
 0x0041cfa0,154,todo,,
 0x0041d040,154,todo,,
 0x0041d0e0,108,todo,,
-0x0041d150,45,todo,,
-0x0041d180,45,todo,,
+0x0041d150,45,ported,free_all_33c,(thiscall): frees every block in the list at field_33c.
+0x0041d180,45,ported,free_all_338,(thiscall): frees every block in the list at field_338.
 0x0041d1b0,71,todo,,
 0x0041d200,85,todo,,
 0x0041d260,683,todo,,
@@ -557,7 +557,7 @@ address,size,status,name,notes
 0x0041da60,8,ported,field +0x7c = 0,`this->field_7c = 0`.
 0x0041da70,30,ported,sdd_0041da70,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41db40,"
 0x0041da90,117,todo,,
-0x0041db10,43,todo,,
+0x0041db10,43,ported,fwd_41b380,"(thiscall, ret 28): forwards its seven arguments to 0x41b380 (same `this`)."
 0x0041db40,11,ported,destructor (vtable reset),"`*this = vtable 0x442858`, then the base destructor at 0x41b450."
 0x0041db50,1400,todo,,
 0x0041e0c9,39,junk,,not a function start (analysis leftover)
@@ -571,7 +571,7 @@ address,size,status,name,notes
 0x0041e160,112,todo,,
 0x0041e1d0,30,ported,sdd_0041e1d0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41e1f0,"
 0x0041e1f0,101,todo,,
-0x0041e260,44,todo,,
+0x0041e260,44,ported,delete_all_34,(thiscall): deletes every object in the list at +0x34 and empties it.
 0x0041e290,321,todo,,
 0x0041e3e0,443,todo,,
 0x0041e5a0,142,todo,,
@@ -611,7 +611,7 @@ address,size,status,name,notes
 0x0041f090,18,ported,ctor_41f090,"(thiscall): constructor: base 0x41bd50, vtable 0x442b10."
 0x0041f0b0,30,ported,sdd_0041f0b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41f0d0,"
 0x0041f0d0,11,ported,destructor (vtable reset),"`*this = vtable 0x442b10`, then the base destructor at 0x41bd90."
-0x0041f0e0,48,todo,,
+0x0041f0e0,48,ported,fwd_41bda0,"(thiscall, ret 32): forwards its eight arguments to 0x41bda0 (same `this`)."
 0x0041f110,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442bd8 (MFC GetRuntimeClass).
 0x0041f120,214,todo,,
 0x0041f200,30,ported,sdd_0041f200,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41f220,"
@@ -632,7 +632,7 @@ address,size,status,name,notes
 0x0041f460,30,ported,sdd_0041f460,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41f500,"
 0x0041f480,117,todo,,
 0x0041f500,11,ported,destructor (vtable reset),"`*this = vtable 0x442cf8`, then the base destructor at 0x41b450."
-0x0041f510,46,todo,,
+0x0041f510,46,ported,state_41f510,"(thiscall, ret 4): `if (field_7c && !field_50 && !field_54 && a == 2)"
 0x0041f540,1436,todo,,
 0x0041fadd,35,junk,,not a function start (analysis leftover)
 0x0041fb00,68,todo,,
@@ -666,7 +666,7 @@ address,size,status,name,notes
 0x004207f0,74,todo,,
 0x00420840,93,todo,,
 0x004208a0,66,todo,,
-0x004208f0,41,todo,,
+0x004208f0,41,ported,copy_palette,"(thiscall, ret 12): copies `count` palette entries from `index` of the bitmap"
 0x00420920,138,todo,,
 0x004209b0,70,todo,,
 0x00420a00,215,todo,,
