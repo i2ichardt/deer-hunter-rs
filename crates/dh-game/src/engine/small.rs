@@ -8416,13 +8416,13 @@ pub unsafe extern "thiscall" fn deer_in_view(this: *mut u8) -> u32 {
 /// corner record the hit: point +0x8c/+0x90, depth / 100 at +0x94, kind (sprite +0xd4) at
 /// +0x88, sprite at field_08, and end the trace.
 pub unsafe extern "thiscall" fn trace_shot_step(this: *mut u8) {
-    unsafe { trace_step(this, 100, 0x0044_1e30) }
+    unsafe { trace_step(this, 100, 100, 0x0044_1e30, None, None) }
 }
 
-/// Shared body of the trace steps (0x412200, 0x410fb0): the depth grows by `step` per
-/// tick, sprites up to depth * `step` count, and the hit point drops by depth * field_74 *
-/// the double at `scale`.
-unsafe fn trace_step(this: *mut u8, step: i32, scale: usize) {
+/// Shared body of the trace steps (0x412200, 0x410fb0, 0x401a90): the depth grows by
+/// `step` per tick, sprites up to depth * `mul` count, and the hit point drops by depth *
+/// field_74 * the double at `scale`. `pre` runs after the drop, `done` after a stop or a hit.
+unsafe fn trace_step(this: *mut u8, step: i32, mul: i32, scale: usize, pre: Option<unsafe fn(*mut u8)>, done: Option<unsafe fn(*mut u8)>) {
     unsafe {
         if rd::<u32>(this, 0x80) == 0 {
             return;
@@ -8442,9 +8442,12 @@ unsafe fn trace_step(this: *mut u8, step: i32, scale: usize) {
             wr(this, 0x64, y);
             wr(this, 0x6c, y.wrapping_add(1));
         }
+        if let Some(f) = pre {
+            f(this);
+        }
         let depth = depth.wrapping_add(step);
         wr(this, 0x7c, depth);
-        let limit = depth.wrapping_mul(step);
+        let limit = depth.wrapping_mul(mul);
         let mut pos: *const u8 = core::ptr::null();
         if depth <= rd::<i32>(this, 0x70) {
             pos = orig::thiscall1(0x0043_1947, list, rd(this, 0x84)) as *const u8;
@@ -8459,6 +8462,9 @@ unsafe fn trace_step(this: *mut u8, step: i32, scale: usize) {
             wr(this, 0x88, -1i32);
             wr(this, 0x78, 0u32);
             wr(this, 8, 0u32);
+            if let Some(f) = done {
+                f(this);
+            }
             return;
         }
         while !pos.is_null() {
@@ -8485,6 +8491,9 @@ unsafe fn trace_step(this: *mut u8, step: i32, scale: usize) {
                     wr(this, 0x94, z(s) / 100);
                     wr(this, 0x88, rd::<u32>(s, 0xd4));
                     wr(this, 8, s as u32);
+                    if let Some(f) = done {
+                        f(this);
+                    }
                 }
             }
             wr(this, 0x84, rd::<u32>(this, 0x84).wrapping_add(1));
@@ -8980,7 +8989,7 @@ pub unsafe extern "thiscall" fn trophy_room_wndproc(this: *mut u8, msg: u32, wp:
 /// 0x00410fb0 (thiscall): the second weapon's trace step (see `trace_shot_step`), 200 per
 /// tick with the drop scale at 0x441d18.
 pub unsafe extern "thiscall" fn trace_step_410fb0(this: *mut u8) {
-    unsafe { trace_step(this, 200, 0x0044_1d18) }
+    unsafe { trace_step(this, 200, 200, 0x0044_1d18, None, None) }
 }
 
 /// 0x0040f4a0 (thiscall, ret 8): opens the map pop-up for owner `parent` (field_44) and
@@ -9091,4 +9100,196 @@ pub unsafe extern "thiscall" fn show_trophy_backdrop(this: *mut u8) -> u32 {
         orig::thiscall0(0x0041_ee10, pal.as_mut_ptr() as *mut u8);
     }
     1
+}
+
+// --- batch 65 --------------------------------------------------------------------------
+
+/// The third trace's per-tick extra: scales its bullet sprite (field_a0) by its own
+/// +0xf8 times the double at 0x441118 and moves it down to the hit point's y.
+unsafe fn trace_401a90_pre(this: *mut u8) {
+    unsafe {
+        let b: *mut u8 = rd(this, 0xa0);
+        set_scale(b, rd::<f64>(b, 0xf8) * *(0x0044_1118usize as *const f64));
+        let b: *mut u8 = rd(this, 0xa0);
+        let y: i32 = rd(this, 0x64);
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(b, 0x94));
+        let x = gx(b);
+        place_scaled(rd(this, 0xa0), x, y);
+    }
+}
+
+unsafe fn trace_401a90_done(this: *mut u8) {
+    unsafe {
+        orig::thiscall0(0x0040_1c80, this);
+    }
+}
+
+/// 0x00401a90 (thiscall): the third weapon's trace step (see `trace_shot_step`): 50 per
+/// tick, sprites up to depth * 100, drop scale at 0x441110; its bullet sprite follows
+/// the trace, and 0x401c80 runs when it stops or hits.
+pub unsafe extern "thiscall" fn trace_step_401a90(this: *mut u8) {
+    unsafe { trace_step(this, 50, 100, 0x0044_1110, Some(trace_401a90_pre), Some(trace_401a90_done)) }
+}
+
+/// 0x0040ba20 (thiscall, ret 4): loads the points of hunting area `area` (field_d4; 1..3 =
+/// "map1.map".."map3.map") after clearing the old ones (0x40b8b0): a 20-byte header,
+/// then 12-byte records (kind, x, y as floats) each becoming a 0x30-byte point object
+/// (vtable 0x4418c8) added to the list at +0x4c, until end of file; then 0x40c1e0.
+/// 0 when the file cannot be opened.
+pub unsafe extern "thiscall" fn load_area_points(this: *mut u8, area: u32) -> u32 {
+    unsafe {
+        // The ifstream of the original, with its ios part 0x14 bytes in.
+        let mut ifs = [0u32; 0x19];
+        let f = ifs.as_mut_ptr() as *mut u8;
+        orig::thiscall1(0x0042_fa60, f, 1);
+        wr(this, 0xd4, area);
+        orig::thiscall0(0x0040_b8b0, this);
+        let name = match area {
+            1 => Some(0x0044_b260u32),
+            2 => Some(0x0044_b26c),
+            3 => Some(0x0044_b278),
+            _ => None,
+        };
+        if let Some(n) = name {
+            orig::thiscall3(0x0042_fb70, f, n, 0x81, *(0x0044_5e68usize as *const u32));
+        }
+        let state = |f: *mut u8| {
+            let vb: *const i32 = rd(f, 0);
+            *f.add((*vb.add(1)) as usize + 8)
+        };
+        let close = |f: *mut u8| {
+            orig::thiscall0(0x0042_fb50, f.add(0x14));
+            orig::thiscall0(0x0042_f9c0, f.add(0x14));
+        };
+        if state(f) & 6 != 0 {
+            close(f);
+            return 0;
+        }
+        orig::thiscall1(0x0042_f890, f, 0);
+        let mut head = [0u8; 0x14];
+        orig::thiscall2(0x0042_f810, f, head.as_mut_ptr() as u32, 0x14);
+        let mut rec = [0u32; 3];
+        orig::thiscall2(0x0042_f810, f, rec.as_mut_ptr() as u32, 0xc);
+        while state(f) & 1 == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x30) as *mut u8;
+            let p = if m.is_null() {
+                m
+            } else {
+                orig::thiscall0(0x0041_f320, m);
+                wr(m, 0, 0x0044_18c8u32);
+                m
+            };
+            wr(p, 0x28, rec[0]);
+            wr(p, 0x10, f32::from_bits(rec[1]) as f64);
+            wr(p, 0x18, f32::from_bits(rec[2]) as f64);
+            orig::thiscall1(0x0043_18a8, this.add(0x4c), p as u32);
+            orig::thiscall2(0x0042_f810, f, rec.as_mut_ptr() as u32, 0xc);
+        }
+        orig::thiscall0(0x0040_c1e0, this);
+        close(f);
+    }
+    1
+}
+
+/// 0x00419ba0 (thiscall): keeps this view's scroll position (+0x14/+0x18) and source rect
+/// (field_0c, made once as the size of the target field_08) inside the source picture
+/// (field_04): wrapping axes (+0x5c / +0x60) take the position modulo the picture size,
+/// the others clamp it; the rect is cut to both the picture and the target.
+pub unsafe extern "thiscall" fn clamp_view(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 8) == 0 || rd::<u32>(this, 4) == 0 {
+            return;
+        }
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        if rd::<u32>(this, 0xc) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x10) as *mut i32;
+            wr(this, 0xc, m as u32);
+            let t: *const u8 = rd(this, 8);
+            set(m, 0, 0, rd(t, 0x14), rd(t, 0x18));
+        }
+        let src: *const u8 = rd(this, 4);
+        let mut r = [0i32; 4];
+        // One axis: `wrap` flag offset, position offset, picture size, rect low/high index.
+        let axis = |wrap: usize, pos: usize, size: i32, lo: usize, hi: usize| {
+            if rd::<u32>(this, wrap) != 0 {
+                if rd::<i32>(this, pos) < 0 {
+                    loop {
+                        let v = rd::<i32>(this, pos).wrapping_add(size);
+                        wr(this, pos, v);
+                        if v >= 0 {
+                            break;
+                        }
+                    }
+                }
+                let mut v: i32 = rd(this, pos);
+                if v >= size {
+                    loop {
+                        v = v.wrapping_sub(size);
+                        if v < size {
+                            break;
+                        }
+                    }
+                    wr(this, pos, v);
+                }
+            } else {
+                let p: i32 = rd(this, pos);
+                if p < 0 {
+                    wr(this, pos, 0i32);
+                } else {
+                    let rc: *const i32 = rd(this, 0xc);
+                    if (*rc.add(hi) - *rc.add(lo)).wrapping_add(p) > size {
+                        wr(this, pos, (*rc.add(lo) - *rc.add(hi)).wrapping_add(size));
+                    }
+                }
+            }
+        };
+        axis(0x5c, 0x14, rd(src, 0x14), 0, 2);
+        axis(0x60, 0x18, rd(src, 0x18), 1, 3);
+        let src: *const u8 = rd(this, 4);
+        set(r.as_mut_ptr(), 0, 0, rd(src, 0x14), rd(src, 0x18));
+        let rc: *mut i32 = rd(this, 0xc);
+        let d = *rc.add(2) - *rc - r[2];
+        if d > 0 {
+            *rc.add(2) -= d;
+        }
+        let rc: *mut i32 = rd(this, 0xc);
+        let d = *rc.add(3) - *rc.add(1) - r[3];
+        if d > 0 {
+            *rc.add(3) -= d;
+        }
+        let t: *const u8 = rd(this, 8);
+        set(r.as_mut_ptr(), 0, 0, rd(t, 0x14), rd(t, 0x18));
+        let rc: *mut i32 = rd(this, 0xc);
+        let d = *rc.add(2) - r[2];
+        if d > 0 {
+            *rc.add(2) -= d;
+        }
+        let rc: *mut i32 = rd(this, 0xc);
+        let d = *rc.add(3) - r[3];
+        if d > 0 {
+            *rc.add(3) -= d;
+        }
+        if rd::<u32>(this, 0x5c) == 0 {
+            let rc: *const i32 = rd(this, 0xc);
+            let src: *const u8 = rd(this, 4);
+            let p: i32 = rd(this, 0x14);
+            let d = (*rc.add(2) - rd::<i32>(src, 0x14) - *rc).wrapping_add(p);
+            if d > 0 {
+                wr(this, 0x14, p - d);
+            } else if p < 0 {
+                wr(this, 0x14, 0i32);
+            }
+        }
+        if rd::<u32>(this, 0x60) == 0 {
+            let rc: *const i32 = rd(this, 0xc);
+            let src: *const u8 = rd(this, 4);
+            let p: i32 = rd(this, 0x18);
+            let d = (*rc.add(3) - *rc.add(1) - rd::<i32>(src, 0x18)).wrapping_add(p);
+            if d > 0 {
+                wr(this, 0x18, p - d);
+            } else if p < 0 {
+                wr(this, 0x18, 0i32);
+            }
+        }
+    }
 }

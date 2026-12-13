@@ -24,7 +24,7 @@ address,size,status,name,notes
 0x004017b0,395,ported,jiggle_timed,(thiscall): scope jiggle step that grows with time aimed (GetTickCount since
 0x00401940,39,ported,defaults_401940,"(thiscall): `this->vfunc_30()`, then sets its defaults: field_2c = 6,"
 0x00401970,276,ported,fall_sign_step,"(thiscall): steps the falling-sign animation: in state 3 (unless paused,"
-0x00401a90,483,todo,,
+0x00401a90,483,ported,trace_step_401a90,(thiscall): the third weapon's trace step (see `trace_shot_step`): 50 per
 0x00401c80,98,ported,remove_sprite_401c80,(thiscall): removes the sprite at field_a0 from the scene: gets its rectangle
 0x00401cf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441158 (MFC GetRuntimeClass).
 0x00401d00,916,todo,,
@@ -190,7 +190,7 @@ address,size,status,name,notes
 0x0040b9d0,19,ported,list28_next,(thiscall): next item of the list iterated with cursor field_28.
 0x0040b9f0,30,ported,sdd_0040b9f0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ba10,"
 0x0040ba10,11,ported,destructor (vtable reset),"`*this = vtable 0x4418c8`, then the base destructor at 0x41f3a0."
-0x0040ba20,470,todo,,
+0x0040ba20,470,ported,load_area_points,"(thiscall, ret 4): loads the points of hunting area `area` (field_d4; 1..3 ="
 0x0040bc00,20,ported,member14_reset,(thiscall): runs 0x42fb50 then 0x42f9c0 on the member at +0x14.
 0x0040bc20,564,todo,,
 0x0040be60,339,ported,draw_map_markers,(thiscall): draws the map markers with the shared marker sprite (field_1c)
@@ -453,7 +453,7 @@ address,size,status,name,notes
 0x00419a20,176,ported,set_view_rect,"(thiscall, ret 4): sets this view's rectangle field_0c to `rc` (allocating it"
 0x00419ad0,19,ported,set8_refresh,"(thiscall, ret 4): `if (a) { this->field_08 = a; this->fn_419ba0(); }`."
 0x00419af0,162,ported,attach_view,"(thiscall, ret 20): attaches this view to window `a` and surface set `b`;"
-0x00419ba0,497,todo,,
+0x00419ba0,497,ported,clamp_view,(thiscall): keeps this view's scroll position (+0x14/+0x18) and source rect
 0x00419da0,233,ported,redraw_part,"(thiscall, ret 4): redraws the part of `rc` inside this view: marks it dirty,"
 0x00419e90,229,ported,copy_rect,"(thiscall, ret 12): copies `src` of the source surface (field_04 -> +8) to"
 0x00419f80,310,ported,split_view,(thiscall): splits this view's source into the rects `draw_view` copies
