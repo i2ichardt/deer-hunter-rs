@@ -864,12 +864,20 @@ unsafe fn copy_rect_clipped(
             let old = unsafe { *drow.add(tx as usize) };
             let keyed = key.is_some_and(|(lo, hi)| px >= lo && px <= hi);
             if keyed {
+                // Transparent in the 8-bit sprite: the HD art may still reach past its
+                // outline. Drawn as "spill" (alpha byte 0xFE), which the next direct
+                // redraw of that area clears (hd_sync), as the 8-bit pixel underneath
+                // never changed.
+                if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
+                    hd_block(dh_buf, dst.width as usize, tx, ty, Some((b, src.width as usize, src.height as usize)),
+                        (x, y, dw, dh), sr, old, dst_key, &pal, if src.atlas { 2 } else { 1 });
+                }
                 continue;
             }
             unsafe { *drow.add(tx as usize) = px };
             if let Some(dh_buf) = dst_hd.as_deref_mut() {
                 hd_block(dh_buf, dst.width as usize, tx, ty, src_hd.as_deref().map(|b| (b, src.width as usize, src.height as usize)),
-                    (x, y, dw, dh), sr, old, dst_key, &pal, false);
+                    (x, y, dw, dh), sr, old, dst_key, &pal, 0);
             }
         }
     }
@@ -906,12 +914,25 @@ fn hd_sync(s: &mut Surface) {
     let now = unsafe { std::slice::from_raw_parts(s.bits, snap.len()) };
     let _g = hd_lock();
     let Some(hd) = s.hd.as_mut() else { return };
+    let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
     for y in 0..s.height as usize {
         for x in 0..w {
             if now[y * pitch + x] != snap[y * pitch + x] {
                 for j in 0..k {
                     let row = (y * k + j) * w * k + x * k;
                     hd[row..row + k].fill(0);
+                }
+                (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x + 1), y1.max(y + 1));
+            }
+        }
+    }
+    // HD art that spilled past a sprite's 8-bit outline is redrawn by whatever the game
+    // draws there next: in the area the game just redrew, drop it.
+    if x0 < x1 {
+        for y in y0 * k..y1 * k {
+            for v in &mut hd[y * w * k + x0 * k..y * w * k + x1 * k] {
+                if *v >> 24 == 0xFE {
+                    *v = 0;
                 }
             }
         }
@@ -1057,7 +1078,7 @@ fn screen_pal32() -> [u32; 256] {
 fn hd_block(
     dst: &mut [u32], dst_w: usize, tx: i32, ty: i32, src: Option<(&[u32], usize, usize)>,
     pos: (i32, i32, i32, i32), sr: (i32, i32, i32, i32), old: u8, dst_key: Option<(u8, u8)>, pal: &[u32; 256],
-    _keyed: bool,
+    keyed: u8,
 ) {
     let k = scale();
     let dwk = dst_w * k;
@@ -1077,6 +1098,33 @@ fn hd_block(
             let hy = hy.clamp(0, (s_h * k) as i64 - 1) as usize;
             let v = sbuf[hy * s_w * k + hx];
             let a = v >> 24;
+            if keyed != 0 {
+                // Over a transparent 8-bit pixel: only HD art from an atlas, or spill
+                // carried along from a surface it was drawn into.
+                if v == 0 || v == HD_CLEAR || !(keyed == 2 || a == 0xFE) {
+                    continue;
+                }
+                let below = if dst[di] >> 24 >= 0xFE {
+                    Some(dst[di])
+                } else if dst[di] == HD_CLEAR || dst_key.is_some_and(|(lo, hi)| old >= lo && old <= hi) {
+                    None
+                } else {
+                    Some(0xFF00_0000 | pal[old as usize])
+                };
+                let c = match below {
+                    Some(b) if a < 0xFE => {
+                        let mix = |sh: u32| {
+                            let (f, g) = ((v >> sh) & 0xFF, (b >> sh) & 0xFF);
+                            ((f * a + g * (255 - a) + 127) / 255) << sh
+                        };
+                        mix(16) | mix(8) | mix(0)
+                    }
+                    _ if a >= 128 => v & 0xFF_FFFF,
+                    _ => continue,
+                };
+                dst[di] = 0xFE00_0000 | c;
+                continue;
+            }
             if a == 0xFF || v == 0 {
                 // HD art, or (0) the 8-bit pixel shows: copy it as it is.
                 dst[di] = v;
@@ -1087,7 +1135,7 @@ fn hd_block(
             // scratch surface the game composes sprites in): then it stays see-through
             // and the 8-bit sprite pixel must not show (its palette colour is the
             // magenta key, which made pink edges).
-            let below = if dst[di] >> 24 == 0xFF {
+            let below = if dst[di] >> 24 >= 0xFE {
                 Some(dst[di])
             } else if dst[di] == HD_CLEAR || dst_key.is_some_and(|(lo, hi)| old >= lo && old <= hi) {
                 None
@@ -1614,7 +1662,7 @@ fn present(src: *mut Surface) {
                     let hrow = &hd[y * fw..(y + 1) * fw];
                     for x in 0..fw {
                         let v = hrow[x];
-                        row[x] = if v >> 24 == 0xFF {
+                        row[x] = if v >> 24 >= 0xFE {
                             v & 0xFF_FFFF
                         } else if let Some(b) = base {
                             b[y * fw + x] & 0xFF_FFFF
