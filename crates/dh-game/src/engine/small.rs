@@ -6153,8 +6153,7 @@ pub unsafe extern "thiscall" fn ctor_camera(this: *mut u8, a: u32, b: u32) -> *m
 
 /// 0x00421230 (thiscall): size of the "data" chunk of the in-memory WAVE file (bytes at
 /// field_10, length field_14), opened through an mmio reader (0x421500 with a 'MEM '
-/// MMIOINFO); 0 without data. The locals keep the shipped frame layout, since the second
-/// mmioDescend is given a parent pointer 4 bytes before the RIFF chunk record.
+/// MMIOINFO) and descended into RIFF WAVE, then its data chunk; 0 without data.
 pub unsafe extern "thiscall" fn wave_data_size(this: *mut u8) -> u32 {
     unsafe {
         let data: u32 = rd(this, 0x10);
@@ -6177,7 +6176,7 @@ pub unsafe extern "thiscall" fn wave_data_size(this: *mut u8) -> u32 {
         wr(b, 0x10, 0x4556_4157u32);
         descend(rd(b, 4), b.add(8), core::ptr::null_mut(), 0x20);
         wr(b, 0x1c, 0x6174_6164u32);
-        descend(rd(b, 4), b.add(0x1c), b.add(4), 0x10);
+        descend(rd(b, 4), b.add(0x1c), b.add(8), 0x10);
         let n: u32 = rd(b, 0x20);
         orig::thiscall0(0x0042_0f30, b);
         n
@@ -6323,7 +6322,7 @@ pub unsafe extern "thiscall" fn fall_sign_step(this: *mut u8) -> u32 {
 
 /// 0x00421110 (thiscall, ret 4): reads the 18-byte WAVEFORMATEX of the in-memory WAVE file
 /// (field_10, length field_14) into `fmt` through the mmio reader; 1, or 0 without data.
-/// Same shipped frame layout (and odd parent pointer) as `wave_data_size`.
+/// Same frame layout as `wave_data_size`.
 pub unsafe extern "thiscall" fn wave_format(this: *mut u8, fmt: u32) -> u32 {
     unsafe {
         let data: u32 = rd(this, 0x10);
@@ -6344,7 +6343,7 @@ pub unsafe extern "thiscall" fn wave_format(this: *mut u8, fmt: u32) -> u32 {
         wr(b, 0x10, 0x4556_4157u32);
         descend(rd(b, 4), b.add(8), core::ptr::null_mut(), 0x20);
         wr(b, 0x1c, 0x2074_6d66u32);
-        descend(rd(b, 4), b.add(0x1c), b.add(4), 0x10);
+        descend(rd(b, 4), b.add(0x1c), b.add(8), 0x10);
         let read: unsafe extern "system" fn(u32, u32, i32) -> i32 = transmute(orig::import(0x0045_3ab4));
         read(rd(b, 4), fmt, 0x12);
         let ascend: unsafe extern "system" fn(u32, *mut u8, u32) -> u32 = transmute(orig::import(0x0045_3aa4));
@@ -6945,7 +6944,7 @@ pub unsafe extern "thiscall" fn read_wave_data(this: *mut u8, dst: *mut u32, max
         wr(b, 0x10, 0x4556_4157u32);
         descend(rd(b, 4), b.add(8), core::ptr::null_mut(), 0x20);
         wr(b, 0x1c, 0x6174_6164u32);
-        descend(rd(b, 4), b.add(0x1c), b.add(4), 0x10);
+        descend(rd(b, 4), b.add(0x1c), b.add(8), 0x10);
         let size: u32 = rd(b, 0x20);
         let mut n = size;
         if *dst == 0 {
