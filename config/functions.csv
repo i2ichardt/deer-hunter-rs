@@ -62,7 +62,7 @@ address,size,status,name,notes
 0x004037b0,224,ported,dtor_deer,(thiscall): deer destructor: vtable 0x441518; takes its sprite (field_5c)
 0x00403890,62,ported,deer_tick,(thiscall): per-frame deer update: stamps the time (timeGetTime) in field_e8;
 0x004038d0,728,todo,,
-0x00403bb0,533,todo,,
+0x00403bb0,533,ported,deer_senses_step,"(thiscall): the deer's senses, once a second while within range (the double"
 0x00403dd0,627,todo,,
 0x00404043,1,junk,,not a function start (analysis leftover)
 0x00404044,1,junk,,not a function start (analysis leftover)
@@ -111,7 +111,7 @@ address,size,status,name,notes
 0x00406980,335,ported,edge_scroll,(thiscall): edge scrolling of the hunt view (when field_18c is set): the
 0x00406ad0,128,ported,run_screen,"(thiscall): runs the handler of the current screen (field_18, 0..11)."
 0x00406b50,1488,todo,,
-0x00407360,546,todo,,
+0x00407360,546,ported,open_hunt_view,"(thiscall): opens the hunt view: leaves the current screen, switches the"
 0x00407590,51,ported,reset_two_407590,"(thiscall): `if (field_80) { field_80->field_2e4->fn_41c540(0, 0);"
 0x004075d0,820,todo,,
 0x00407910,1016,todo,,
@@ -662,7 +662,7 @@ address,size,status,name,notes
 0x004205a0,3,inline,,too small to hook (under 5 bytes): ret 4
 0x004205b0,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 8]; ret "
 0x004205c0,10,ported,setter +8,`this->field_8 = v` (setter).
-0x004205d0,532,todo,,
+0x004205d0,532,ported,dib_to_surface,"(thiscall, ret 16): copies rect `rc` of this bottom-up 8-bit DIB to (x, y)"
 0x004207f0,74,ported,draw_whole,"(thiscall, ret 12): `this->vfunc_1c(a, &RECT{0, 0, vfunc_24(), vfunc_28()}, b, c)`"
 0x00420840,93,ported,draw_dib_dds,"(thiscall, ret 16): draws this DIB at (x, y) onto DirectDraw surface `dds`"
 0x004208a0,66,ported,draw_dib,"(thiscall, ret 16): draws this DIB (header field_0c, bits field_10) unscaled at"

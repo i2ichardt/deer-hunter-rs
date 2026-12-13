@@ -9758,3 +9758,214 @@ pub unsafe extern "thiscall" fn name_edit_wndproc(this: *mut u8, msg: u32, wp: u
         orig::thiscall3(0x0043_4576, this, msg, wp, lp)
     }
 }
+
+// --- batch 68 --------------------------------------------------------------------------
+
+/// The CRT's `_ftol` (0x422740): truncates through a 64-bit `fistp` and keeps the low
+/// dword, so values past i32 wrap and NaN, infinities and values past i64 give 0.
+pub fn ftol(x: f64) -> i32 {
+    if x.is_nan() || !(-9.223_372_036_854_775_808e18..9.223_372_036_854_775_808e18).contains(&x) {
+        0
+    } else {
+        (x as i64) as i32
+    }
+}
+
+/// 0x004205d0 (thiscall, ret 16): copies rect `rc` of this bottom-up 8-bit DIB to (x, y)
+/// on `surf`, clipped to the surface; nothing when the rect starts outside the DIB or
+/// misses the surface entirely. The surface is locked around the copy.
+pub unsafe extern "thiscall" fn dib_to_surface(this: *mut u8, surf: *mut u8, rc: *const i32, x: i32, y: i32) {
+    unsafe {
+        if surf.is_null() || rc.is_null() || rd::<u32>(surf, 8) == 0 {
+            return;
+        }
+        let mut desc = [0u32; 0x1b];
+        desc[0] = 0x6c;
+        if orig::thiscall1(0x0041_c600, surf, desc.as_mut_ptr() as u32) != 0 {
+            return;
+        }
+        let vf = |off: usize| {
+            let f: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(this, off));
+            f(this)
+        };
+        let unlock = || {
+            orig::thiscall0(0x0041_c680, surf);
+        };
+        let (left, top, right, bottom) = (*rc, *rc.add(1), *rc.add(2), *rc.add(3));
+        let dw = desc[3] as i32;
+        let dh = desc[2] as i32;
+        if left < 0 || top < 0 || left > vf(0x24) || top > vf(0x28) || x > dw || y > dh {
+            unlock();
+            return;
+        }
+        if x.wrapping_sub(left).wrapping_add(right) < 0 || y.wrapping_sub(top).wrapping_add(bottom) < 0 {
+            unlock();
+            return;
+        }
+        let mut dst = desc[9] as usize as *mut u8;
+        let row = (vf(0x28) - top - 1).wrapping_mul(vf(0x34));
+        let mut src = (row.wrapping_add(rd(this, 0x10)).wrapping_add(left)) as usize as *const u8;
+        let w = right - left;
+        let cw = if x + w > dw {
+            dw - x
+        } else if x < 0 {
+            src = src.wrapping_offset(-(x as isize));
+            x + w
+        } else {
+            w
+        };
+        let h = bottom - top;
+        let rows = if y + h > dh {
+            dh - y
+        } else if y < 0 {
+            src = src.wrapping_offset(vf(0x34).wrapping_mul(y) as isize);
+            y + h
+        } else {
+            h
+        };
+        let pitch = desc[4] as i32;
+        if x > 0 {
+            if y > 0 {
+                dst = dst.wrapping_offset(pitch.wrapping_mul(y).wrapping_add(x) as isize);
+            } else {
+                dst = dst.wrapping_offset(x as isize);
+            }
+        } else if y > 0 {
+            dst = dst.wrapping_offset(pitch.wrapping_mul(y) as isize);
+        }
+        for _ in 0..rows.max(0) {
+            core::ptr::copy_nonoverlapping(src, dst, cw as u32 as usize);
+            dst = dst.wrapping_offset(pitch as isize);
+            src = src.wrapping_offset(-(vf(0x34) as isize));
+        }
+        unlock();
+    }
+}
+
+/// 0x00403bb0 (thiscall): the deer's senses, once a second while within range (the double
+/// at 0x441438) of the hunter: the chance of noticing him (field_60 / 2 * noise^2 /
+/// distance out of 80000; doubled when he is in view and not hidden, cut by a quarter
+/// when 0x40b5e0, and certain when his noise (+0xb0) passes 750) makes it flee
+/// (0x4043f0, state 3 for 3 to 5 s); otherwise a curiosity roll out of 10000 (his scent
+/// +0xac, a quarter more when in view and 0x40b620) makes it walk toward him (state 2).
+/// While curious it gives up past the double at 0x441440, or 1 in 200 ticks wanders off.
+pub unsafe extern "thiscall" fn deer_senses_step(this: *mut u8) {
+    unsafe {
+        let dist: unsafe extern "thiscall" fn(*mut u8) -> f64 = transmute(0x0040_4da0usize);
+        if !(dist(this) < *(0x0044_1438usize as *const f64)) {
+            return;
+        }
+        if rd::<u32>(this, 0xe8).wrapping_sub(rd(this, 0xec)) <= 1000 {
+            return;
+        }
+        let hunter = || -> *mut u8 { rd(rd::<*const u8>(this, 0x58), 0x9c) };
+        let noise: u32 = rd(hunter(), 0xb0);
+        let n = (rd::<u32>(this, 0x60) >> 1).wrapping_mul(noise).wrapping_mul(noise);
+        let mut chance = ftol(n as f64 / dist(this)) as u32;
+        let mut curious: u32 = rd(hunter(), 0xac);
+        if deer_in_view(this) != 0 {
+            if orig::thiscall0(0x0040_b620, hunter()) != 0 {
+                curious = curious.wrapping_add(curious >> 2);
+            }
+            if orig::thiscall0(0x0040_b600, hunter()) == 0 {
+                chance = chance.wrapping_add(chance);
+            }
+        }
+        if orig::thiscall0(0x0040_b5e0, hunter()) != 0 {
+            chance = chance.wrapping_sub(chance >> 2);
+        }
+        let flee = ((crt_rand() % 80000) as u32) < chance || rd::<u32>(hunter(), 0xb0) > 0x2ee;
+        if flee {
+            if rd::<u32>(this, 0x74) != 3 {
+                orig::thiscall0(0x0040_43f0, this);
+                let now: u32 = rd(this, 0xe8);
+                let r = crt_rand() % 2000;
+                wr(this, 0x78, 3u32);
+                wr(this, 0x88, now);
+                wr(this, 0x8c, (r as u32).wrapping_add(now).wrapping_add(0xbb8));
+            }
+        } else if ((crt_rand() % 10000) as u32) < curious && rd::<u32>(this, 0x74) != 3 && rd::<u32>(this, 0x64) == 0 {
+            let mut tmp = [0u32; 6];
+            orig::thiscall2(0x0040_3610, this.add(0x98), tmp.as_mut_ptr() as u32, hunter().add(8) as u32);
+            orig::thiscall0(0x0041_e110, tmp.as_mut_ptr() as *mut u8);
+            wr(this, 0x78, 2u32);
+            wr(this, 0x88, rd::<u32>(this, 0xe8));
+            wr(this, 0x64, 1u32);
+        }
+        if rd::<u32>(this, 0x64) != 0 {
+            let d = dist(this);
+            if d > *(0x0044_1440usize as *const f64) {
+                wr(this, 0x64, 0u32);
+                wr(this, 0xec, rd::<u32>(this, 0xe8));
+                return;
+            }
+            if crt_rand() % 200 == 0 {
+                wr(this, 0x64, 0u32);
+                wr(this, 0x78, 2u32);
+                wr(this, 0x88, rd::<u32>(this, 0xe8));
+                orig::thiscall0(0x0040_4590, this);
+            }
+        }
+        wr(this, 0xec, rd::<u32>(this, 0xe8));
+    }
+}
+
+/// 0x00407360 (thiscall): opens the hunt view: leaves the current screen, switches the
+/// display (field_80, 0x41ccd0) to 640x480x8 on the main window, loads cursor 0x68 into
+/// 0x44f710, builds the two scene views (+0x118 full screen, +0x11c the 640x425 area
+/// above the panel) attached to the scene lists, the frame state (+0x88, made once) and
+/// loads the deer art (0x405cc0). Returns 1 (field_84 = 1), or 0.
+pub unsafe extern "thiscall" fn open_hunt_view(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall0(0x0040_c920, this);
+        let disp: *mut u8 = rd(this, 0x80);
+        if disp.is_null() {
+            return 0;
+        }
+        let w: *const u8 = rd(this, 0x6c);
+        let hwnd = if w.is_null() { 0 } else { rd::<u32>(w, 0x1c) };
+        let mode: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> u32 = transmute(0x0041_ccd0usize);
+        if mode(disp, hwnd, 1, 0x280, 0x1e0, 8, 1) == 0 {
+            return 0;
+        }
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+        *(0x0044_f710usize as *mut u32) = load(rd(state(), 8), 0x68);
+        let m = orig::cdecl1(0x0043_31a5, 0xa8) as *mut u8;
+        let v = if m.is_null() { 0 } else { orig::thiscall1(0x0041_9640, m, rd(this, 0x80)) };
+        wr(this, 0x118, v);
+        let m = orig::cdecl1(0x0043_31a5, 0xa8) as *mut u8;
+        let v = if m.is_null() {
+            0
+        } else {
+            let d: *const u8 = rd(this, 0x80);
+            let rc: [i32; 4] = [0, 0, 0x280, 0x1a9];
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, *const i32, u32, u32) -> u32 = transmute(0x0041_96a0usize);
+            f(m, d as u32, rd(d, 0x2e4), rd(d, 0x2e8), rc.as_ptr(), 0, 0)
+        };
+        wr(this, 0x11c, v);
+        wr(this, 0xd0, rd::<u32>(this, 0x80));
+        wr(this, 0xf8, rd::<u32>(this, 0x80));
+        let attach = |view: usize, list: usize| {
+            let v: *mut u8 = rd(this, view);
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8) -> u32 = transmute(vfn(v, 0x14));
+            f(v, this.add(list));
+        };
+        attach(0x118, 0xc8);
+        attach(0x11c, 0xf0);
+        if rd::<u32>(this, 0x88) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x14) as *mut u8;
+            let f = if m.is_null() { 0 } else { orig::thiscall0(0x0041_eaa0, m) };
+            wr(this, 0x88, f);
+        }
+        let f: *mut u8 = rd(this, 0x88);
+        wr(f, 0xc, rd::<u32>(this, 0x118));
+        wr(f, 4, this.add(0xac) as u32);
+        wr(f, 0x10, rd::<u32>(this, 0x11c));
+        wr(f, 8, this.add(0xd4) as u32);
+        orig::thiscall1(0x0041_d1b0, rd(this, 0x80), rd(this, 0x88));
+        orig::cdecl1(0x0040_5cc0, this as u32);
+        wr(this, 0x84, 1u32);
+    }
+    1
+}

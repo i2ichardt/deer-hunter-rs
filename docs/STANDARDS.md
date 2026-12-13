@@ -56,3 +56,10 @@ Disassemblers disagree about the direction of register-form `fsub`, `fsubr`, `fd
 opcode bytes: `D8 E0+i` is st0 = st0 - st(i), `D8 E8+i` is st0 = st(i) - st0, `DC E0+i`
 is st(i) = st0 - st(i), `DC E8+i` is st(i) = st(i) - st0, and the `DE` forms are the
 `DC` forms followed by a pop.
+
+## Float to int and trig
+
+The CRT's `_ftol` (0x422740) converts through a 64-bit `fistp` and keeps the low dword, so
+values past the i32 range wrap and NaN or infinities give 0. Rust's `as i32` saturates instead.
+They agree for values in range; where a value can leave the range, use `engine::small::ftol`.
+For `fpatan` use `x87_atan2`, which runs the FPU instruction, rather than `f64::atan2`.
