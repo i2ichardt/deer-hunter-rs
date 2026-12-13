@@ -27,7 +27,7 @@ address,size,status,name,notes
 0x00401a90,483,ported,trace_step_401a90,(thiscall): the third weapon's trace step (see `trace_shot_step`): 50 per
 0x00401c80,98,ported,remove_sprite_401c80,(thiscall): removes the sprite at field_a0 from the scene: gets its rectangle
 0x00401cf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441158 (MFC GetRuntimeClass).
-0x00401d00,916,todo,,
+0x00401d00,916,ported,build_picker_popup,"(thiscall, ret 12): builds the calls/scents picker popup on display `d`"
 0x004020a0,30,ported,sdd_004020a0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4021e0,"
 0x004020c0,284,ported,ctor_panel_4020c0,"(thiscall, ret 20): 445 x 458 panel constructor: screen base (0x41a410),"
 0x004021e0,193,ported,dtor_4021e0,"(thiscall): panel destructor: vtable 0x441170, deletes the children at"
@@ -471,7 +471,7 @@ address,size,status,name,notes
 0x0041a480,30,ported,sdd_0041a480,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41a4a0,"
 0x0041a4a0,150,ported,dtor_41a4a0,"(thiscall): destructor: vtable 0x442500, empties the list at +0x54, deletes"
 0x0041a540,332,ported,create_dialog,"(thiscall, ret 20): creates this dialog window (""SDialog Window"", arrow"
-0x0041a690,880,todo,,
+0x0041a690,880,ported,build_panel_backdrop,(thiscall): builds a panel's backdrop surface (field_48). Windowed panels
 0x0041aa00,198,ported,run_modal,"(thiscall): runs this window modally: shows it, then pumps messages"
 0x0041aad0,1820,todo,,
 0x0041b1ed,19,junk,,not a function start (analysis leftover)

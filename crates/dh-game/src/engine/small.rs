@@ -11883,3 +11883,164 @@ pub unsafe extern "thiscall" fn deer_steer(this: *mut u8) {
     }
 }
 
+
+// --- batch 78 --------------------------------------------------------------------------
+
+/// 0x0041a690 (thiscall): builds a panel's backdrop surface (field_48). Windowed panels
+/// (field_40) copy the screen under the window (field_1c) into it and lay the art
+/// (field_4c) over it with colour key field_3c. Others fill it with 0x18, draw a bevel
+/// (0x1a / 0x08 / 0x19) when field_84 is set, and tile the art inside the 3-pixel
+/// border (the art's last row is skipped when tiling down). 0 on a DirectDraw failure.
+pub unsafe extern "thiscall" fn build_panel_backdrop(this: *mut u8) -> u32 {
+    unsafe {
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        if rd::<u32>(this, 0x40) != 0 {
+            let mut win = [0i32; 4];
+            let get: unsafe extern "system" fn(u32, *mut i32) -> i32 = transmute(orig::import(0x0045_3a6c));
+            get(rd(this, 0x1c), win.as_mut_ptr());
+            let s48: *const u8 = rd(this, 0x48);
+            let mut r1 = [0i32; 4];
+            set(r1.as_mut_ptr(), 0, 0, rd(s48, 0x14), rd(s48, 0x18));
+            let s4c: *const u8 = rd(this, 0x4c);
+            let mut r2 = [0i32; 4];
+            set(r2.as_mut_ptr(), 0, 0, rd(s4c, 0x14), rd(s4c, 0x18));
+            let mut fx = [0u32; 25];
+            fx[0] = 0x64;
+            let d: *const u8 = rd(this, 0x44);
+            let front: *const u8 = rd(d, 0x2e4);
+            let dst: *mut u8 = rd(rd::<*const u8>(this, 0x48), 8);
+            let blt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(dst, 0x14));
+            if blt(dst, r1.as_ptr(), rd(front, 8), win.as_ptr(), 0x0100_0000, fx.as_mut_ptr()) != 0 {
+                return 0;
+            }
+            let ck: u32 = rd(this, 0x3c);
+            let key = [ck, ck];
+            let s4c: *mut u8 = rd(this, 0x4c);
+            wr(s4c, 0x20, ck);
+            let dds: *mut u8 = rd(s4c, 8);
+            if !dds.is_null() {
+                let setkey: unsafe extern "system" fn(*mut u8, u32, *const u32) -> i32 = transmute(vfn(dds, 0x74));
+                setkey(dds, 8, key.as_ptr());
+            }
+            let dst: *mut u8 = rd(rd::<*const u8>(this, 0x48), 8);
+            let blt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(dst, 0x14));
+            let s4c: *const u8 = rd(this, 0x4c);
+            return (blt(dst, r1.as_ptr(), rd(s4c, 8), r2.as_ptr(), 0x0100_8000, fx.as_mut_ptr()) == 0) as u32;
+        }
+        let border: usize = if rd::<u32>(this, 0x84) != 0 { 3 } else { 0 };
+        orig::thiscall2(0x0041_c540, rd(this, 0x48), 0, 0x18);
+        let mut desc = [0u32; 0x1b];
+        if orig::thiscall1(0x0041_c600, rd(this, 0x48), desc.as_mut_ptr() as u32) != 0 {
+            return 0;
+        }
+        let h = desc[2] as usize;
+        let w = desc[3] as usize;
+        let pitch = desc[4] as usize;
+        let surf = desc[9] as *mut u8;
+        if rd::<u32>(this, 0x84) != 0 {
+            *surf.add(w - 1) = 0x1a;
+            let mut p = surf.add(pitch + 1);
+            core::ptr::write_bytes(p, 0x08, w - 2);
+            *p.add(w - 3) = 0x19;
+            *p.add(w - 2) = 0x1a;
+            p = p.add(pitch);
+            let mut i = 0usize;
+            while h.wrapping_sub(4) > 0 && i < h.wrapping_sub(4) {
+                *p = 8;
+                *p.add(w - 3) = 0x19;
+                *p.add(w - 2) = 0x1a;
+                p = p.add(pitch);
+                i += 1;
+            }
+            core::ptr::write_bytes(p, 0x19, w - 1);
+            core::ptr::write_bytes(p.add(pitch - 1), 0x1a, w);
+        }
+        let art: *mut u8 = rd(this, 0x4c);
+        if !art.is_null() {
+            let mut d2 = [0u32; 0x1b];
+            if orig::thiscall1(0x0041_c600, art, d2.as_mut_ptr() as u32) == 0 {
+                let rowlen = w - 2 * border;
+                let rows = h - 2 * border;
+                let h2 = d2[2] as usize;
+                let w2 = d2[3] as usize;
+                let pitch2 = d2[4] as usize;
+                let surf2 = d2[9] as *const u8;
+                let mut src = surf2;
+                let buf = orig::cdecl1(0x0043_31a5, rowlen as u32) as *mut u8;
+                let mut row = surf.add((pitch + 1) * border);
+                let mut j = 0usize;
+                for _ in 0..rows {
+                    let mut done = 0usize;
+                    let mut out = row;
+                    let mut n = w2.min(rowlen);
+                    while n > 0 {
+                        core::ptr::copy_nonoverlapping(src, buf, n);
+                        done += n;
+                        core::ptr::copy_nonoverlapping(buf, out, n);
+                        out = out.add(n);
+                        n = w2.min(rowlen - done);
+                    }
+                    src = src.add(pitch2);
+                    row = row.add(pitch);
+                    j += 1;
+                    if j >= h2.wrapping_sub(1) {
+                        j = 0;
+                        src = surf2;
+                    }
+                }
+                orig::cdecl1(0x0043_31e1, buf as u32);
+                orig::thiscall0(0x0041_c680, rd(this, 0x4c));
+            }
+        }
+        orig::thiscall0(0x0041_c680, rd(this, 0x48));
+    }
+    1
+}
+
+/// A picture sprite: image `img` of bank `bank` at (x, y) on the display's front layer,
+/// owned by this panel's list (+0x50).
+unsafe fn panel_picture(this: *mut u8, d: *mut u8, bank: *mut u8, x: u32, y: u32, img: u32) -> *mut u8 {
+    unsafe {
+        let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+        let s = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, *mut u8, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+            f(m, x, y, 0, bank, img, rd(bank, 0x10))
+        };
+        orig::thiscall2(0x0041_7c60, s, rd(d, 0x2e4), rd(this, 0x50));
+        s
+    }
+}
+
+/// 0x00401d00 (thiscall, ret 12): builds the calls/scents picker popup on display `d`
+/// from bank `bank`: the backdrop picture (image 0x20 at 32,72, field_8c) and four push
+/// buttons (kind 0xe, release sound 0x8c then press 0x8d): ids 0x66 (image 2 at
+/// 160,330, field_98), 0x67 (image 3 at 235,330, field_9c), 1 (image 1 at 44,393,
+/// field_94) and 2 (image 0 at 193,393, field_90). Returns 0.
+pub unsafe extern "thiscall" fn build_picker_popup(this: *mut u8, d: *mut u8, bank: *mut u8, snd: u32) -> u32 {
+    unsafe {
+        let s = panel_picture(this, d, bank, 0x20, 0x48, 0x20);
+        wr(this, 0x8c, s as u32);
+        for (x, y, img, id, field) in [
+            (0xa0u32, 0x14au32, 2u32, 0x66u32, 0x98usize),
+            (0xeb, 0x14a, 3, 0x67, 0x9c),
+            (0x2c, 0x189, 1, 1, 0x94),
+            (0xc1, 0x189, 0, 2, 0x90),
+        ] {
+            let s = panel_picture(this, d, bank, x, y, img);
+            let m = orig::cdecl1(0x0043_31a5, 0x7c) as *mut u8;
+            let b = if m.is_null() {
+                m
+            } else {
+                let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut u8, *mut u8, u32, u32, u32) -> *mut u8 = transmute(0x0041_b300usize);
+                f(m, d, 0xe, s, this, id, snd, 0)
+            };
+            wr(this, field, b as u32);
+            orig::thiscall2(0x0041_b4e0, b, 4, 0x8c);
+            orig::thiscall2(0x0041_b4e0, rd(this, field), 8, 0x8d);
+            orig::thiscall1(0x0041_b200, this, rd(this, field));
+        }
+    }
+    0
+}
