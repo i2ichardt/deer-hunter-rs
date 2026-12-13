@@ -43,7 +43,7 @@ address,size,status,name,notes
 0x004026c0,43,ported,wnd_proc_4026c0,"(thiscall, ret 12): window procedure: on WM_PAINT first redraws"
 0x004026f0,168,todo,,
 0x004027a0,45,ported,set_anim_redraw,"(thiscall, ret 4): `if (field_44 && field_44->field_74->field_14 != a &&"
-0x004027d0,159,todo,,
+0x004027d0,159,ported,ctor_4027d0,"(thiscall, ret 16): panel constructor: window base 0x41a410, vtable 0x441320,"
 0x00402870,30,ported,sdd_00402870,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x402890,"
 0x00402890,261,todo,,
 0x004029a0,291,todo,,
@@ -210,7 +210,7 @@ address,size,status,name,notes
 0x0040c7b0,137,ported,dtor_40c7b0,"(thiscall): destructor: vtable 0x4418f8, deletes field_0c, takes the sprite"
 0x0040c840,45,ported,state2_40c840,(thiscall): `field_2c = 2; if (field_30 != 2) { (field_40 + 0xd4)->fn_416ec0(field_04);
 0x0040c870,8,ported,field +0x2c = 3,`this->field_2c = 3`.
-0x0040c880,157,todo,,
+0x0040c880,157,ported,place_marker,(thiscall): puts this marker at sprite field_04's position plus the offset
 0x0040c920,1,inline,,too small to hook (under 5 bytes): ret 
 0x0040c930,204,todo,,
 0x0040ca00,6,ported,returns 1,returns 1.
@@ -333,7 +333,7 @@ address,size,status,name,notes
 0x00415355,723,junk,,not a function start (analysis leftover)
 0x00415630,555,todo,,
 0x00415860,453,todo,,
-0x00415a30,157,todo,,
+0x00415a30,157,ported,open_415a30,"(thiscall): opens this dialog (field_3c = 1, shown); when 0x4145f0 accepts,"
 0x00415ad0,51,ported,close_415ad0,(thiscall): hides this window and its children at field_4c and field_50
 0x00415b10,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442180 (MFC GetRuntimeClass).
 0x00415b20,30,ported,sdd_00415b20,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x415c40,"
@@ -373,7 +373,7 @@ address,size,status,name,notes
 0x004173b0,18,ported,fwd_417300,"(thiscall, ret 8): forwards to 0x417300 with the same `this` and arguments."
 0x004173d0,977,todo,,
 0x004177b0,25,todo,,
-0x004177d0,159,todo,,
+0x004177d0,159,ported,drag_to,"(thiscall, ret 8): when screen point (x, y) is inside this sprite (vfunc_30,"
 0x0041786f,1,junk,,not a function start (analysis leftover)
 0x00417870,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 4]; ret "
 0x00417880,7,ported,getter +0xc->+4,returns `this->field_c->field_4`.
@@ -393,7 +393,7 @@ address,size,status,name,notes
 0x00417a90,5,thunk,,jmp 0x431a1b
 0x00417aa0,5,thunk,,jmp 0x431832
 0x00417ab0,30,ported,sdd_00417ab0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x417a90,"
-0x00417ad0,158,todo,,
+0x00417ad0,158,ported,ctor_sprite,"(thiscall, ret 24): sprite constructor: DIB base 0x41ffd0, frame array at"
 0x00417b70,92,ported,place_417b70,"(thiscall, ret 24): places this sprite: needs an image `img` and a successful"
 0x00417bd0,131,ported,dtor_417bd0,"(thiscall): sprite destructor: vtable 0x4423a0, deletes its images and frames"
 0x00417c60,23,ported,set_88_8c,"(thiscall, ret 8): `this->field_88 = a; this->field_8c = b`."
@@ -439,7 +439,7 @@ address,size,status,name,notes
 0x00419480,70,ported,delete_array_14,"(thiscall): deletes every object in the array at +0x14 (data field_18, count"
 0x004194d0,30,ported,release_4,(thiscall): `fn_419480(); if (field_04) { field_04->Release(); field_04 = 0; }` (COM).
 0x004194f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4424b8 (MFC GetRuntimeClass).
-0x00419500,161,todo,,
+0x00419500,161,ported,init_419500,"(thiscall): sound object init: clears its fields, allocates a zeroed 16-byte"
 0x004195b0,30,ported,sdd_004195b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4195d0,"
 0x004195d0,106,ported,dtor_4195d0,"(thiscall): sound bank destructor: vtable 0x4424d0, frees the id and item"
 0x00419640,87,ported,ctor_419640,"(thiscall, ret 4): sound bank constructor: base 0x41e140, vtable 0x4424d0,"

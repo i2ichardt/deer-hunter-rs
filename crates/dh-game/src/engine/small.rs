@@ -3961,3 +3961,155 @@ pub unsafe extern "thiscall" fn start_hunt(this: *mut u8, area: u32) -> u32 {
     }
     1
 }
+
+// --- batch 27 --------------------------------------------------------------------------
+
+/// 0x0040c880 (thiscall): puts this marker at sprite field_04's position plus the offset
+/// (field_48, field_4c): stores the point in field_54/field_58, makes field_60 a 1x1 rect
+/// there, marks it dirty on the app's screen (field_40->field_118), keeps the top in field_5c
+/// and shifts left edge and field_68 by the screen's scroll (screen field_04 + 0x14).
+pub unsafe extern "thiscall" fn place_marker(this: *mut u8) {
+    unsafe {
+        wr(this, 0x7c, 0u32);
+        wr(this, 0x80, 1u32);
+        wr(this, 0x84, 0u32);
+        let s: *mut u8 = rd(this, 4);
+        let rc = this.add(0x60) as *mut i32;
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+        get(s, rc);
+        let x = rd::<i32>(this, 0x48).wrapping_add(*rc);
+        wr(this, 0x54, x);
+        let y = rd::<i32>(this, 0x4c).wrapping_add(rd::<i32>(this, 0x64));
+        wr(this, 0x58, y);
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        set(rc, x, y, x.wrapping_add(1), y.wrapping_add(1));
+        let app: *const u8 = rd(this, 0x40);
+        mark_dirty(rd(app, 0x118), rc, 1);
+        wr(this, 0x5c, rd::<u32>(this, 0x64));
+        let app: *const u8 = rd(this, 0x40);
+        let scr: *const u8 = rd(app, 0x118);
+        let s4: *const u8 = rd(scr, 4);
+        if !s4.is_null() {
+            let off: i32 = rd(s4, 0x14);
+            if *rc > off {
+                *rc -= off;
+                let scr: *const u8 = rd(app, 0x118);
+                let s4: *const u8 = rd(scr, 4);
+                wr(this, 0x68, rd::<i32>(this, 0x68).wrapping_sub(rd::<i32>(s4, 0x14)));
+            }
+        }
+    }
+}
+
+/// 0x00415a30 (thiscall): opens this dialog (field_3c = 1, shown); when 0x4145f0 accepts,
+/// lays it out (0x415630), refreshes the screen, shows the two buttons field_4c/field_50
+/// (state 2 through vfunc_c8 unless already set) and repaints everything; 1, else 0.
+pub unsafe extern "thiscall" fn open_415a30(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0x3c, 1u32);
+        orig::thiscall1(0x0043_5daa, this, 1);
+        let r = orig::thiscall0(0x0041_45f0, this);
+        if r == 0 {
+            return 0;
+        }
+        orig::thiscall0(0x0041_5630, this);
+        let app: *const u8 = rd(this, 0x44);
+        let sc: *const u8 = rd(app, 0x80);
+        new_item_41c5b0(rd(sc, 0x2e4));
+        for o in [0x4c, 0x50] {
+            orig::thiscall1(0x0043_5daa, rd(this, o), 1);
+        }
+        for o in [0x4c, 0x50] {
+            let b: *mut u8 = rd(this, o);
+            if rd::<u32>(b, 0x3c) == 0 {
+                let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(b, 0xc8));
+                f(b, 2);
+            }
+        }
+        let update: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a04));
+        for o in [0x4c, 0x50] {
+            let b: *const u8 = rd(this, o);
+            update(rd(b, 0x1c));
+        }
+        orig::thiscall0(0x0043_5e13, this);
+    }
+    1
+}
+
+/// 0x00417ad0 (thiscall, ret 24): sprite constructor: DIB base 0x41ffd0, frame array at
+/// +0x38 (vtable 0x442458), frame list at +0x58 (block 10, vtable 0x442440), vtable
+/// 0x4423a0, init (0x417960), then load with all six arguments (0x417b70).
+pub unsafe extern "thiscall" fn ctor_sprite(this: *mut u8, a: u32, b: u32, c: u32, d: u32, e: u32, f: u32) -> *mut u8 {
+    unsafe {
+        ctor_41ffd0(this);
+        orig::thiscall0(0x0043_19e8, this.add(0x38));
+        wr(this, 0x38, 0x0044_2458u32);
+        orig::thiscall1(0x0043_17d3, this.add(0x58), 10);
+        wr(this, 0x58, 0x0044_2440u32);
+        wr(this, 0, 0x0044_23a0u32);
+        init_sprite_417960(this);
+        let load: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> u32 = transmute(0x0041_7b70usize);
+        load(this, a, b, c, d, e, f);
+    }
+    this
+}
+
+/// 0x004027d0 (thiscall, ret 16): panel constructor: window base 0x41a410, vtable 0x441320,
+/// fields 8c..a8 and b0..b8 = 0, then setup 0x4029a0(a, b, c, d).
+pub unsafe extern "thiscall" fn ctor_4027d0(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 {
+    unsafe {
+        ctor_41a410(this);
+        wr(this, 0, 0x0044_1320u32);
+        for o in [0x8c, 0x90, 0x94, 0x98, 0x9c, 0xa0, 0xa4, 0xa8, 0xb0, 0xb4, 0xb8] {
+            wr(this, o, 0u32);
+        }
+        orig::thiscall4(0x0040_29a0, this, a, b, c, d);
+    }
+    this
+}
+
+/// 0x004177d0 (thiscall, ret 8): when screen point (x, y) is inside this sprite (vfunc_30,
+/// PtInRect), moves it by the offset divided by its scale (double +0xf8) via 0x418270;
+/// 0 when outside.
+pub unsafe extern "thiscall" fn drag_to(this: *mut u8, x: i32, y: i32) -> u32 {
+    unsafe {
+        let mut rc = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, rc.as_mut_ptr());
+        let inside: unsafe extern "system" fn(*const i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a40));
+        let r = inside(rc.as_ptr(), x, y);
+        if r == 0 {
+            return 0;
+        }
+        let s: f64 = rd(this, 0xf8);
+        let dx = (x.wrapping_sub(rc[0]) as f64 / s) as i32;
+        let dy = (y.wrapping_sub(rc[1]) as f64 / s) as i32;
+        orig::thiscall2(0x0041_8270, this, dx.wrapping_add(rc[0]) as u32, dy.wrapping_add(rc[1]) as u32)
+    }
+}
+
+/// 0x00419500 (thiscall): sound object init: clears its fields, allocates a zeroed 16-byte
+/// block at field_10 and sets the default format (field_78 = 32, field_68/field_84 = 16,
+/// field_6c = 0x1000000, field_7c/field_80 = 1); returns 1.
+pub unsafe extern "thiscall" fn init_419500(this: *mut u8) -> u32 {
+    unsafe {
+        for o in [8, 4, 0x0c, 0x18, 0x14, 0x60, 0x5c, 0x64, 0x70] {
+            wr(this, o, 0u32);
+        }
+        let p = orig::cdecl1(0x0043_31a5, 0x10) as *mut u32;
+        if !p.is_null() {
+            core::ptr::write_bytes(p, 0, 4);
+        }
+        wr(this, 0x10, p as u32);
+        for o in [0x8c, 0x88, 0x94, 0x90, 0x9c, 0x98, 0xa4, 0xa0] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x78, 0x20u32);
+        wr(this, 0x7c, 1u32);
+        wr(this, 0x80, 1u32);
+        wr(this, 0x84, 0x10u32);
+        wr(this, 0x68, 0x10u32);
+        wr(this, 0x6c, 0x0100_0000u32);
+    }
+    1
+}
