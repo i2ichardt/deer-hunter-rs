@@ -10887,3 +10887,284 @@ pub unsafe extern "thiscall" fn copy_to_screens(this: *mut u8, src: *mut u8, whi
     }
     1
 }
+
+// --- batch 73 --------------------------------------------------------------------------
+
+/// 0x0041d260 (thiscall, ret 4): redraws the view (field_2f0) inside `clip` (or all of
+/// it when null): draws the background, then the sprites of the list at +0x2f8 from the
+/// top down (vfn 0x6c(rect, field_2ec, 1)), marking each one's rect dirty and gathering
+/// the union of what they cover, flushes (0x41a320), then draws the overlay list at
+/// +0x2fc over everything.
+pub unsafe extern "thiscall" fn redraw_view_rect(this: *mut u8, clip: *const i32) {
+    unsafe {
+        let view: *mut u8 = rd(this, 0x2f0);
+        if view.is_null() || rd::<u32>(this, 0x2f8) == 0 {
+            return;
+        }
+        let copy: unsafe extern "system" fn(*mut i32, *const i32) -> i32 = transmute(orig::import(0x0045_39ec));
+        let meet: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
+        let mut whole = [0i32; 4];
+        orig::thiscall1(0x0041_99f0, view, whole.as_mut_ptr() as u32);
+        let mut area = [0i32; 4];
+        if clip.is_null() {
+            draw_view(rd(this, 0x2f0));
+            copy(area.as_mut_ptr(), whole.as_ptr());
+        } else {
+            let mut want = [0i32; 4];
+            copy(want.as_mut_ptr(), clip);
+            let mut cut = [0i32; 4];
+            meet(cut.as_mut_ptr(), want.as_ptr(), whole.as_ptr());
+            let empty: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39e8));
+            if empty(cut.as_ptr()) != 0 {
+                return;
+            }
+            mark_dirty(rd(this, 0x2f0), want.as_mut_ptr(), 1);
+            orig::thiscall1(0x0041_9da0, rd(this, 0x2f0), want.as_mut_ptr() as u32);
+            orig::thiscall1(0x0041_a2c0, rd(this, 0x2f0), cut.as_mut_ptr() as u32);
+            copy(area.as_mut_ptr(), cut.as_ptr());
+        }
+        let draw = |s: *mut u8, rc: *mut i32| -> u32 {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut i32, u32, u32) -> u32 = transmute(vfn(s, 0x6c));
+            f(s, rc, rd(this, 0x2ec), 1)
+        };
+        let mut covered = [0i32; 4];
+        let mut box_ = [0i32; 4];
+        let list: *const u8 = rd(this, 0x2f8);
+        let mut node: *const u8 = rd(list, 8);
+        let mut s: *mut u8 = core::ptr::null_mut();
+        let mut hit = 0;
+        while !node.is_null() && hit == 0 {
+            s = rd(node, 8);
+            node = rd(node, 4);
+            if rd::<i32>(s, 0xd4) > 1 {
+                hit = draw(s, area.as_mut_ptr());
+            }
+        }
+        if !node.is_null() {
+            if !s.is_null() {
+                let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+                get(s, box_.as_mut_ptr());
+                mark_dirty(rd(this, 0x2f0), box_.as_mut_ptr(), 0);
+                meet(covered.as_mut_ptr(), box_.as_ptr(), area.as_ptr());
+            }
+            let union: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_39dc));
+            while !node.is_null() {
+                let s: *mut u8 = rd(node, 8);
+                node = rd(node, 4);
+                if rd::<i32>(s, 0xd4) > 1 {
+                    draw(s, area.as_mut_ptr());
+                    let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+                    get(s, box_.as_mut_ptr());
+                    mark_dirty(rd(this, 0x2f0), box_.as_mut_ptr(), 0);
+                    let mut part = [0i32; 4];
+                    meet(part.as_mut_ptr(), box_.as_ptr(), area.as_ptr());
+                    let c = covered;
+                    union(covered.as_mut_ptr(), c.as_ptr(), part.as_ptr());
+                } else {
+                    draw(s, covered.as_mut_ptr());
+                }
+            }
+        }
+        orig::thiscall0(0x0041_a320, rd(this, 0x2f0));
+        let over: *const u8 = rd(this, 0x2fc);
+        if !over.is_null() {
+            let mut node: *const u8 = rd(over, 8);
+            while !node.is_null() {
+                let s: *mut u8 = rd(node, 8);
+                node = rd(node, 4);
+                draw(s, area.as_mut_ptr());
+            }
+        }
+    }
+}
+
+/// 0x0040d980 (thiscall): shows the hunting area's backdrop: loads image bank 0x96 of the
+/// area's DLL (game field_20: 0x8d map2, 0xaa map1, 0xab map3) into field_50 and a
+/// surface from it into field_54 when missing, sets it up as the view's 1600x188
+/// scrolling backdrop in a 640x425 window (0x419af0), resets the hunter's scroll
+/// (0x40b090(1600)), hands it to the scope (0x411390), makes the 0x28-byte area panel
+/// (0x415f10, rect 131,80-530,240) in field_5c once, applies the game palette
+/// (0x41ef00 / 0x41d200) and repaints the window. 0 when loading fails. (Any other area
+/// left the module handle unset in the original; here it fails.)
+pub unsafe extern "thiscall" fn show_area_backdrop(this: *mut u8) -> u32 {
+    unsafe {
+        let g = || rd::<*mut u8>(this, 0x48);
+        if rd::<u32>(this, 0x50) == 0 {
+            let dll: &[u8] = match rd::<u32>(g(), 0x20) {
+                0x8d => b"map2.dll\0",
+                0xaa => b"map1.dll\0",
+                0xab => b"map3.dll\0",
+                _ => b"",
+            };
+            if dll.is_empty() {
+                return 0;
+            }
+            let load: unsafe extern "system" fn(*const u8) -> u32 = transmute(orig::import(0x0045_386c));
+            let h = load(dll.as_ptr());
+            if h == 0 {
+                return 0;
+            }
+            let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+            let b = if m.is_null() { 0 } else { orig::thiscall0(0x0041_c750, m) };
+            wr(this, 0x50, b);
+            if orig::thiscall2(0x0041_c7f0, b as *mut u8, 0x96, h) == 0 {
+                return 0;
+            }
+            let free: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_3868));
+            free(h);
+        }
+        if rd::<u32>(this, 0x54) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+            let s = if m.is_null() { 0 } else { orig::thiscall0(0x0041_be20, m) };
+            wr(this, 0x54, s);
+            if orig::thiscall3(0x0041_c260, s as *mut u8, rd(g(), 0x80), rd(this, 0x50), 1) == 0 {
+                return 0;
+            }
+        }
+        let mut rc: [i32; 4] = [0, 0, 0x280, 0x1a9];
+        let d: *const u8 = rd(g(), 0x80);
+        let set_back: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32, u32) -> u32 = transmute(0x0041_9af0usize);
+        set_back(rd(g(), 0x118), rd(this, 0x54), rd(d, 0x2e8), rc.as_mut_ptr(), 0x640, 0xbc);
+        let h: *const u8 = rd(g(), 4);
+        orig::thiscall1(0x0040_b090, rd(h, 0x9c), 0x640);
+        let v: *mut u8 = rd(g(), 0x118);
+        wr(v, 0x5c, 1u32);
+        orig::thiscall3(0x0041_1390, rd(g(), 0xc), rd(g(), 0x80), rd(g(), 0xa4), rd(this, 0x54));
+        if rd::<u32>(this, 0x5c) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x28) as *mut u8;
+            let p = if m.is_null() {
+                0
+            } else {
+                let r2: [i32; 4] = [0x83, 0x50, 0x212, 0xf0];
+                orig::thiscall3(0x0041_5f10, m, g() as u32, rd(this, 0x58), r2.as_ptr() as u32)
+            };
+            wr(this, 0x5c, p);
+        }
+        let mut pal = [0u32; 8];
+        let pp = pal.as_mut_ptr() as *mut u8;
+        orig::thiscall0(0x0041_eda0, pp);
+        orig::thiscall1(0x0041_ef00, pp, rd(g(), 0x120));
+        orig::thiscall1(0x0041_d200, rd(g(), 0x80), pp as u32);
+        let w = g().add(0xc8);
+        let rc2: [i32; 4] = [0, 0, 0x280, 0x1a9];
+        let inval: unsafe extern "thiscall" fn(*mut u8, u32, u32, *const i32, u32) -> u32 = transmute(vfn(w, 0x14));
+        inval(w, 0, 4, rc2.as_ptr(), 0);
+        orig::thiscall0(0x0041_ee10, pp);
+        let _ = &mut rc;
+    }
+    1
+}
+
+/// 0x0040adb0 (thiscall, ret 4): the hunter's per-frame bookkeeping: starts the idle
+/// clock (field_a0); while standing still with the scope's display on, updates it
+/// (0x40c930 on field_90); while `moving`, steps toward the target (0x40b170, then
+/// 0x40b220 on arrival); outside area 0x8b, after 45 s standing still with nothing near,
+/// tells the hunt (0x407e30(1, 50)); then, once per (constant / speed) ms, updates the
+/// hunter's noise (field_ac, floor field_a4) and scent (field_b0, floor field_a8) from
+/// the calls (field_b4) and scents (field_b8) in use, all capped at 1000.
+pub unsafe extern "thiscall" fn hunter_tick(this: *mut u8, moving: u32) {
+    unsafe {
+        let time: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
+        let ticks: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3864));
+        let now = time();
+        if rd::<u32>(this, 0xa0) == 0 {
+            wr(this, 0xa0, ticks());
+        }
+        let scope: *mut u8 = rd(this, 0x90);
+        if !scope.is_null() && moving == 0 {
+            let g: *const u8 = rd(this, 0x98);
+            if rd::<u32>(g, 0x170) != 0 {
+                orig::thiscall0(0x0040_c930, scope);
+            }
+        }
+        if moving != 0 && orig::thiscall0(0x0040_b170, this) == 0 {
+            orig::thiscall0(0x0040_b220, this);
+        }
+        let g: *const u8 = rd(this, 0x98);
+        if rd::<u32>(g, 0x20) != 0x8b {
+            let p = orig::thiscall0(0x0040_c300, rd(g, 4)) as *const u8;
+            let src = p.add(8);
+            let mut tmp = [0u32; 8];
+            let tp = tmp.as_mut_ptr() as *mut u8;
+            orig::thiscall0(0x0041_e140, tp);
+            wr(tp, 0, 0x0044_1560u32);
+            wr(tp, 8, rd::<u32>(src, 8));
+            wr(tp, 0xc, rd::<u32>(src, 0xc));
+            wr(tp, 0x10, rd::<u32>(src, 0x10));
+            wr(tp, 0x14, rd::<u32>(src, 0x14));
+            let w: *const u8 = rd(this, 0x94);
+            if rd::<u32>(w, 0xd8) == 0 && moving == 0 && ticks().wrapping_sub(rd(this, 0xa0)) > 45000 {
+                wr(this, 0xa0, 0u32);
+                orig::thiscall2(0x0040_7e30, rd(this, 0x98), 1, 0x32);
+            }
+            orig::thiscall0(0x0041_e110, tp);
+        }
+        let dt = now.wrapping_sub(rd(this, 0xbc)) as f64;
+        let w: *const u8 = rd(this, 0x94);
+        let q = *(0x0044_17a0usize as *const f64) / rd::<f64>(w, 0xc0);
+        if q >= dt {
+            return;
+        }
+        let calls: u32 = rd(this, 0xb4);
+        let scents: u32 = rd(this, 0xb8);
+        let add = |o: usize, v: u32| wr(this, o, rd::<u32>(this, o).wrapping_add(v));
+        if (20..=40).contains(&calls) {
+            add(0xac, 5);
+        } else if calls >= 60 {
+            add(0xb0, 10);
+        }
+        if (10..=40).contains(&scents) {
+            add(0xac, 5);
+        } else if scents >= 60 {
+            add(0xb0, 10);
+        }
+        if (10..=40).contains(&calls) && (10..=40).contains(&scents) {
+            add(0xac, 25);
+        }
+        let scent_floor: u32 = rd(this, 0xa8);
+        let b0: u32 = rd(this, 0xb0);
+        if b0 >= scent_floor && b0 > 0 {
+            wr(this, 0xb0, b0 - 1);
+        }
+        let noise_floor: u32 = rd(this, 0xa4);
+        let ac: u32 = rd(this, 0xac);
+        if ac >= noise_floor && ac > 0 {
+            wr(this, 0xac, ac - 1);
+        }
+        if calls != 0 {
+            wr(this, 0xb4, calls - 1);
+        }
+        if rd::<u32>(this, 0xb4) > 80 {
+            wr(this, 0xb4, 80u32);
+        }
+        if scents != 0 {
+            wr(this, 0xb8, scents - 1);
+        }
+        if rd::<u32>(this, 0xb8) > 80 {
+            wr(this, 0xb8, 80u32);
+        }
+        let ac: u32 = rd(this, 0xac);
+        if ac < noise_floor {
+            wr(this, 0xac, noise_floor);
+        } else if ac > 1000 {
+            wr(this, 0xac, 1000u32);
+        }
+        let b0: u32 = rd(this, 0xb0);
+        if b0 < scent_floor {
+            wr(this, 0xb0, scent_floor);
+        } else if b0 > 1000 {
+            wr(this, 0xb0, 1000u32);
+        }
+        if rd::<u32>(this, 0xb4) > 1000 {
+            wr(this, 0xb4, 1000u32);
+        }
+        if rd::<u32>(this, 0xb8) > 1000 {
+            wr(this, 0xb8, 1000u32);
+        }
+        if rd::<u32>(this, 0xc0) != 0 {
+            wr(this, 0xac, 1000u32);
+            wr(this, 0xb0, 0u32);
+        }
+        wr(this, 0xbc, now);
+    }
+}

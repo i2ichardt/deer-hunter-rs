@@ -157,7 +157,7 @@ address,size,status,name,notes
 0x0040ac50,30,ported,sdd_0040ac50,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ac70,"
 0x0040ac70,104,ported,dtor_40ac70,"(thiscall): destructor: vtable 0x4417c0, deletes field_90, destroys the member"
 0x0040ace0,198,ported,reset_hunter,(thiscall): resets the hunter for a new hunt: position (+0x10/+0x18) and
-0x0040adb0,699,todo,,
+0x0040adb0,699,ported,hunter_tick,"(thiscall, ret 4): the hunter's per-frame bookkeeping: starts the idle"
 0x0040b070,8,ported,field +0xb4 += 10,`this->field_b4 += 10`.
 0x0040b080,8,ported,field +0xb8 += 10,`this->field_b8 += 10`.
 0x0040b090,140,ported,set_range_band,"(thiscall, ret 4): sets the range band field_68 from distance `d`: 7 (up to"
@@ -227,7 +227,7 @@ address,size,status,name,notes
 0x0040d730,79,ported,dtor_40d730,"(thiscall): destructor: vtable 0x441a00, cleanup 0x40d780, base 0x41bd90."
 0x0040d780,94,ported,delete_parts_40d780,"(thiscall): deletes the objects at fields 3c, 54, 50, 58, 5c."
 0x0040d7e0,413,ported,open_hunting_popup,"(thiscall, ret 8): opens the ""Hunting"" pop-up for owner `parent` (field_4c)"
-0x0040d980,694,todo,,
+0x0040d980,694,ported,show_area_backdrop,(thiscall): shows the hunting area's backdrop: loads image bank 0x96 of the
 0x0040dc40,2340,todo,,
 0x0040e565,107,junk,,not a function start (analysis leftover)
 0x0040e5d0,207,ported,open_compass,(thiscall): opens the compass panel at field_3c (created with 0x4027d0 from
@@ -546,7 +546,7 @@ address,size,status,name,notes
 0x0041d180,45,ported,free_all_338,(thiscall): frees every block in the list at field_338.
 0x0041d1b0,71,ported,attach_panes,"(thiscall, ret 4): takes its two child panes and two values from `p`"
 0x0041d200,85,ported,set_scene_41d200,"(thiscall, ret 4): selects palette/scene `p` (field_340): `p->fn_41ef80(field_2e4)`,"
-0x0041d260,683,todo,,
+0x0041d260,683,ported,redraw_view_rect,"(thiscall, ret 4): redraws the view (field_2f0) inside `clip` (or all of"
 0x0041d510,86,ported,shutdown_41d510,(thiscall): shuts the scene down: field_380 = 0 (the original spins forever
 0x0041d570,324,ported,restore_display,(thiscall): brings the display back after losing it (e.g. task switch)
 0x0041d6c0,642,ported,copy_to_screens,"(thiscall, ret 8): copies surface `src` to the front (`which` bit 0,"
