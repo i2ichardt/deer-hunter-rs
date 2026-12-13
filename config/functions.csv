@@ -109,7 +109,7 @@ address,size,status,name,notes
 0x00406905,27,junk,,not a function start (analysis leftover)
 0x00406920,87,ported,pump_message,(thiscall): pumps one window message if any is waiting; on WM_QUIT clears the
 0x00406980,335,todo,,
-0x00406ad0,128,todo,,
+0x00406ad0,128,ported,run_screen,"(thiscall): runs the handler of the current screen (field_18, 0..11)."
 0x00406b50,1488,todo,,
 0x00407360,546,todo,,
 0x00407590,51,ported,reset_two_407590,"(thiscall): `if (field_80) { field_80->field_2e4->fn_41c540(0, 0);"
@@ -238,7 +238,7 @@ address,size,status,name,notes
 0x0040eae0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b10 (MFC GetRuntimeClass).
 0x0040eaf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b28 (MFC GetRuntimeClass).
 0x0040eb00,291,todo,,
-0x0040ec30,129,todo,,
+0x0040ec30,129,ported,ctor_40ec30,"(thiscall, ret 16): panel constructor: vtable 0x441b40, setup 0x40eb00(a, b, c, d)."
 0x0040ecc0,30,ported,sdd_0040ecc0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ece0,"
 0x0040ece0,176,todo,,
 0x0040ed90,384,todo,,
@@ -258,7 +258,7 @@ address,size,status,name,notes
 0x0040ff10,272,todo,,
 0x00410020,1191,todo,,
 0x004104d0,174,todo,,
-0x00410580,126,todo,,
+0x00410580,126,ported,update_410580,(thiscall): per-frame update of this panel while open (field_3c): updates the
 0x00410600,51,ported,open_410600,(thiscall): `if (!fn_40f670()) return 0; field_3c = 1; ShowWindow-style
 0x00410640,98,ported,close_410640,"(thiscall): closes this panel: hides it, clears field_3c, deletes its parts at"
 0x004106b0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441d00 (MFC GetRuntimeClass).
@@ -294,7 +294,7 @@ address,size,status,name,notes
 0x00412200,405,todo,,
 0x004123a0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e70 (MFC GetRuntimeClass).
 0x004123b0,291,todo,,
-0x004124e0,129,todo,,
+0x004124e0,129,ported,ctor_4124e0,"(thiscall, ret 16): panel constructor: vtable 0x441e88, setup 0x4123b0(a, b, c, d)."
 0x00412570,30,ported,sdd_00412570,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x412590,"
 0x00412590,176,todo,,
 0x00412640,412,todo,,
@@ -445,7 +445,7 @@ address,size,status,name,notes
 0x00419640,87,ported,ctor_419640,"(thiscall, ret 4): sound bank constructor: base 0x41e140, vtable 0x4424d0,"
 0x004196a0,112,ported,ctor_4196a0,"(thiscall, ret 24): sound bank constructor: base 0x41e140, vtable 0x4424d0,"
 0x00419710,54,ported,setup_419710,"(thiscall, ret 24): `fn_419750(a); fn_419af0(b, c, d, e, f); return 1`."
-0x00419750,127,todo,,
+0x00419750,127,ported,make_clipper,"(thiscall, ret 4): gives this window a DirectDraw clipper from `dd`"
 0x004197d0,336,todo,,
 0x00419920,102,ported,mark_dirty,"(thiscall, ret 8): marks rectangle `rc` dirty on this screen (0x4197d0) when it"
 0x00419990,82,ported,get_rect_419990,"(thiscall, ret 4): sets `rc` to this sprite's rectangle: the size of field_0c's"
@@ -506,7 +506,7 @@ address,size,status,name,notes
 0x0041bfd0,201,todo,,
 0x0041c0a0,433,todo,,
 0x0041c260,358,todo,,
-0x0041c3d0,127,todo,,
+0x0041c3d0,127,ported,create_from_bitmap,"(thiscall, ret 8): creates this surface like bitmap `src` (0x41c0a0(a, width"
 0x0041c450,116,ported,attach_back_buffer,"(thiscall, ret 4): attaches to the back buffer of primary surface object `src`"
 0x0041c4d0,102,ported,read_surface_desc,(thiscall): reads this surface's description (IDirectDrawSurface
 0x0041c540,108,ported,fill_rect,"(thiscall, ret 8): fills `rect` (or the whole surface when null) of the surface"
@@ -647,7 +647,7 @@ address,size,status,name,notes
 0x0041fef0,26,ported,ctor_41fef0,"(thiscall): constructor: base 0x41e140, vtable 0x442ea0, `field_04 = field_08 = 0`."
 0x0041ff10,30,ported,sdd_0041ff10,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41ff30,"
 0x0041ff30,11,ported,destructor (vtable reset),"`*this = vtable 0x442ea0`, then the base destructor at 0x420f30."
-0x0041ff40,125,todo,,
+0x0041ff40,125,ported,redraw_41ff40,"(thiscall, ret 16): redraw request: bit 1 refreshes sprite `sprite` in the list"
 0x0041ffc0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442eb8 (MFC GetRuntimeClass).
 0x0041ffd0,92,ported,ctor_41ffd0,"(thiscall): DIB constructor: base 0x420f50, vtable 0x442ed0, no bits yet"
 0x00420030,30,ported,sdd_00420030,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x420050,"

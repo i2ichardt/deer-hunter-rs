@@ -3,7 +3,7 @@ import sys
 from PIL import Image, ImageChops
 d = sys.argv[1]
 out = []
-for n in ("opt", "quit", "trophy", "credits")  # the map screen is random (markings, wind):
+for n in ("opt", "quit", "trophy", "credits"):  # the map screen is random (markings, wind)
     try:
         a = Image.open(f"{d}/base_{n}.png").convert("RGB")
         b = Image.open(f"{d}/smoke_{n}.png").convert("RGB")

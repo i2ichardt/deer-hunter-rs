@@ -3265,3 +3265,158 @@ pub unsafe extern "thiscall" fn make_palette(this: *mut u8, src: *mut u8) -> u32
         orig::thiscall1(0x0043_813e, this, h)
     }
 }
+
+// --- batch 22 --------------------------------------------------------------------------
+
+/// 0x0041ff40 (thiscall, ret 16): redraw request: bit 1 refreshes sprite `sprite` in the list
+/// at field_04 (0x417020) and rectangle `a`; bit 2 rectangles `a` and `b`; bit 4 rectangle `a`
+/// (each through field_08: 0x41cfa0 to add, 0x41d040 to flush).
+pub unsafe extern "thiscall" fn redraw_41ff40(this: *mut u8, sprite: u32, flags: u32, a: u32, b: u32) {
+    unsafe {
+        let add = |r: u32| orig::thiscall1(0x0041_cfa0, rd(this, 8), r);
+        let flush = |r: u32| orig::thiscall1(0x0041_d040, rd(this, 8), r);
+        if flags & 1 != 0 {
+            check_then_416ec0(rd(this, 4), sprite);
+            add(a);
+            flush(a);
+        }
+        if flags & 2 != 0 {
+            add(a);
+            add(b);
+            flush(a);
+            flush(b);
+        }
+        if flags & 4 != 0 {
+            add(a);
+            flush(a);
+        }
+    }
+}
+
+/// 0x00410580 (thiscall): per-frame update of this panel while open (field_3c): updates the
+/// hunter view (field_48->field_a0, 0x415db0 with the hunter's field_b8); without a pending
+/// action (field_68) refreshes the screen, scene and status frame and polls the sound stream;
+/// otherwise runs the action 0x40fb40(field_70, field_74).
+pub unsafe extern "thiscall" fn update_410580(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x3c) == 0 {
+            return 0;
+        }
+        let w: *const u8 = rd(this, 0x40);
+        let h: *const u8 = rd(w, 4);
+        let v: *const u8 = rd(this, 0x48);
+        orig::thiscall1(0x0041_5db0, rd(v, 0xa0), rd(h, 0xb8));
+        if rd::<u32>(this, 0x68) != 0 {
+            return orig::thiscall2(0x0040_fb40, this, rd(this, 0x70), rd(this, 0x74));
+        }
+        let w: *const u8 = rd(this, 0x40);
+        orig::thiscall0(0x0041_a0c0, rd(w, 0x118));
+        let w: *const u8 = rd(this, 0x40);
+        orig::thiscall0(0x0040_be60, rd(w, 4));
+        let s: *mut u8 = rd(this, 0x4c);
+        let f: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(s, 0x84));
+        f(s);
+        show_state_40f9d0(this);
+        let w: *const u8 = rd(this, 0x40);
+        let sc: *const u8 = rd(w, 0x80);
+        new_item_41c5b0(rd(sc, 0x2e4))
+    }
+}
+
+/// 0x00419750 (thiscall, ret 4): gives this window a DirectDraw clipper from `dd`
+/// (IDirectDraw::CreateClipper into field_74, then SetClipList with the clip list at +0x78);
+/// on failure reports to `dd` (0x41d990), releases it and returns 0.
+pub unsafe extern "thiscall" fn make_clipper(this: *mut u8, dd: *mut u8) -> u32 {
+    unsafe {
+        if dd.is_null() || rd::<u32>(dd, 8) == 0 {
+            return 0;
+        }
+        let d: *mut u8 = rd(dd, 8);
+        let slot = this.add(0x74);
+        let create: unsafe extern "system" fn(*mut u8, u32, *mut u8, u32) -> u32 = transmute(vfn(d, 0x10));
+        let r = create(d, 0, slot, 0);
+        if r != 0 {
+            orig::thiscall1(0x0041_d990, dd, r);
+            wr(slot, 0, 0u32);
+            return 0;
+        }
+        let c: *mut u8 = rd(slot, 0);
+        let set: unsafe extern "system" fn(*mut u8, *mut u8, u32) -> u32 = transmute(vfn(c, 0x1c));
+        let r = set(c, this.add(0x78), 0);
+        if r != 0 {
+            orig::thiscall1(0x0041_d990, dd, r);
+            let c: *mut u8 = rd(slot, 0);
+            let rel: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(c, 8));
+            rel(c);
+            wr(slot, 0, 0u32);
+            return 0;
+        }
+    }
+    1
+}
+
+/// 0x0041c3d0 (thiscall, ret 8): creates this surface like bitmap `src` (0x41c0a0(a, width
+/// src+0x24, height src+0x28)), loads it (src->0x41e3e0(this)), keeps `src` in field_10 and
+/// its transparent colour (src+0x30) in field_20, set as the source colour key; 1 on success.
+pub unsafe extern "thiscall" fn create_from_bitmap(this: *mut u8, a: u32, src: *mut u8) -> u32 {
+    unsafe {
+        if src.is_null() {
+            return 0;
+        }
+        if orig::thiscall3(0x0041_c0a0, this, a, rd(src, 0x24), rd(src, 0x28)) == 0 {
+            return 0;
+        }
+        if orig::thiscall1(0x0041_e3e0, src, this as u32) == 0 {
+            return 0;
+        }
+        wr(this, 0x10, src as u32);
+        let key: u32 = rd(src, 0x30);
+        wr(this, 0x20, key);
+        let s: *mut u8 = rd(this, 8);
+        if !s.is_null() {
+            let ck: [u32; 2] = [key, key];
+            let f: unsafe extern "system" fn(*mut u8, u32, *const u32) -> u32 = transmute(vfn(s, 0x74));
+            f(s, 8, ck.as_ptr());
+        }
+    }
+    1
+}
+
+/// 0x00406ad0 (thiscall): runs the handler of the current screen (field_18, 0..11).
+pub unsafe extern "thiscall" fn run_screen(this: *mut u8) -> u32 {
+    unsafe {
+        let s: u32 = rd(this, 0x18);
+        let h: u32 = match s {
+            0 => 0x0040_8ff0,
+            1 => 0x0040_90c0,
+            2 => 0x0040_c920,
+            3 => 0x0040_7120,
+            4 => 0x0040_9430,
+            5 => 0x0040_9760,
+            6 => 0x0040_9870,
+            7 => 0x0040_9b90,
+            8 => 0x0040_9d70,
+            10 => 0x0040_96a0,
+            11 => 0x0040_9c80,
+            _ => return s,
+        };
+        orig::thiscall0(h, this)
+    }
+}
+
+/// Constructor shape: window base 0x41a410, vtable, fields 8c..a0 = 0, then setup(a, b, c, d).
+unsafe fn ctor_panel(this: *mut u8, vt: u32, setup: u32, a: u32, b: u32, c: u32, d: u32) -> *mut u8 {
+    unsafe {
+        ctor_41a410(this);
+        wr(this, 0, vt);
+        for o in [0x90, 0x8c, 0x94, 0xa0, 0x98, 0x9c] {
+            wr(this, o, 0u32);
+        }
+        orig::thiscall4(setup, this, a, b, c, d);
+    }
+    this
+}
+/// 0x0040ec30 (thiscall, ret 16): panel constructor: vtable 0x441b40, setup 0x40eb00(a, b, c, d).
+pub unsafe extern "thiscall" fn ctor_40ec30(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 { unsafe { ctor_panel(this, 0x0044_1b40, 0x0040_eb00, a, b, c, d) } }
+/// 0x004124e0 (thiscall, ret 16): panel constructor: vtable 0x441e88, setup 0x4123b0(a, b, c, d).
+pub unsafe extern "thiscall" fn ctor_4124e0(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 { unsafe { ctor_panel(this, 0x0044_1e88, 0x0041_23b0, a, b, c, d) } }
