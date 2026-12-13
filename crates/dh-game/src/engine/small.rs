@@ -883,3 +883,278 @@ pub unsafe extern "thiscall" fn fwd_433c0c(this: *mut u8, a: u32, b: u32, c: u32
 pub unsafe extern "thiscall" fn fwd_41bda0(this: *mut u8, a: u32, b: u32, c: u32, d: u32, e: u32, f: u32, g: u32, h: u32) -> u32 {
     unsafe { fwd_433c0c(this, a, b, c, d, e, f, g, h) }
 }
+
+// --- batch 7 ---------------------------------------------------------------------------
+
+/// 0x00410600 (thiscall): `if (!fn_40f670()) return 0; field_3c = 1; ShowWindow-style
+/// fn_435daa(1); fn_4104d0(); fn_435e13(); return 1` (opens this panel).
+pub unsafe extern "thiscall" fn open_410600(this: *mut u8) -> u32 {
+    unsafe {
+        if orig::thiscall0(0x0040_f670, this) == 0 {
+            return 0;
+        }
+        wr(this, 0x3c, 1u32);
+        orig::thiscall1(0x0043_5daa, this, 1);
+        orig::thiscall0(0x0041_04d0, this);
+        orig::thiscall0(0x0043_5e13, this);
+    }
+    1
+}
+
+/// 0x00415ad0 (thiscall): hides this window and its children at field_4c and field_50
+/// (fn_435daa(0)), clears field_3c, then frees its parts (0x4147d0); returns 1.
+pub unsafe extern "thiscall" fn close_415ad0(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall1(0x0043_5daa, this, 0);
+        wr(this, 0x3c, 0u32);
+        orig::thiscall1(0x0043_5daa, rd(this, 0x4c), 0);
+        orig::thiscall1(0x0043_5daa, rd(this, 0x50), 0);
+        free_parts_4147d0(this);
+    }
+    1
+}
+
+/// 0x004147d0 (thiscall): empties the object list at field_44 + 0xac, then deletes the
+/// objects at field_58 and field_54 and clears both.
+pub unsafe extern "thiscall" fn free_parts_4147d0(this: *mut u8) -> u32 {
+    unsafe {
+        let o: *mut u8 = rd(this, 0x44);
+        delete_all(o.add(0xac));
+        for f in [0x58, 0x54] {
+            let p: *mut u8 = rd(this, f);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            wr(this, f, 0u32);
+        }
+    }
+    0
+}
+
+/// 0x004180f0 (thiscall): deletes every object in the list at +0x58, empties it, field_74 = 0.
+pub unsafe extern "thiscall" fn delete_all_58(this: *mut u8) -> u32 {
+    unsafe {
+        delete_all(this.add(0x58));
+        wr(this, 0x74, 0u32);
+    }
+    0
+}
+
+/// 0x0040d690 (thiscall): `if (field_c4)` deletes every object in the list at +0xb8.
+pub unsafe extern "thiscall" fn delete_all_b8(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0xc4) != 0 {
+            delete_all(this.add(0xb8));
+        }
+    }
+    0
+}
+
+/// 0x0041bde0 (thiscall): clears fields 04..38 and counts one more live object in the
+/// global at 0x44f708.
+pub unsafe extern "thiscall" fn reset_41bde0(this: *mut u8) -> u32 {
+    unsafe {
+        for o in [4, 8, 0x34, 0x38, 0x30, 0x0c, 0x10, 0x24, 0x28, 0x1c, 0x18, 0x14, 0x2c, 0x20] {
+            wr(this, o, 0u32);
+        }
+        let g = 0x0044_f708usize as *mut i32;
+        *g = (*g).wrapping_add(1);
+    }
+    0
+}
+
+/// 0x00405c80 (thiscall): true when state field_74 is 4, the animation at field_5c is on its
+/// last frame (field_78 == field_64 - 1) and field_88 < field_e8 (unsigned).
+pub unsafe extern "thiscall" fn anim_done_405c80(this: *const u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x74) != 4 {
+            return 0;
+        }
+        let a: *const u8 = rd(this, 0x5c);
+        if a.is_null() || rd::<i32>(a, 0x78) != rd::<i32>(a, 0x64).wrapping_sub(1) {
+            return 0;
+        }
+        (rd::<u32>(this, 0x88) < rd::<u32>(this, 0xe8)) as u32
+    }
+}
+
+/// 0x00419710 (thiscall, ret 24): `fn_419750(a); fn_419af0(b, c, d, e, f); return 1`.
+pub unsafe extern "thiscall" fn setup_419710(this: *mut u8, a: u32, b: u32, c: u32, d: u32, e: u32, f: u32) -> u32 {
+    unsafe {
+        orig::thiscall1(0x0041_9750, this, a);
+        let g: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32) -> u32 = transmute(0x0041_9af0usize);
+        g(this, b, c, d, e, f);
+    }
+    1
+}
+
+/// 0x004024e0 (thiscall): field_44 = 0, field_40 = 8, field_48 = a new zeroed 16-byte block
+/// (operator new 0x4331a5); returns the block.
+pub unsafe extern "thiscall" fn alloc_48(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0x44, 0u32);
+        wr(this, 0x40, 8u32);
+        let p = orig::cdecl1(0x0043_31a5, 0x10);
+        if p != 0 {
+            core::ptr::write_bytes(p as *mut u8, 0, 0x10);
+        }
+        wr(this, 0x48, p);
+        p
+    }
+}
+
+/// 0x00418aa0 (thiscall, ret 8): `if (!field_34 || !field_34->vfunc_5c(a, b)) return 0;
+/// this->vfunc_68(); return 1`.
+pub unsafe extern "thiscall" fn child34_v5c(this: *mut u8, a: u32, b: u32) -> u32 {
+    unsafe {
+        let p: *mut u8 = rd(this, 0x34);
+        if p.is_null() {
+            return 0;
+        }
+        let f: unsafe extern "thiscall" fn(*mut u8, u32, u32) -> u32 = transmute(vfn(p, 0x5c));
+        if f(p, a, b) == 0 {
+            return 0;
+        }
+        let g: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x68));
+        g(this);
+    }
+    1
+}
+
+/// 0x00420df0 (thiscall, ret 4): asks the surface at field_20 for its flags (COM slot 0x24);
+/// if bit 2 is set restores it (0x420e30); then returns `field_20->vtbl[0x30](field_20, 0, 0, a)`.
+pub unsafe extern "thiscall" fn surface_420df0(this: *mut u8, a: u32) -> u32 {
+    unsafe {
+        let mut flags: u32 = 0;
+        let p: *mut u8 = rd(this, 0x20);
+        let f: unsafe extern "system" fn(*mut u8, *mut u32) -> u32 = transmute(vfn(p, 0x24));
+        f(p, &mut flags);
+        if flags & 2 != 0 {
+            check_restore(this);
+        }
+        let p: *mut u8 = rd(this, 0x20);
+        let g: unsafe extern "system" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(p, 0x30));
+        g(p, 0, 0, a)
+    }
+}
+
+/// 0x00404da0 (thiscall): flat distance from this object (doubles x at +0x10, y at +0x18)
+/// to the hunter (`field_58->field_9c`, same layout).
+pub unsafe extern "thiscall" fn dist_to_hunter(this: *const u8) -> f64 {
+    unsafe {
+        let w: *const u8 = rd(this, 0x58);
+        let h: *const u8 = rd(w, 0x9c);
+        let dx = rd::<f64>(this, 0x10) - rd::<f64>(h, 0x10);
+        let dy = rd::<f64>(this, 0x18) - rd::<f64>(h, 0x18);
+        (dx * dx + dy * dy).sqrt()
+    }
+}
+
+/// 0x00407df0 (thiscall, ret 4): `if (p = field_128) { p->fn_419140(a); p->fn_419300(a, 0);
+/// p->fn_419030(a, 0); }`.
+pub unsafe extern "thiscall" fn child128_407df0(this: *mut u8, a: u32) {
+    unsafe {
+        if rd::<u32>(this, 0x128) == 0 {
+            return;
+        }
+        orig::thiscall1(0x0041_9140, rd(this, 0x128), a);
+        orig::thiscall2(0x0041_9300, rd(this, 0x128), a, 0);
+        orig::thiscall2(0x0041_9030, rd(this, 0x128), a, 0);
+    }
+}
+
+/// 0x00409660 (thiscall): `if (field_108)` for each window in the list at +0xfc:
+/// `w->vfunc_c8(0); w->fn_435daa(0)` (hides them).
+pub unsafe extern "thiscall" fn hide_all_409660(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x108) == 0 {
+            return 0;
+        }
+        let mut node: *const u32 = rd(this, 0x100);
+        while !node.is_null() {
+            let w = *node.add(2) as *mut u8;
+            node = *node as *const u32;
+            let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(w, 0xc8));
+            f(w, 0);
+            orig::thiscall1(0x0043_5daa, w, 0);
+        }
+    }
+    0
+}
+
+/// 0x00420050 (thiscall): destructor: vtable 0x442ed0; frees field_0c, and field_10 when it
+/// is owned (field_14) (CRT free 0x4228e0); then the base destructor 0x420f90.
+pub unsafe extern "thiscall" fn dtor_420050(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_2ed0u32);
+        let p: u32 = rd(this, 0x0c);
+        if p != 0 {
+            orig::cdecl1(0x0042_28e0, p);
+        }
+        if rd::<u32>(this, 0x14) != 0 {
+            let p: u32 = rd(this, 0x10);
+            if p != 0 {
+                orig::cdecl1(0x0042_28e0, p);
+            }
+        }
+        orig::thiscall0(0x0042_0f90, this)
+    }
+}
+
+/// 0x0040c1e0 (thiscall): moves every object whose type (field_28) is 18..20 from the list
+/// at +0x4c to the list at +0x6c.
+pub unsafe extern "thiscall" fn move_types_40c1e0(this: *mut u8) -> u32 {
+    unsafe {
+        let mut node: *const u32 = rd(this, 0x50);
+        while !node.is_null() {
+            let pos = node;
+            let obj = *node.add(2) as *mut u8;
+            node = *node as *const u32;
+            let t: i32 = rd(obj, 0x28);
+            if (0x12..=0x14).contains(&t) {
+                orig::thiscall1(0x0043_18a8, this.add(0x6c), obj as u32);
+                orig::thiscall1(0x0043_1910, this.add(0x4c), pos as u32);
+            }
+        }
+    }
+    0
+}
+
+/// 0x00420e60 (thiscall): releases the surface at field_20 (COM), takes this surface off the
+/// global count (0x44f714) and its bytes off the global total (0x44f718, size from 0x421230).
+pub unsafe extern "thiscall" fn release_surface(this: *mut u8) -> u32 {
+    unsafe {
+        let p: *mut u8 = rd(this, 0x20);
+        if !p.is_null() {
+            let f: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(p, 8));
+            f(p);
+        }
+        let n = 0x0044_f714usize as *mut i32;
+        *n = (*n).wrapping_sub(1);
+        let size = orig::thiscall0(0x0042_1230, this);
+        let t = 0x0044_f718usize as *mut u32;
+        *t = (*t).wrapping_sub(size);
+        wr(this, 0x20, 0u32);
+        size
+    }
+}
+
+/// 0x00418c50 (thiscall): deletes every object in the array at +0x38 (data field_3c, count
+/// field_40), then empties it (CObArray::SetSize(0, -1), 0x431e1c).
+pub unsafe extern "thiscall" fn delete_array_38(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<i32>(this, 0x40) == 0 {
+            return 0;
+        }
+        let mut i = 0;
+        while i < rd::<i32>(this, 0x40) {
+            let data: *const *mut u8 = rd(this, 0x3c);
+            let p = *data.add(i as usize);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            i += 1;
+        }
+        orig::thiscall2(0x0043_1e1c, this.add(0x38), 0, u32::MAX)
+    }
+}
