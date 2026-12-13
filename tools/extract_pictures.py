@@ -1,4 +1,4 @@
-"""Extracts the game's full pictures (splash, menu backgrounds, hunt panoramas, ground)
+﻿"""Extracts the game's full pictures (splash, menu backgrounds, hunt panoramas, ground)
 from DEERHUNT.EXE and the art DLLs.
 
     python tools/extract_pictures.py
@@ -46,7 +46,7 @@ def main():
                 ncol = used or (1 << bpp if bpp <= 8 else 0)
                 bmp = b"BM" + struct.pack("<IHHI", 14 + len(raw), 0, 0, 14 + hs + ncol * 4) + raw
                 im = Image.open(io.BytesIO(bmp))
-                if im.width < 64 or im.height < 64:
+                if im.width * im.height < 64 * 64:
                     continue  # tiny MFC toolbar bits
                 out = ROOT / "orig" / "pictures" / stem / f"{e.id}.png"
                 out.parent.mkdir(parents=True, exist_ok=True)

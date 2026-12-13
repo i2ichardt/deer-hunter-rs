@@ -914,7 +914,7 @@ fn is_screen(s: *const Surface) -> bool {
 /// upscaling (DH_DUMP=<folder>).
 fn texture_hd(s: &mut Surface) {
     let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
-    if w < 64 || h < 64 {
+    if w * h < 64 * 64 {
         return;
     }
     let px = unsafe { std::slice::from_raw_parts(s.bits, pitch * h) };

@@ -112,7 +112,9 @@ def make(name, src, dst, sprite, a):
                   f"no ground and no other objects.")
     else:
         prompt = (f"Repaint <IMAGE_0> as a brand new high-resolution image with the same layout, "
-                  f"composition, horizon line and placement of every element. {a.style}.")
+                  f"composition, horizon line and placement of every element. {a.style}. Keep every frame, border, panel, "
+                  f"button and lettering exactly where it is and the same shape, keep solid black areas solid black "
+                  f"(the game draws into them), and do not add new objects or scenery.")
     body = {"model": a.model, "prompt": prompt, "n": 1, "aspect_ratio": ratio,
             "resolution": a.resolution, "response_format": "b64_json",
             "image": {"url": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(),
