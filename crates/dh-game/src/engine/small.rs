@@ -7806,3 +7806,235 @@ pub unsafe extern "thiscall" fn load_dib_res(this: *mut u8, id: u32, module: u32
     }
     1
 }
+
+// --- batch 57 --------------------------------------------------------------------------
+
+/// 0x00411bf0 (thiscall): the down step for the second animal kind (see `deer_down_step`):
+/// counts the kill in global 0x44f6fc and field_50, puts its sprite (field_a4) at 20 px
+/// right of and 80 px above the animal and plays sound 0x99.
+pub unsafe extern "thiscall" fn animal_down_step(this: *mut u8) {
+    unsafe {
+        wr(this, 0x2c, 4u32);
+        if rd::<u32>(this, 0x30) == 4 {
+            let t = rd::<i32>(this, 0x14) - 1;
+            wr(this, 0x14, t);
+            if t < 0 {
+                wr(this, 0x28, 0xfu32);
+                wr(this, 0x14, 3u32);
+                wr(this, 0x2c, 5u32);
+            }
+            return;
+        }
+        place_marker(this);
+        *(0x0044_f6fcusize as *mut u32) += 1;
+        wr(this, 0x50, rd::<u32>(this, 0x50).wrapping_add(1));
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        let s: *mut u8 = rd(this, 4);
+        let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+        let y1 = gy(s) - 0x50;
+        let x1 = gx(s) + 0x14;
+        let y2 = gy(s) - 0x50;
+        let x2 = gx(s) + 0x14;
+        let mut rc: [i32; 4] = [x2, y2, x1, y1];
+        let o: *const u8 = rd(this, 0x40);
+        mark_dirty(rd(o, 0x118), rc.as_mut_ptr(), 1);
+        move_sprite_to(rd(this, 0xa4), rc[0], rc[1]);
+        show_frame(rd(this, 0xa4), 0);
+        let b: *mut u8 = rd(this, 0xa4);
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(b, 0x30));
+        get(b, rc.as_mut_ptr());
+        let o: *mut u8 = rd(this, 0x40);
+        let l = o.add(0xf0);
+        let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+        f(l, 0, 4, rc.as_mut_ptr(), 0);
+        let o: *mut u8 = rd(this, 0x40);
+        add_sprite_sorted(o.add(0xd4), rd(this, 0xa4));
+        orig::thiscall1(0x0041_9140, rd(this, 0x3c), 0x99);
+        orig::thiscall2(0x0041_9300, rd(this, 0x3c), 0x99, 0);
+        orig::thiscall2(0x0041_9030, rd(this, 0x3c), 0x99, 0);
+        wr(this, 0x14, 3u32);
+        wr(this, 0x30, 4u32);
+    }
+}
+
+/// Shared body of the post-and-card setups (0x401400, 0x410820, 0x4119c0): sets
+/// field_24/28, replaces the post sprite (field_04: image `post` at (320, 510), layer
+/// 0x2f4) and its card (`card_off`: a `size`-byte sprite from `ctor` with image `card`,
+/// `dx` px right of and 80 px above the post, layer 0x2f0, field_d4 = 1), both from the
+/// game's (field_40) image bank. Returns 1.
+unsafe fn setup_post(this: *mut u8, post: u32, size: u32, ctor: usize, card: u32, dx: i32, card_off: usize) -> u32 {
+    unsafe {
+        wr(this, 0x24, 1u32);
+        wr(this, 0x28, 1u32);
+        let old: *mut u8 = rd(this, 4);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+        let s = if m.is_null() {
+            m
+        } else {
+            let g: *const u8 = rd(this, 0x40);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+            f(m, 0x140, 0x1fe, 0, rd(g, 0xa8), post, rd(g, 0x124))
+        };
+        wr(this, 4, s as u32);
+        let g: *const u8 = rd(this, 0x40);
+        let d: *const u8 = rd(g, 0x80);
+        orig::thiscall2(0x0041_7c60, s, 0, rd(d, 0x2f4));
+        let s: *mut u8 = rd(this, 4);
+        wr(s, 0xd8, 1u32);
+        let old: *mut u8 = rd(this, card_off);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let m = orig::cdecl1(0x0043_31a5, size) as *mut u8;
+        let c = if m.is_null() {
+            m
+        } else {
+            let g: *const u8 = rd(this, 0x40);
+            let p: *mut u8 = rd(this, 4);
+            let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(p, 0x98));
+            let y = gy(p) - 0x50;
+            let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(p, 0x94));
+            let x = gx(p) + dx;
+            let f: unsafe extern "thiscall" fn(*mut u8, i32, i32, u32, u32, u32, u32) -> *mut u8 = transmute(ctor);
+            f(m, x, y, 1, rd(g, 0xa8), card, rd(g, 0x124))
+        };
+        wr(this, card_off, c as u32);
+        wr(c, 0xd4, 1u32);
+        let g: *const u8 = rd(this, 0x40);
+        let d: *const u8 = rd(g, 0x80);
+        orig::thiscall2(0x0041_7c60, rd(this, card_off), 0, rd(d, 0x2f0));
+        let mut rc = [0i32; 4];
+        let c: *mut u8 = rd(this, card_off);
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(c, 0x30));
+        get(c, rc.as_mut_ptr());
+    }
+    1
+}
+
+/// 0x00401400 (thiscall): sign post (image 0x1c) with its card (0x100-byte 0x4170e0
+/// sprite, image 0x1b) at field_a0.
+pub unsafe extern "thiscall" fn setup_sign_post(this: *mut u8) -> u32 {
+    unsafe { setup_post(this, 0x1c, 0x100, 0x0041_70e0, 0x1b, 0x14, 0xa0) }
+}
+
+/// 0x00410820 (thiscall): post (image 0x24) with its card (image 0x25, 10 px right) at
+/// field_a0.
+pub unsafe extern "thiscall" fn setup_post_410820(this: *mut u8) -> u32 {
+    unsafe { setup_post(this, 0x24, 0xf4, 0x0041_7ad0, 0x25, 0x0a, 0xa0) }
+}
+
+/// 0x004119c0 (thiscall): post (image 0x1f) with its card (image 0x25) at field_a4.
+pub unsafe extern "thiscall" fn setup_post_4119c0(this: *mut u8) -> u32 {
+    unsafe { setup_post(this, 0x1f, 0xf4, 0x0041_7ad0, 0x25, 0x14, 0xa4) }
+}
+
+/// 0x00411e90 (thiscall): steps the pop-up target: the card (field_a4) rises 2 px; while
+/// field_14 counts down it shows the post's last frame at 3; then the post (field_04)
+/// moves by field_28, bouncing at y 500 (frames reset, speed -5) and, at y 443, settling
+/// (card frame 2, state 6, card dropped from the scene and its rect dirty); the post's
+/// rect is turned into view coordinates afterwards.
+pub unsafe extern "thiscall" fn popup_target_step(this: *mut u8) {
+    unsafe {
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        let c: *mut u8 = rd(this, 0xa4);
+        let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(c, 0x98));
+        let cy = gy(c) - 2;
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(c, 0x94));
+        let cx = gx(c);
+        move_sprite_to(rd(this, 0xa4), cx, cy);
+        let t: i32 = rd(this, 0x14);
+        if t != 0 {
+            if t == 3 {
+                let p: *mut u8 = rd(this, 4);
+                show_frame(p, rd::<i32>(p, 0x64) - 1);
+            }
+            wr(this, 0x14, rd::<i32>(this, 0x14) - 1);
+            return;
+        }
+        let p: *mut u8 = rd(this, 4);
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(p, 0x94));
+        let x = gx(p);
+        let p: *mut u8 = rd(this, 4);
+        let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(p, 0x98));
+        let mut y = gy(p) + rd::<i32>(this, 0x28);
+        if y > 0x1f4 {
+            show_frame(rd(this, 0xa4), 1);
+            show_frame(rd(this, 4), 0);
+            wr(this, 0x28, -5i32);
+            y = 0x1f4;
+        } else if y <= 0x1bb {
+            show_frame(rd(this, 0xa4), 2);
+            y = 0x1bb;
+            wr(this, 0x28, 1u32);
+            wr(this, 0x18, 1u32);
+            wr(this, 0x2c, 6u32);
+            wr(this, 0x14, 3u32);
+            let mut rc = [0i32; 4];
+            let c: *mut u8 = rd(this, 0xa4);
+            let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(c, 0x30));
+            get(c, rc.as_mut_ptr());
+            let o: *const u8 = rd(this, 0x40);
+            mark_dirty(rd(o, 0x118), rc.as_mut_ptr(), 0);
+            let o: *mut u8 = rd(this, 0x40);
+            let l = o.add(0xc8);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+            f(l, 0, 4, rc.as_mut_ptr(), 0);
+            let o: *mut u8 = rd(this, 0x40);
+            remove_sprite(o.add(0xd4), rd(this, 0xa4));
+        }
+        move_sprite_to(rd(this, 4), x, y);
+        let mut rc = [0i32; 4];
+        let p: *mut u8 = rd(this, 4);
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(p, 0x30));
+        get(p, rc.as_mut_ptr());
+        let p: *const u8 = rd(this, 4);
+        image_to_view(rd(p, 0x8c), rc.as_mut_ptr(), 0);
+    }
+}
+
+/// 0x0041ca10 (thiscall): display constructor: base 0x41e140, dirty-rect lists at +0x300
+/// and +0x31c (pointed to by +0x338 / +0x33c), vtable 0x442828, the two 0x16c-byte blocks
+/// at +0x0c and +0x178 and the surface and mode fields cleared, the system colours 5, 8,
+/// 13, 14 cached at +0x350.., white at +0x364/+0x368.
+pub unsafe extern "thiscall" fn ctor_display(this: *mut u8) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_e140, this);
+        orig::thiscall1(0x0043_17d3, this.add(0x300), 10);
+        orig::thiscall1(0x0043_17d3, this.add(0x31c), 10);
+        wr(this, 0, 0x0044_2828u32);
+        wr(this, 4, 0u32);
+        wr(this, 8, 0u32);
+        core::ptr::write_bytes(this.add(0x0c), 0, 0x5b * 4);
+        core::ptr::write_bytes(this.add(0x178), 0, 0x5b * 4);
+        for o in [0x2e4, 0x2e8, 0x2ec, 0x2f8, 0x2fc, 0x2f0, 0x2f4] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x33c, this.add(0x31c) as u32);
+        wr(this, 0x338, this.add(0x300) as u32);
+        for o in [0x340, 0x348, 0x344, 0x34c] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x370, 5u32);
+        wr(this, 0x374, 8u32);
+        wr(this, 0x378, 0xdu32);
+        wr(this, 0x37c, 0xeu32);
+        let sys: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_39e0));
+        for k in 0..4 {
+            let c = sys(rd(this, 0x370 + k * 4));
+            wr(this, 0x350 + k * 4, c);
+        }
+        wr(this, 0x360, 0u32);
+        wr(this, 0x364, 0x00ff_ffffu32);
+        wr(this, 0x368, 0x00ff_ffffu32);
+        for o in [0x36c, 0x380, 0x384] {
+            wr(this, o, 0u32);
+        }
+    }
+    this
+}

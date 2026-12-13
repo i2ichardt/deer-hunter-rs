@@ -17,7 +17,7 @@ address,size,status,name,notes
 0x00401290,193,ported,ctor_401290,"(thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441120,"
 0x00401360,30,ported,sdd_00401360,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x401380,"
 0x00401380,116,ported,dtor_401380,"(thiscall): destructor: vtable 0x441120, removes and deletes sprite field_a0."
-0x00401400,365,todo,,
+0x00401400,365,ported,setup_sign_post,(thiscall): sign post (image 0x1c) with its card (0x100-byte 0x4170e0
 0x00401570,94,ported,slide_up_401570,"(thiscall): raises this panel one step (state 2, first frame, sprite up 4 px);"
 0x004015d0,84,ported,slide_down_4015d0,"(thiscall): like 0x411b90 (lowers the panel 4 px in state 1 or 3), but leaving"
 0x00401630,372,todo,,
@@ -265,7 +265,7 @@ address,size,status,name,notes
 0x004106c0,190,ported,ctor_4106c0,"(thiscall, ret 12): constructor: base `ctor_40c6e0(a, b, c)`, vtable 0x441d20,"
 0x00410780,30,ported,sdd_00410780,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4107a0,"
 0x004107a0,116,ported,dtor_4107a0,"(thiscall): destructor: vtable 0x441d20, removes and deletes sprite field_a0."
-0x00410820,365,todo,,
+0x00410820,365,ported,setup_post_410820,"(thiscall): post (image 0x24) with its card (image 0x25, 10 px right) at"
 0x00410990,216,ported,climb_step,(thiscall): climbing step: state 2; on first entry creates the effect at
 0x00410a70,98,ported,slide_down_410a70,(thiscall): lowers this panel 4 px in state 1 or 3; once off screen (y > 510)
 0x00410ae0,347,ported,deer_down_step,(thiscall): the deer-down step: the first time (field_30 != 4) drops a
@@ -284,12 +284,12 @@ address,size,status,name,notes
 0x00411860,192,ported,ctor_411860,"(thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441e38,"
 0x00411920,30,ported,sdd_00411920,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x411940,"
 0x00411940,116,ported,dtor_411940,"(thiscall): destructor: vtable 0x441e38, removes and deletes sprite field_a4."
-0x004119c0,365,todo,,
+0x004119c0,365,ported,setup_post_4119c0,(thiscall): post (image 0x1f) with its card (image 0x25) at field_a4.
 0x00411b30,82,ported,slide_up_411b30,"(thiscall): raises this panel one step (state 2, field_38 = 1, sprite up 4 px);"
 0x00411b90,83,ported,slide_down_411b90,"(thiscall): in state 1 or 3, lowers this panel one step (state 3, sprite down"
-0x00411bf0,364,todo,,
+0x00411bf0,364,ported,animal_down_step,(thiscall): the down step for the second animal kind (see `deer_down_step`)
 0x00411d60,298,ported,jiggle_411d60,"(thiscall): scope jiggle step, every 3 ticks."
-0x00411e90,365,todo,,
+0x00411e90,365,ported,popup_target_step,(thiscall): steps the pop-up target: the card (field_a4) rises 2 px; while
 0x00412000,504,todo,,
 0x00412200,405,todo,,
 0x004123a0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e70 (MFC GetRuntimeClass).
@@ -534,7 +534,7 @@ address,size,status,name,notes
 0x0041c9d0,15,ported,child4_v50,(thiscall): `this->field_04 ? this->field_04->vfunc_50() : 0`.
 0x0041c9e0,20,ported,child4_v54,"(thiscall, ret 4): `if (this->field_04) this->field_04->vfunc_54(a)`."
 0x0041ca00,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442810 (MFC GetRuntimeClass).
-0x0041ca10,365,todo,,
+0x0041ca10,365,ported,ctor_display,"(thiscall): display constructor: base 0x41e140, dirty-rect lists at +0x300"
 0x0041cb80,30,ported,sdd_0041cb80,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41cba0,"
 0x0041cba0,155,ported,dtor_display,"(thiscall): display destructor: vtable 0x442828, field_380 = 0, shuts down"
 0x0041cc40,139,ported,shutdown_display,"(thiscall): shuts the display down: 0x41d970, deletes the three surfaces at"
