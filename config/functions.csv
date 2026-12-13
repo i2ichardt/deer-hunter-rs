@@ -108,7 +108,7 @@ address,size,status,name,notes
 0x00406410,1268,todo,,
 0x00406905,27,junk,,not a function start (analysis leftover)
 0x00406920,87,ported,pump_message,(thiscall): pumps one window message if any is waiting; on WM_QUIT clears the
-0x00406980,335,todo,,
+0x00406980,335,ported,edge_scroll,(thiscall): edge scrolling of the hunt view (when field_18c is set): the
 0x00406ad0,128,ported,run_screen,"(thiscall): runs the handler of the current screen (field_18, 0..11)."
 0x00406b50,1488,todo,,
 0x00407360,546,todo,,
@@ -193,7 +193,7 @@ address,size,status,name,notes
 0x0040ba20,470,todo,,
 0x0040bc00,20,ported,member14_reset,(thiscall): runs 0x42fb50 then 0x42f9c0 on the member at +0x14.
 0x0040bc20,564,todo,,
-0x0040be60,339,todo,,
+0x0040be60,339,ported,draw_map_markers,(thiscall): draws the map markers with the shared marker sprite (field_1c)
 0x0040bfc0,213,ported,nearest_sign,"(thiscall): kind (+0x28, 21..24) of the nearest such object (iterated with"
 0x0040c0a0,309,ported,spawn_deer,(thiscall): spawns the deer for a hunt into the list at +0x2c: by
 0x0040c1e0,58,ported,move_types_40c1e0,(thiscall): moves every object whose type (field_28) is 18..20 from the list
@@ -446,7 +446,7 @@ address,size,status,name,notes
 0x004196a0,112,ported,ctor_4196a0,"(thiscall, ret 24): sound bank constructor: base 0x41e140, vtable 0x4424d0,"
 0x00419710,54,ported,setup_419710,"(thiscall, ret 24): `fn_419750(a); fn_419af0(b, c, d, e, f); return 1`."
 0x00419750,127,ported,make_clipper,"(thiscall, ret 4): gives this window a DirectDraw clipper from `dd`"
-0x004197d0,336,todo,,
+0x004197d0,336,ported,image_to_view,"(thiscall, ret 8): turns `rc` from image coordinates into view coordinates"
 0x00419920,102,ported,mark_dirty,"(thiscall, ret 8): marks rectangle `rc` dirty on this screen (0x4197d0) when it"
 0x00419990,82,ported,get_rect_419990,"(thiscall, ret 4): sets `rc` to this sprite's rectangle: the size of field_0c's"
 0x004199f0,40,ported,SRegion::GetRect,class name guessed; caller 0x41d260 draw routine

@@ -7221,3 +7221,150 @@ pub unsafe extern "thiscall" fn create_dialog(this: *mut u8, disp: *mut u8, pare
     }
     1
 }
+
+// --- batch 53 --------------------------------------------------------------------------
+
+/// 0x00406980 (thiscall): edge scrolling of the hunt view (when field_18c is set): the
+/// cursor within 25 px of the left/right or 13 px of the top/bottom scrolls by a power of
+/// two that grows toward the edge, plus any queued scroll (field_190/194); the range band
+/// (field_08) follows the view centre (wrapped at 2560); the queue is cleared.
+pub unsafe extern "thiscall" fn edge_scroll(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 0x18c) == 0 {
+            return;
+        }
+        let mut pt = [0i32; 2];
+        let get: unsafe extern "system" fn(*mut i32) -> i32 = transmute(orig::import(0x0045_3a14));
+        if get(pt.as_mut_ptr()) == 0 {
+            return;
+        }
+        let x = pt[0];
+        let dx = if x < 0x19 {
+            (-1i32).wrapping_shl((4 - x / 6) as u32)
+        } else if x > 0x266 {
+            1i32.wrapping_shl((4 - (0x27f - x) / 6) as u32)
+        } else {
+            0
+        };
+        let y = pt[1];
+        let dy = if y < 0x0d {
+            (-1i32).wrapping_shl((3 - y / 4) as u32)
+        } else if y > 0x1d2 {
+            1i32.wrapping_shl((3 - (0x1df - y) / 4) as u32)
+        } else {
+            0
+        };
+        let d: *const u8 = rd(this, 0x80);
+        scroll_by(rd(d, 0x2f0), dx.wrapping_add(rd(this, 0x190)), dy.wrapping_add(rd(this, 0x194)));
+        let mut rc = [0i32; 4];
+        let d: *const u8 = rd(this, 0x80);
+        orig::thiscall1(0x0041_9990, rd(d, 0x2f0), rc.as_mut_ptr() as u32);
+        if rc[0] + 0x140 > 0xa00 {
+            let off: unsafe extern "system" fn(*mut i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a18));
+            off(rc.as_mut_ptr(), -0xa00, 0);
+        }
+        set_range_band(rd(this, 8), rc[0] + 0x140);
+        wr(this, 0x194, 0u32);
+        wr(this, 0x190, 0u32);
+    }
+}
+
+/// 0x004197d0 (thiscall, ret 8): turns `rc` from image coordinates into view coordinates:
+/// with `flag` just offsets it by the scroll origin (field_14/18); otherwise subtracts the
+/// origin, taking the wrap of the image (field_04 size +0x14/+0x18) into account where the
+/// view (field_0c) straddles the seam or wraps (field_5c sideways, field_60 down).
+pub unsafe extern "thiscall" fn image_to_view(this: *mut u8, rc: *mut i32, flag: u32) {
+    unsafe {
+        let img: *const u8 = rd(this, 4);
+        if img.is_null() || rd::<u32>(this, 8) == 0 || rc.is_null() {
+            return;
+        }
+        if flag != 0 {
+            let off: unsafe extern "system" fn(*mut i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a18));
+            off(rc, rd(this, 0x14), rd(this, 0x18));
+            return;
+        }
+        let v: *const i32 = rd(this, 0x0c);
+        // per axis: (origin field, image size field, view index, wrap flag, rect index)
+        for (of, sf, vl, wf, rl) in [(0x14usize, 0x14usize, 0usize, 0x5cusize, 0usize), (0x18, 0x18, 1, 0x60, 1)] {
+            let size: i32 = rd(img, sf);
+            let o: i32 = rd(this, of);
+            let left = size - o;
+            let vw = *v.add(vl + 2) - *v.add(vl);
+            let lo = rc.add(rl);
+            let hi = rc.add(rl + 2);
+            if vw > left {
+                if *hi <= o {
+                    *lo += left;
+                    *hi += left;
+                } else {
+                    *lo -= o;
+                    *hi -= rd::<i32>(this, of);
+                }
+            } else if rd::<u32>(this, wf) != 0 && *hi > size && *hi - size > o {
+                *lo -= o + size;
+                *hi = *hi - size - rd::<i32>(this, of);
+            } else {
+                *lo -= o;
+                *hi -= rd::<i32>(this, of);
+            }
+        }
+    }
+}
+
+/// 0x0040be60 (thiscall): draws the map markers with the shared marker sprite (field_1c):
+/// when signs are shown (field_e0) every stand (type 0x12, frame 0x2d) and sign (0x13,
+/// frame 0x2b) at 299 / 10000 scale; when animals are shown (field_dc) every animal
+/// (0x40b9b0 / 0x40b9d0) with frame 0x2c at 3 / 100 scale. y is flipped (299 or 300 -).
+pub unsafe extern "thiscall" fn draw_map_markers(this: *mut u8) {
+    unsafe {
+        let attach = |frame: u32| {
+            let m: *mut u8 = rd(this, 0x1c);
+            orig::thiscall1(0x0041_8200, m, frame);
+            let g: *const u8 = rd(this, 0x24);
+            let d: *const u8 = rd(g, 0x80);
+            orig::thiscall2(0x0041_7c60, rd(this, 0x1c), 0, rd(d, 0x2f0));
+            let m: *mut u8 = rd(this, 0x1c);
+            wr(m, 0xd8, 1u32);
+        };
+        let redraw = || {
+            let m: *mut u8 = rd(this, 0x1c);
+            let f: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(m, 0x84));
+            f(m);
+        };
+        if rd::<u32>(this, 0xe0) != 0 {
+            let c299 = *(0x0044_17f0usize as *const f64);
+            let k = *(0x0044_17f8usize as *const f64);
+            let mut o = orig::thiscall0(0x0040_b970, this) as *const u8;
+            while !o.is_null() {
+                let y = (c299 - rd::<f64>(o, 0x18) * c299 * k) as i32;
+                let x = (rd::<f64>(o, 0x10) * c299 * k) as i32;
+                move_sprite_to(rd(this, 0x1c), x, y);
+                let frame = match rd::<u32>(o, 0x28) {
+                    0x12 => Some(0x2d),
+                    0x13 => Some(0x2b),
+                    _ => None,
+                };
+                if let Some(f) = frame {
+                    attach(f);
+                    redraw();
+                }
+                o = orig::thiscall0(0x0040_b990, this) as *const u8;
+            }
+        }
+        if rd::<u32>(this, 0xdc) != 0 {
+            let mut o = orig::thiscall0(0x0040_b9b0, this) as *const u8;
+            attach(0x2c);
+            let c3 = *(0x0044_1800usize as *const f64);
+            let k = *(0x0044_1808usize as *const f64);
+            let c300 = *(0x0044_1810usize as *const f64);
+            while !o.is_null() {
+                let y = (c300 - rd::<f64>(o, 0x18) * c3 * k) as i32;
+                let x = (rd::<f64>(o, 0x10) * c3 * k) as i32;
+                move_sprite_to(rd(this, 0x1c), x, y);
+                redraw();
+                o = orig::thiscall0(0x0040_b9d0, this) as *const u8;
+            }
+        }
+    }
+}
