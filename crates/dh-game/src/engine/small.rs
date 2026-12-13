@@ -4284,3 +4284,122 @@ pub unsafe extern "thiscall" fn scroll_by(this: *mut u8, dx: i32, dy: i32) -> u3
         orig::thiscall0(0x0041_a1f0, this)
     }
 }
+
+// --- batch 29 --------------------------------------------------------------------------
+
+/// 0x004171a0 (thiscall, ret 4): this scaled sprite's screen rectangle into `out`: position
+/// (field_1c, field_20) plus the current frame's size (field_74 + 4) times the scale
+/// (+0xf8), rounded.
+pub unsafe extern "thiscall" fn scaled_sprite_rect(this: *mut u8, out: *mut i32) {
+    unsafe {
+        if out.is_null() {
+            return;
+        }
+        *out = rd(this, 0x1c);
+        *out.add(1) = rd(this, 0x20);
+        let s: f64 = rd(this, 0xf8);
+        let f: *const u8 = rd(this, 0x74);
+        let r = f.add(4) as *const i32;
+        *out.add(2) = (((*r.add(2)).wrapping_sub(*r) as f64 * s + 0.5) as i32).wrapping_add(*out);
+        let f: *const u8 = rd(this, 0x74);
+        let r = f.add(4) as *const i32;
+        *out.add(3) = (((*r.add(3)).wrapping_sub(*r.add(1)) as f64 * s + 0.5) as i32).wrapping_add(*out.add(1));
+    }
+}
+
+/// 0x004026f0 (thiscall, ret 4): shows the compass frame for heading `h` (0..8) through
+/// 0x4027a0 (resource ids 0x9b..0xa2, 0 for 8); other values do nothing.
+pub unsafe extern "thiscall" fn compass_heading(this: *mut u8, h: u32) -> u32 {
+    const ID: [u32; 9] = [0x9b, 0xa1, 0xa0, 0x9f, 0x9e, 0x9c, 0xa2, 0x9d, 0];
+    match ID.get(h as usize) {
+        Some(&id) => unsafe { orig::thiscall1(0x0040_27a0, this, id) },
+        None => h,
+    }
+}
+
+/// 0x0040c250 (thiscall): like `nearest_object`, over the objects iterated with 0x40b930 /
+/// 0x40b950 whose kind (+0x28) is 0..4.
+pub unsafe extern "thiscall" fn nearest_animal(this: *mut u8) -> *mut u8 {
+    unsafe {
+        let mut best = 100000.0f64;
+        let mut found: *mut u8 = core::ptr::null_mut();
+        let mut o = orig::thiscall0(0x0040_b930, this) as *mut u8;
+        while !o.is_null() {
+            let k: i32 = rd(o, 0x28);
+            if (0..=4).contains(&k) {
+                let v: *const u8 = rd(this, 0x9c);
+                let dx = rd::<f64>(o, 0x10) - rd::<f64>(v, 0x10);
+                let dy = rd::<f64>(o, 0x18) - rd::<f64>(v, 0x18);
+                let d = (dx * dx + dy * dy).sqrt();
+                if d < best || d.is_nan() || best.is_nan() {
+                    best = d;
+                    found = o;
+                }
+            }
+            o = orig::thiscall0(0x0040_b950, this) as *mut u8;
+        }
+        found
+    }
+}
+
+/// 0x0040c6e0 (thiscall, ret 12): constructor: base 0x41f400, vtable 0x4418f8, app `a` in
+/// field_40, `b` in field_44, `c` in field_3c, field_48 = 0x44, field_38 = 1, field_4c = 3,
+/// the rest cleared, then 0x40ca00.
+pub unsafe extern "thiscall" fn ctor_40c6e0(this: *mut u8, a: u32, b: u32, c: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_f400, this);
+        wr(this, 0x40, a);
+        wr(this, 0x3c, c);
+        wr(this, 0x44, b);
+        wr(this, 0x48, 0x44u32);
+        wr(this, 0, 0x0044_18f8u32);
+        for o in [0x2c, 0x30, 0x34, 4, 0x10, 0x14, 0x24, 0x28, 0x54, 0x58, 0x70, 0x7c, 0x78, 0x5c, 0x80, 0x0c, 0x50, 8] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x38, 1u32);
+        wr(this, 0x4c, 3u32);
+        orig::thiscall0(0x0040_ca00, this);
+    }
+    this
+}
+
+/// 0x004104d0 (thiscall): opens the panel at field_48 (created with 0x40ec30 like
+/// `open_413ac0`), shows it, sets its view indicator (+0xa0) from the hunter's state
+/// (app field_40 -> field_04 -> +0xb8) and repaints it.
+pub unsafe extern "thiscall" fn open_4104d0(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x48) == 0 {
+            let p = orig::cdecl1(0x0043_31a5, 0xa4) as *mut u8;
+            let o = if p.is_null() {
+                0
+            } else {
+                let app: *const u8 = rd(this, 0x40);
+                ctor_40ec30(p, rd(app, 0x80), this as u32, rd(app, 0xa8), rd(app, 0x128)) as u32
+            };
+            wr(this, 0x48, o);
+        }
+        orig::thiscall1(0x0043_5daa, rd(this, 0x48), 1);
+        let p: *const u8 = rd(this, 0x48);
+        let app: *const u8 = rd(this, 0x40);
+        let h: *const u8 = rd(app, 4);
+        show_view_state(rd(p, 0xa0), rd(h, 0xb8));
+        let p: *const u8 = rd(this, 0x48);
+        let update: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a04));
+        update(rd(p, 0x1c))
+    }
+}
+
+/// 0x0040ece0 (thiscall): panel destructor: vtable 0x441b40, deletes the children at
+/// +0x90, +0x8c, +0x94, +0xa0, +0x98, +0x9c, then base 0x41a4a0.
+pub unsafe extern "thiscall" fn dtor_40ece0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1b40u32);
+        for o in [0x90, 0x8c, 0x94, 0xa0, 0x98, 0x9c] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        dtor_41a4a0(this)
+    }
+}
