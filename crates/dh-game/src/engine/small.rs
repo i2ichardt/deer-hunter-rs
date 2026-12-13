@@ -2867,7 +2867,7 @@ pub unsafe extern "thiscall" fn ctor_41e160(this: *mut u8) -> *mut u8 {
 
 /// 0x0041e630 (thiscall, ret 12): copies `count` colours from the BGRx table at field_50
 /// (starting `start` bytes in) to `dst` as PALETTEENTRY (red, green, blue, flags 0).
-pub unsafe extern "thiscall" fn palette_entries(this: *const u8, dst: *mut u8, start: i32, count: i32) {
+pub unsafe extern "thiscall" fn palette_entries(this: *const u8, start: i32, count: i32, dst: *mut u8) {
     unsafe {
         let base: *const u8 = rd(this, 0x50);
         if dst.is_null() || start < 0 || count < 1 || base.is_null() {
@@ -3135,4 +3135,133 @@ pub unsafe extern "thiscall" fn ctor_4179f0(this: *mut u8) -> *mut u8 {
         orig::thiscall0(0x0041_7960, this);
     }
     this
+}
+
+// --- batch 21 --------------------------------------------------------------------------
+
+/// 0x004036f0 (thiscall): destructor: vtable 0x441530; the vector members at +0x38 and +0x20
+/// (vtable 0x441548, base 0x420f30), the member at +8 (0x41e110), then base 0x420f30.
+pub unsafe extern "thiscall" fn dtor_4036f0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1530u32);
+        for o in [0x38, 0x20] {
+            wr(this, o, 0x0044_1548u32);
+            orig::thiscall0(0x0042_0f30, this.add(o));
+        }
+        orig::thiscall0(0x0041_e110, this.add(8));
+        orig::thiscall0(0x0042_0f30, this)
+    }
+}
+
+/// 0x00416190 (thiscall): when shown (field_04) with a source rectangle (field_0c), copies it
+/// into *field_10 and shrinks that on every side by `ftol(size * scale)` (double +0x20).
+pub unsafe extern "thiscall" fn shrink_rect(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 4) == 0 || rd::<u32>(this, 0x0c) == 0 {
+            return 0;
+        }
+        let copy: unsafe extern "system" fn(u32, u32) -> i32 = transmute(orig::import(0x0045_39ec));
+        copy(rd(this, 0x10), rd(this, 0x0c));
+        let r: *mut i32 = rd(this, 0x10);
+        let s: f64 = rd(this, 0x20);
+        let dx = ((*r.add(2) - *r) as f64 * s) as i32;
+        let dy = ((*r.add(3) - *r.add(1)) as f64 * s) as i32;
+        *r = (*r).wrapping_add(dx);
+        *r.add(2) = (*r.add(2)).wrapping_sub(dx);
+        *r.add(1) = (*r.add(1)).wrapping_add(dy);
+        *r.add(3) = (*r.add(3)).wrapping_sub(dy);
+        dy as u32
+    }
+}
+
+/// 0x0041ec00 (thiscall): destructor: vtable 0x442ab0, the four CString members at +0x10,
+/// +0x0c, +8, +4 (0x4361d2), then base 0x420f30.
+pub unsafe extern "thiscall" fn dtor_41ec00(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_2ab0u32);
+        for o in [0x10, 0x0c, 8, 4] {
+            orig::thiscall0(0x0043_61d2, this.add(o));
+        }
+        orig::thiscall0(0x0042_0f30, this)
+    }
+}
+
+/// Destructor shape: vtable, frees the block at field_48, deletes the window at field_44 if
+/// it is of runtime class 0x442388 (CObject::IsKindOf 0x435fe4), then base 0x41bd90.
+unsafe fn dtor_owned_wnd(this: *mut u8, vt: u32) -> u32 {
+    unsafe {
+        wr(this, 0, vt);
+        let p: u32 = rd(this, 0x48);
+        if p != 0 {
+            orig::cdecl1(0x0043_31e1, p);
+        }
+        let w: *mut u8 = rd(this, 0x44);
+        if !w.is_null() && orig::thiscall1(0x0043_5fe4, w, 0x0044_2388) != 0 {
+            let w: *mut u8 = rd(this, 0x44);
+            if !w.is_null() {
+                vdelete(w);
+            }
+        }
+        orig::thiscall0(0x0041_bd90, this)
+    }
+}
+/// 0x00402640 (thiscall): destructor: vtable 0x441258 (frees +0x48, owned window +0x44).
+pub unsafe extern "thiscall" fn dtor_402640(this: *mut u8) -> u32 { unsafe { dtor_owned_wnd(this, 0x0044_1258) } }
+/// 0x00415c40 (thiscall): destructor: vtable 0x442198 (frees +0x48, owned window +0x44).
+pub unsafe extern "thiscall" fn dtor_415c40(this: *mut u8) -> u32 { unsafe { dtor_owned_wnd(this, 0x0044_2198) } }
+
+/// 0x0040e9a0 (thiscall): opens this panel like 0x4140b0 (hunter at field_48), also clearing
+/// the hunter's field_a0 and field_60; shows it when 0x40d980 succeeds (field_40 = 1,
+/// show, 0x40e5d0, 0x435e13).
+pub unsafe extern "thiscall" fn open_40e9a0(this: *mut u8) -> u32 {
+    unsafe {
+        let w: *const u8 = rd(this, 0x48);
+        orig::thiscall0(0x0040_b3a0, rd(w, 8));
+        let w: *const u8 = rd(this, 0x48);
+        let p = orig::thiscall0(0x0040_b640, rd(w, 8)) as *mut u8;
+        wr(p, 0x8c, 0u32);
+        wr(p, 0x94, 0u32);
+        wr(p, 0x90, 0u32);
+        wr(p, 0x88, -1i32);
+        wr(p, 8, 0u32);
+        let w: *const u8 = rd(this, 0x48);
+        let h: *mut u8 = rd(w, 8);
+        wr(h, 0xa0, 0u32);
+        wr(this, 0x60, 0u32);
+        if orig::thiscall0(0x0040_d980, this) == 0 {
+            return 0;
+        }
+        wr(this, 0x40, 1u32);
+        orig::thiscall1(0x0043_5daa, this, 1);
+        orig::thiscall0(0x0040_e5d0, this);
+        orig::thiscall0(0x0043_5e13, this);
+    }
+    1
+}
+
+/// 0x0041ef00 (thiscall, ret 4): builds a GDI palette from bitmap `src` (colour count
+/// src+0x1c / 4, transparent index src+0x30 into field_0c): a LOGPALETTE (version 0x300) in
+/// field_08 filled by 0x41e630, then CreatePalette and CGdiObject::Attach (0x43813e).
+pub unsafe extern "thiscall" fn make_palette(this: *mut u8, src: *mut u8) -> u32 {
+    unsafe {
+        if src.is_null() {
+            return 0;
+        }
+        let n = rd::<u32>(src, 0x1c) >> 2;
+        if n == 0 {
+            return 0;
+        }
+        wr(this, 0x0c, rd::<u32>(src, 0x30));
+        let p = orig::cdecl1(0x0042_2950, n * 4 + 8) as *mut u8;
+        wr(this, 8, p as u32);
+        if p.is_null() {
+            return 0;
+        }
+        wr(p, 0, 0x300u16);
+        wr(p, 2, n as u16);
+        palette_entries(src, 0, n as i32, p.add(4));
+        let create: unsafe extern "system" fn(*const u8) -> u32 = transmute(orig::import(0x0045_36a0));
+        let h = create(rd(this, 8));
+        orig::thiscall1(0x0043_813e, this, h)
+    }
 }
