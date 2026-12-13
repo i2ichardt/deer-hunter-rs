@@ -335,6 +335,7 @@ pub fn ports() -> Vec<Port> {
         Port { addr: 0x004145f0, name: "show_trophy_backdrop", func: engine::small::show_trophy_backdrop as *const () },
         Port { addr: 0x004147d0, name: "free_parts_4147d0", func: engine::small::free_parts_4147d0 as *const () },
         Port { addr: 0x00414810, name: "clear_records", func: engine::small::clear_records as *const () },
+        Port { addr: 0x00414960, name: "save_trophy_score", func: engine::small::save_trophy_score as *const () },
         Port { addr: 0x00415630, name: "draw_trophy_room", func: engine::small::draw_trophy_room as *const () },
         Port { addr: 0x00415860, name: "trophy_room_wndproc", func: engine::small::trophy_room_wndproc as *const () },
         Port { addr: 0x00415a30, name: "open_415a30", func: engine::small::open_415a30 as *const () },

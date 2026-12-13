@@ -325,7 +325,7 @@ address,size,status,name,notes
 0x004145f0,469,ported,show_trophy_backdrop,(thiscall): shows the trophy room backdrop: loads bitmap resource 0x92
 0x004147d0,61,ported,free_parts_4147d0,"(thiscall): empties the object list at field_44 + 0xac, then deletes the"
 0x00414810,331,ported,clear_records,(thiscall): clears the trophy-room records (when field_44 is set): for each
-0x00414960,1253,todo,,
+0x00414960,2025,ported,save_trophy_score,(thiscall): records the trophy just taken (game field_14) in the top-five
 0x00414e45,751,junk,,not a function start (analysis leftover)
 0x00415150,246,todo,,
 0x00415246,255,junk,,not a function start (analysis leftover)

@@ -14917,3 +14917,109 @@ pub unsafe extern "thiscall" fn render_scope(this: *mut u8) {
         orig::thiscall0(0x0041_a3a0, view());
     }
 }
+
+// --- batch 95 --------------------------------------------------------------------------
+
+/// 0x00414960 (thiscall): records the trophy just taken (game field_14) in the top-five
+/// table kept in the app profile (sections First..Fifth, entries Name, Time, Info). Info
+/// packs the deer's points << 10 with flags: area 0xaa 4, 0xab 1, 0x8d 2; weapon 0x15
+/// 0x80, 0x16 0x100, 7 0x200; 0x40 / 0x10 / 0x20 when fields 1a0 / 1a4 / 19c are clear,
+/// 8 when field_1ac is set. Ranks compare Info & 0xfff0; the new entry goes at the first
+/// rank it reaches, lower ones shift down, field_5c gets the rank (1-5). Then the window
+/// is updated; returns 1 when the trophy made the table.
+pub unsafe extern "thiscall" fn save_trophy_score(this: *mut u8) -> u32 {
+    unsafe {
+        let game: *const u8 = rd(this, 0x44);
+        if game.is_null() || rd::<u32>(game, 0x14) == 0 {
+            return 0;
+        }
+        let mut ct = [0u32; 2];
+        let now: unsafe extern "system" fn(*mut u32) -> *mut u32 = transmute(0x0043_16cdusize);
+        now(ct.as_mut_ptr());
+        let time = ct[0];
+        let mut names = [0u32; 5];
+        for n in names.iter_mut() {
+            orig::thiscall0(0x0043_6087, n as *mut u32 as *mut u8);
+        }
+        let game: *const u8 = rd(this, 0x44);
+        let mut info: u32 = rd::<u32>(rd::<*const u8>(game, 0x14), 0x60) << 10;
+        let area: u32 = rd(game, 0x20);
+        let weapon: u32 = rd(game, 0x1a8);
+        if area == 0xaa {
+            info |= 4;
+        }
+        if area == 0xab {
+            info |= 1;
+        }
+        if weapon == 0x15 {
+            info |= 0x80;
+        }
+        if area == 0x8d {
+            info |= 2;
+        }
+        if rd::<u32>(game, 0x1a0) == 0 {
+            info |= 0x40;
+        }
+        if weapon == 0x16 {
+            info |= 0x100;
+        }
+        if rd::<u32>(game, 0x1a4) == 0 {
+            info |= 0x10;
+        }
+        if rd::<u32>(game, 0x19c) == 0 {
+            info |= 0x20;
+        }
+        if rd::<u32>(game, 0x1ac) != 0 {
+            info |= 8;
+        }
+        if weapon == 7 {
+            info |= 0x200;
+        }
+        const RANK: [u32; 5] = [0x0044_b390, 0x0044_b378, 0x0044_b370, 0x0044_b368, 0x0044_b360];
+        const NAME: u32 = 0x0044_b1fc;
+        const TIME: u32 = 0x0044_b388;
+        const INFO: u32 = 0x0044_b380;
+        let app = || rd::<*mut u8>(this, 0x48);
+        let get_int = |sec: u32, key: u32| orig::thiscall3(0x0043_c7ff, app(), sec, key, 0);
+        let mut times = [0u32; 5];
+        for (k, &sec) in RANK.iter().enumerate() {
+            times[k] = get_int(sec, TIME);
+        }
+        let mut infos = [0u32; 5];
+        for (k, &sec) in RANK.iter().enumerate() {
+            infos[k] = get_int(sec, INFO);
+        }
+        for (k, &sec) in RANK.iter().enumerate() {
+            let mut tmp = 0u32;
+            orig::thiscall4(0x0043_c86b, app(), &mut tmp as *mut u32 as u32, sec, NAME, 0);
+            orig::thiscall1(0x0043_6286, &mut names[k] as *mut u32 as *mut u8, &tmp as *const u32 as u32);
+            orig::thiscall0(0x0043_61d2, &mut tmp as *mut u32 as *mut u8);
+        }
+        let write_str = |sec: u32, key: u32, v: u32| orig::thiscall3(0x0043_9d27, app(), sec, key, v);
+        let write_int = |sec: u32, key: u32, v: u32| orig::thiscall3(0x0043_9cb2, app(), sec, key, v);
+        let key = info & 0xfff0;
+        let rank = (0..5).find(|&k| !((key as i32) < ((infos[k] & 0xfff0) as i32)));
+        let saved = if let Some(k) = rank {
+            let sec = RANK[k];
+            write_str(sec, NAME, rd(rd::<*const u8>(this, 0x44), 0x198));
+            write_int(sec, TIME, time);
+            write_int(sec, INFO, info);
+            for j in k..4 {
+                let sec = RANK[j + 1];
+                write_str(sec, NAME, names[j]);
+                write_int(sec, TIME, times[j]);
+                write_int(sec, INFO, infos[j]);
+            }
+            wr(this, 0x5c, k as u32 + 1);
+            1
+        } else {
+            0
+        };
+        let update: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_3a04));
+        update(rd(this, 0x1c));
+        for n in names.iter_mut() {
+            orig::thiscall0(0x0043_61d2, n as *mut u32 as *mut u8);
+        }
+        saved
+    }
+}
