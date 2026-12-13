@@ -179,8 +179,8 @@ address,size,status,name,notes
 0x0040b660,217,todo,,
 0x0040b740,16,ported,member0c_4362d5,"(thiscall, ret 4): `(this + 0x0c)->fn_4362d5(a)` (MFC member at +0x0c)."
 0x0040b750,30,ported,sdd_0040b750,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40b770,"
-0x0040b770,156,todo,,
-0x0040b810,156,todo,,
+0x0040b770,156,ported,dtor_40b770,"(thiscall): destructor: vtable 0x441838, deletes field_1c, clears (0x40b8b0),"
+0x0040b810,156,ported,start_hunt,"(thiscall, ret 4): starts a hunt on `area`: clears the state, loads it"
 0x0040b8b0,118,ported,delete_lists_40b8b0,"(thiscall): deletes every object in the three lists at +0x2c, +0x4c, +0x6c."
 0x0040b930,22,ported,list48_first,(thiscall): first item of the list at field_50 (cursor field_48).
 0x0040b950,19,ported,list48_next,(thiscall): next item of the list iterated with cursor field_48.
@@ -401,7 +401,7 @@ address,size,status,name,notes
 0x00417ee0,111,ported,sprite_rect,"(thiscall, ret 4): this sprite's screen rectangle: top-left (field_1c, field_20)"
 0x00417f50,64,ported,load_frames,"(thiscall, ret 8): empties the frame list, loads frames `a` from `src`"
 0x00417f90,70,ported,load_frame,"(thiscall, ret 8): empties the frame list, loads one frame `a` from `src` into"
-0x00417fe0,155,todo,,
+0x00417fe0,155,ported,move_sprite_to,"(thiscall, ret 8): moves this sprite so its hot spot (field_2c, field_30) is at"
 0x00418080,18,ported,fwd_417fe0,"(thiscall, ret 8): forwards to 0x417fe0 with the same `this` and arguments."
 0x004180a0,36,ported,set_24_notify,"(thiscall, ret 4): `if (field_24 != a) { field_24 = a; if (field_18)"
 0x004180d0,17,ported,set_2c_30,"(thiscall, ret 8): `this->field_2c = a; this->field_30 = b` (a size)."
@@ -536,11 +536,11 @@ address,size,status,name,notes
 0x0041ca00,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442810 (MFC GetRuntimeClass).
 0x0041ca10,365,todo,,
 0x0041cb80,30,ported,sdd_0041cb80,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41cba0,"
-0x0041cba0,155,todo,,
+0x0041cba0,155,ported,dtor_display,"(thiscall): display destructor: vtable 0x442828, field_380 = 0, shuts down"
 0x0041cc40,139,ported,shutdown_display,"(thiscall): shuts the display down: 0x41d970, deletes the three surfaces at"
 0x0041ccd0,711,todo,,
-0x0041cfa0,154,todo,,
-0x0041d040,154,todo,,
+0x0041cfa0,154,ported,add_dirty_338,"(thiscall, ret 4): adds `rc` to the dirty list at field_338 (see `add_dirty_rect`)."
+0x0041d040,154,ported,add_dirty_33c,"(thiscall, ret 4): adds `rc` to the dirty list at field_33c (see `add_dirty_rect`)."
 0x0041d0e0,108,ported,drain_queue,(thiscall): drains the queue (CPtrList at field_33c) while running (field_380)
 0x0041d150,45,ported,free_all_33c,(thiscall): frees every block in the list at field_33c.
 0x0041d180,45,ported,free_all_338,(thiscall): frees every block in the list at field_338.

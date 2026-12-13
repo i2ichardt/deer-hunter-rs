@@ -3824,3 +3824,140 @@ pub unsafe extern "thiscall" fn dtor_41a4a0(this: *mut u8) -> u32 {
         orig::thiscall0(0x0041_bd90, this)
     }
 }
+
+// --- batch 26 --------------------------------------------------------------------------
+
+/// Adds `rc` to the dirty-rectangle list at `this + off`: merged (UnionRect) into the first
+/// rectangle it overlaps (IntersectRect), otherwise copied to a new 16-byte node at the head.
+unsafe fn add_dirty_rect(this: *mut u8, off: usize, rc: *const i32) {
+    unsafe {
+        let list: *mut u8 = rd(this, off);
+        if list.is_null() || rc.is_null() {
+            return;
+        }
+        if rd::<u32>(list, 0x0c) != 0 {
+            let inter: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
+            let mut node: *const u8 = rd(list, 4);
+            while !node.is_null() {
+                let r: *mut i32 = rd(node, 8);
+                node = rd(node, 0);
+                let mut tmp = [0i32; 4];
+                if inter(tmp.as_mut_ptr(), r, rc) != 0 {
+                    let union: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_39dc));
+                    union(r, r, rc);
+                    return;
+                }
+            }
+        }
+        let p = orig::cdecl1(0x0043_31a5, 0x10) as *mut i32;
+        core::ptr::copy_nonoverlapping(rc, p, 4);
+        orig::thiscall1(0x0043_187e, rd(this, off), p as u32);
+    }
+}
+/// 0x0041cfa0 (thiscall, ret 4): adds `rc` to the dirty list at field_338 (see `add_dirty_rect`).
+pub unsafe extern "thiscall" fn add_dirty_338(this: *mut u8, rc: *const i32) { unsafe { add_dirty_rect(this, 0x338, rc) } }
+/// 0x0041d040 (thiscall, ret 4): adds `rc` to the dirty list at field_33c (see `add_dirty_rect`).
+pub unsafe extern "thiscall" fn add_dirty_33c(this: *mut u8, rc: *const i32) { unsafe { add_dirty_rect(this, 0x33c, rc) } }
+
+/// 0x00417fe0 (thiscall, ret 8): moves this sprite so its hot spot (field_2c, field_30) is at
+/// (x, y): marks the old and new rectangles dirty on the screen field_8c and tells the
+/// listener field_18 (vfunc_14(this, 2, old, new)); nothing when it is already there.
+pub unsafe extern "thiscall" fn move_sprite_to(this: *mut u8, x: i32, y: i32) {
+    unsafe {
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        let mut old = [0i32; 4];
+        get(this, old.as_mut_ptr());
+        let scr: *mut u8 = rd(this, 0x8c);
+        if !scr.is_null() {
+            mark_dirty(scr, old.as_mut_ptr(), 0);
+        }
+        let hx: i32 = rd(this, 0x2c);
+        let hy: i32 = rd(this, 0x30);
+        if rd::<i32>(this, 0x1c).wrapping_add(hx) == x && rd::<i32>(this, 0x20).wrapping_add(hy) == y {
+            return;
+        }
+        wr(this, 0x1c, x.wrapping_sub(hx));
+        wr(this, 0x20, y.wrapping_sub(rd(this, 0x30)));
+        let mut new = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, new.as_mut_ptr());
+        let scr: *mut u8 = rd(this, 0x8c);
+        if !scr.is_null() {
+            mark_dirty(scr, new.as_mut_ptr(), 0);
+        }
+        let l: *mut u8 = rd(this, 0x18);
+        if !l.is_null() {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut i32, *mut i32) -> u32 = transmute(vfn(l, 0x14));
+            f(l, this, 2, old.as_mut_ptr(), new.as_mut_ptr());
+        }
+    }
+}
+
+/// 0x0041cba0 (thiscall): display destructor: vtable 0x442828, field_380 = 0, shuts down
+/// (0x41cc40), frees the dirty lists (0x41d180, 0x41d150), destroys the lists at +0x31c and
+/// +0x300, then base 0x420f30.
+pub unsafe extern "thiscall" fn dtor_display(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_2828u32);
+        wr(this, 0x380, 0u32);
+        shutdown_display(this);
+        if rd::<u32>(this, 0x338) != 0 {
+            orig::thiscall0(0x0041_d180, this);
+        }
+        if rd::<u32>(this, 0x33c) != 0 {
+            orig::thiscall0(0x0041_d150, this);
+        }
+        orig::thiscall0(0x0043_1832, this.add(0x31c));
+        orig::thiscall0(0x0043_1832, this.add(0x300));
+        orig::thiscall0(0x0042_0f30, this)
+    }
+}
+
+/// 0x0040b770 (thiscall): destructor: vtable 0x441838, deletes field_1c, clears (0x40b8b0),
+/// the vector at +0xa0, the lists at +0x6c, +0x4c, +0x2c, then base 0x41f300.
+pub unsafe extern "thiscall" fn dtor_40b770(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1838u32);
+        let p: *mut u8 = rd(this, 0x1c);
+        if !p.is_null() {
+            vdelete(p);
+        }
+        orig::thiscall0(0x0040_b8b0, this);
+        wr(this, 0xa0, 0x0044_1548u32);
+        orig::thiscall0(0x0042_0f30, this.add(0xa0));
+        for o in [0x6c, 0x4c, 0x2c] {
+            orig::thiscall0(0x0043_1832, this.add(o));
+        }
+        orig::thiscall0(0x0041_f300, this)
+    }
+}
+
+/// 0x0040b810 (thiscall, ret 4): starts a hunt on `area`: clears the state, loads it
+/// (0x40ba20, 0 on failure), stamps the start time (timeGetTime into field_c8, minus one in
+/// field_cc), links into the view field_9c (+0x94, 0x40ace0), 0x40c0a0, zeroes field_a8 and
+/// field_ac, sets the double at +0xb0 to 1.0 and field_b8 to rand() % 9.
+pub unsafe extern "thiscall" fn start_hunt(this: *mut u8, area: u32) -> u32 {
+    unsafe {
+        wr(this, 0xdc, 0u32);
+        wr(this, 0xe0, 0u32);
+        wr(this, 0xd8, 0u32);
+        orig::thiscall0(0x0040_b8b0, this);
+        if orig::thiscall1(0x0040_ba20, this, area) == 0 {
+            return 0;
+        }
+        let now: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
+        let t = now();
+        wr(this, 0xc8, t);
+        wr(this, 0xcc, t.wrapping_sub(1));
+        let v: *mut u8 = rd(this, 0x9c);
+        wr(v, 0x94, this as u32);
+        orig::thiscall0(0x0040_ace0, rd(this, 0x9c));
+        orig::thiscall0(0x0040_c0a0, this);
+        wr(this, 0xa8, 0u32);
+        wr(this, 0xb0, 0u32);
+        wr(this, 0xac, 0u32);
+        wr(this, 0xb4, 0x3ff0_0000u32);
+        wr(this, 0xb8, crt_rand() % 9);
+    }
+    1
+}
