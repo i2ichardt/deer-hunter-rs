@@ -5918,3 +5918,75 @@ pub unsafe extern "thiscall" fn apply_palette(this: *mut u8, s: *mut u8) -> i32 
         f(surf, 8, ck.as_ptr())
     }
 }
+
+// --- batch 41 --------------------------------------------------------------------------
+
+/// 0x00418f30 (thiscall): builds the music stream's buffers: sizes the array at +0x14 to
+/// field_28, takes a private copy of the field_28 data pointers at field_08 and makes a
+/// 0x30-byte buffer for each (0x420c60(device field_04, data, format field_10, 0xe2)) into
+/// the array (+0x18); 0 when out of memory or a buffer fails.
+pub unsafe extern "thiscall" fn make_stream_buffers(this: *mut u8) -> u32 {
+    unsafe {
+        let n: i32 = rd(this, 0x28);
+        orig::thiscall2(0x0043_1e1c, this.add(0x14), n as u32, u32::MAX);
+        let bytes = (n as u32).wrapping_shl(2);
+        let p = orig::cdecl1(0x0043_31a5, bytes) as *mut u8;
+        if p.is_null() {
+            return 0;
+        }
+        core::ptr::copy(rd::<*const u8>(this, 8), p, bytes as usize);
+        wr(this, 8, p as u32);
+        let mut i = 0;
+        while i < rd::<i32>(this, 0x28) {
+            let m = orig::cdecl1(0x0043_31a5, 0x30) as *mut u8;
+            let b = if m.is_null() {
+                0
+            } else {
+                let data: *const u32 = rd(this, 8);
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32) -> u32 = transmute(0x0042_0c60usize);
+                f(m, rd(this, 4), *data.add(i as usize), rd(this, 0x10), 0xe2)
+            };
+            if b == 0 {
+                return 0;
+            }
+            let arr: *mut u32 = rd(this, 0x18);
+            *arr.add(i as usize) = b;
+            i += 1;
+        }
+    }
+    1
+}
+
+/// 0x0041e7c0 (thiscall, ret 8): looks up image `id` in the list at field_38 and, when
+/// found, fills a new 0x20-byte frame record (0x420af0: id, hot spot +0x10c/+0x110, rect
+/// from +0xfc/+0x100 sized +0x104/+0x108). The record is not kept (as shipped); 1 when
+/// found, else 0.
+pub unsafe extern "thiscall" fn probe_image(this: *mut u8, id: i32, _b: u32) -> u32 {
+    unsafe {
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        let mut r = [0i32; 4];
+        set(r.as_mut_ptr(), 0, 0, 0, 0);
+        let mut node: *const u8 = rd(this, 0x38);
+        while !node.is_null() {
+            let img: *const u8 = rd(node, 8);
+            node = rd(node, 0);
+            if rd::<i32>(img, 0xe8) != id {
+                continue;
+            }
+            let p = orig::cdecl1(0x0043_31a5, 0x20) as *mut u8;
+            let f = if p.is_null() { p } else { orig::thiscall0(0x0042_0af0, p) as *mut u8 };
+            if f.is_null() {
+                return 1;
+            }
+            wr(f, 0x14, rd::<u32>(img, 0xe8));
+            wr(f, 0x18, rd::<u32>(img, 0x10c));
+            wr(f, 0x1c, rd::<u32>(img, 0x110));
+            let x: i32 = rd(img, 0xfc);
+            let y: i32 = rd(img, 0x100);
+            r = [x, y, rd::<i32>(img, 0x104).wrapping_add(x), rd::<i32>(img, 0x108).wrapping_add(y)];
+            core::ptr::copy_nonoverlapping(r.as_ptr(), f.add(4) as *mut i32, 4);
+            return 1;
+        }
+        0
+    }
+}

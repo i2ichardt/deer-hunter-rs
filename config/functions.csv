@@ -424,7 +424,7 @@ address,size,status,name,notes
 0x00418d50,108,ported,dtor_418d50,"(thiscall): destructor: vtable 0x442488, releases its COM object (0x4194d0),"
 0x00418dc0,221,ported,open_dsound,"(thiscall): opens DirectSound for the music stream (Windows 9x only, else"
 0x00418ea0,138,ported,start_stream,"(thiscall, ret 24): starts streaming sound `data` (length `len`, arg 5 into"
-0x00418f30,246,todo,,
+0x00418f30,246,ported,make_stream_buffers,(thiscall): builds the music stream's buffers: sizes the array at +0x14 to
 0x00419030,88,ported,sound_play,"(thiscall, ret 8): when the bank is loaded and enabled (field_38, field_34),"
 0x00419090,162,ported,play_from_bank,"(thiscall, ret 16): plays sound `id` from bank `kind` (0: 0x4191e0, 1"
 0x00419140,80,ported,select_419140,"(thiscall, ret 4): IDirectSoundBuffer::Stop on sound `id`."
@@ -577,7 +577,7 @@ address,size,status,name,notes
 0x0041e5a0,142,ported,image_pixel,"(thiscall, ret 12): pixel (palette index) at (x, y) of the image with id `id`"
 0x0041e630,112,ported,palette_entries,"(thiscall, ret 12): copies `count` colours from the BGRx table at field_50"
 0x0041e6a0,288,todo,,
-0x0041e7c0,246,todo,,
+0x0041e7c0,246,ported,probe_image,"(thiscall, ret 8): looks up image `id` in the list at field_38 and, when"
 0x0041e8c0,30,ported,sdd_0041e8c0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x417aa0,"
 0x0041e8e0,30,ported,sdd_0041e8e0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x420f30,"
 0x0041e900,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442a08 (MFC GetRuntimeClass).
