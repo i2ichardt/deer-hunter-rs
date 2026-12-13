@@ -7614,3 +7614,195 @@ pub unsafe extern "thiscall" fn load_settings(this: *mut u8) {
         wr(this, 0x20, match map { 1 => 0x8du32, 2 => 0xaa, 3 => 0x8b, _ => 0xab });
     }
 }
+
+// --- batch 56 --------------------------------------------------------------------------
+
+/// 0x0040fb40 (thiscall, ret 8): drag step on the map (unless field_6c): redraws the map
+/// view and markers, draws the drag line from the start point (field_78/7c) to (x, y)
+/// through a GDI DC on the back buffer (retrying while the surface is still drawing),
+/// keeps (x, y) in field_70/74, moves the hunter marker (field_4c, 0x418080) there in view
+/// coordinates and flips.
+pub unsafe extern "thiscall" fn map_drag_step(this: *mut u8, x: i32, y: i32) {
+    unsafe {
+        if rd::<u32>(this, 0x6c) != 0 {
+            return;
+        }
+        let mut rc = [0i32; 4];
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        set(rc.as_mut_ptr(), rd(this, 0x78), rd(this, 0x7c), rd(this, 0x70), rd(this, 0x74));
+        orig::thiscall0(0x0043_9f39, rc.as_mut_ptr() as *mut u8);
+        rc[3] += 1;
+        rc[2] += 1;
+        let m: *mut u8 = rd(this, 0x4c);
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(m, 0x30));
+        get(m, rc.as_mut_ptr());
+        let o: *const u8 = rd(this, 0x40);
+        draw_view(rd(o, 0x118));
+        let o: *const u8 = rd(this, 0x40);
+        draw_map_markers(rd(o, 4));
+        let back = || {
+            let o: *const u8 = rd(this, 0x40);
+            let d: *const u8 = rd(o, 0x80);
+            rd::<*mut u8>(d, 0x2e8)
+        };
+        let mut hdc: u32 = 0;
+        let mut hr;
+        loop {
+            hr = orig::thiscall1(0x0041_c6a0, back(), &mut hdc as *mut u32 as u32);
+            if hr != 0x8876_021c {
+                break;
+            }
+        }
+        if hr == 0 {
+            let from: unsafe extern "system" fn(u32) -> *mut u8 = transmute(0x0043_7a13usize);
+            let dc = from(hdc);
+            let rop: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(dc, 0x2c));
+            rop(dc, 4);
+            let mut pt = [0i32; 2];
+            orig::thiscall3(0x0043_7eb6, dc, pt.as_mut_ptr() as u32, rd(this, 0x78), rd(this, 0x7c));
+            orig::thiscall2(0x0043_7f02, dc, x as u32, y as u32);
+            orig::thiscall1(0x0041_c6c0, back(), hdc);
+        }
+        wr(this, 0x70, x);
+        wr(this, 0x74, y);
+        let o: *const u8 = rd(this, 0x40);
+        orig::thiscall1(0x0041_99f0, rd(o, 0x118), rc.as_mut_ptr() as u32);
+        orig::thiscall2(0x0041_8080, rd(this, 0x4c), (x - rc[0]) as u32, (y - rc[1]) as u32);
+        let m: *mut u8 = rd(this, 0x4c);
+        let f84: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(m, 0x84));
+        f84(m);
+        let o: *const u8 = rd(this, 0x40);
+        let d: *const u8 = rd(o, 0x80);
+        orig::thiscall0(0x0041_c5b0, rd(d, 0x2e4));
+    }
+}
+
+/// 0x0041c260 (thiscall, ret 12): builds this surface from bitmap `bmp` on display `disp`:
+/// an off-screen surface of the bitmap's size (made once in video memory and again, which
+/// is the one kept, in system memory, as shipped), its IDirectDrawSurface2 (field_08), the
+/// bitmap's transparent index as colour key when `keyed`, then copies the pixels in
+/// (0x41c910, 0x41c4d0); 1, or 0 on failure with the fields cleared.
+pub unsafe extern "thiscall" fn surface_from_bitmap(this: *mut u8, disp: *mut u8, bmp: *mut u8, keyed: u32) -> u32 {
+    unsafe {
+        if disp.is_null() || rd::<u32>(disp, 8) == 0 {
+            return 0;
+        }
+        wr(this, 0x24, disp as u32);
+        if bmp.is_null() {
+            return 0;
+        }
+        let mut sd = [0u32; 27];
+        sd[0] = 0x6c;
+        sd[1] = 7;
+        wr(this, 0x28, 0x40u32);
+        sd[0x68 / 4] = 0x4040;
+        let w = orig::thiscall0(0x0041_c930, bmp);
+        sd[3] = w;
+        wr(this, 0x14, w);
+        let h = orig::thiscall0(0x0041_c940, bmp);
+        sd[2] = h;
+        wr(this, 0x18, h);
+        let create = |sd: *mut u32| -> i32 {
+            let d: *const u8 = rd(this, 0x24);
+            let dd: *mut u8 = rd(d, 8);
+            let f: unsafe extern "system" fn(*mut u8, *mut u32, *mut u8, u32) -> i32 = transmute(vfn(dd, 0x18));
+            f(dd, sd, this.add(4), 0)
+        };
+        create(sd.as_mut_ptr());
+        sd[0x68 / 4] = rd::<u32>(this, 0x28) | 0x800;
+        let hr = create(sd.as_mut_ptr());
+        if hr != 0 {
+            dd_error(rd(this, 0x24), hr);
+            for o in [0x28, 0x18, 0x14, 4] {
+                wr(this, o, 0u32);
+            }
+            return 0;
+        }
+        let s: *mut u8 = rd(this, 4);
+        let qi: unsafe extern "system" fn(*mut u8, u32, *mut u8) -> i32 = transmute(vfn(s, 0));
+        if qi(s, 0x0044_5f18, this.add(8)) != 0 {
+            wr(this, 8, 0u32);
+            let s: *mut u8 = rd(this, 4);
+            let rel: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(s, 8));
+            rel(s);
+            for o in [4, 0x28, 0x18, 0x14] {
+                wr(this, o, 0u32);
+            }
+            return 0;
+        }
+        wr(this, 0x0c, bmp as u32);
+        if keyed != 0 {
+            let key = orig::thiscall0(0x0041_c9d0, bmp);
+            wr(this, 0x20, key);
+            let s2: *mut u8 = rd(this, 8);
+            if !s2.is_null() {
+                let ck: [u32; 2] = [key, key];
+                let f: unsafe extern "system" fn(*mut u8, u32, *const u32) -> i32 = transmute(vfn(s2, 0x74));
+                f(s2, 8, ck.as_ptr());
+            }
+        }
+        orig::thiscall3(0x0041_c910, rd(this, 0x0c), this as u32, 0, 0);
+        orig::thiscall0(0x0041_c4d0, this);
+    }
+    1
+}
+
+/// 0x00420380 (thiscall, ret 8): loads an 8-bit uncompressed DIB from RT_BITMAP resource
+/// `id` of `module`: the 0x428-byte header and palette into a new block (field_0c) and the
+/// pixels (biSizeImage, or computed from 4-byte aligned rows) into another (field_10),
+/// freeing the old ones (the bits only when owned, field_14); 1, or 0 on failure.
+pub unsafe extern "thiscall" fn load_dib_res(this: *mut u8, id: u32, module: u32) -> u32 {
+    unsafe {
+        let find: unsafe extern "system" fn(u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3878));
+        let res = find(module, id & 0xffff, 2);
+        if res == 0 {
+            return 0;
+        }
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3874));
+        let h = load(module, res);
+        if h == 0 {
+            return 0;
+        }
+        let lock: unsafe extern "system" fn(u32) -> *const u8 = transmute(orig::import(0x0045_3860));
+        let p = lock(h);
+        if p.is_null() {
+            return 0;
+        }
+        let mut hdr = [0u32; 10];
+        core::ptr::copy_nonoverlapping(p, hdr.as_mut_ptr() as *mut u8, 0x28);
+        let hb = hdr.as_mut_ptr() as *mut u8;
+        if hdr[0] != 0x28 || rd::<u16>(hb, 0x0e) != 8 || hdr[4] != 0 {
+            return 0;
+        }
+        orig::cdecl1(0x0042_0500, hb as u32);
+        let mut size = hdr[5];
+        if size == 0 {
+            let ht = (hdr[2] as i32).wrapping_abs();
+            size = ((hdr[1] as i32 + 3) & !3).wrapping_mul(ht) as u32;
+        }
+        let bi = orig::cdecl1(0x0042_2950, 0x428) as *mut u8;
+        if bi.is_null() {
+            return 0;
+        }
+        core::ptr::copy_nonoverlapping(p, bi, 0x428);
+        let bits = orig::cdecl1(0x0042_2950, size) as *mut u8;
+        if bits.is_null() {
+            orig::cdecl1(0x0042_28e0, bi as u32);
+            return 0;
+        }
+        core::ptr::copy_nonoverlapping(p.add(0x428), bits, size as usize);
+        let old: u32 = rd(this, 0x0c);
+        if old != 0 {
+            orig::cdecl1(0x0042_28e0, old);
+        }
+        wr(this, 0x0c, bi as u32);
+        if rd::<u32>(this, 0x14) != 0 {
+            let ob: u32 = rd(this, 0x10);
+            if ob != 0 {
+                orig::cdecl1(0x0042_28e0, ob);
+            }
+        }
+        wr(this, 0x10, bits as u32);
+    }
+    1
+}

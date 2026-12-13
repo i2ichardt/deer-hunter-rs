@@ -253,7 +253,7 @@ address,size,status,name,notes
 0x0040f670,856,todo,,
 0x0040f9d0,48,ported,show_state_40f9d0,(thiscall): `v = field_40->field_04->fn_40bfc0(); field_50->fn_418130(v == 25 ? 0
 0x0040fa00,307,ported,begin_map_drag,"(thiscall, ret 8): starts dragging the hunter marker on the map when (x, y)"
-0x0040fb40,357,todo,,
+0x0040fb40,357,ported,map_drag_step,"(thiscall, ret 8): drag step on the map (unless field_6c): redraws the map"
 0x0040fcb0,596,todo,,
 0x0040ff10,272,ported,end_map_drag,(thiscall): ends a drag on the map (unless field_6c): redraws the map view
 0x00410020,1191,todo,,
@@ -505,7 +505,7 @@ address,size,status,name,notes
 0x0041bf70,92,ported,ctor_41bf70,"(thiscall, ret 8): constructor: base 0x41e140, vtable 0x4427c8, reset"
 0x0041bfd0,201,ported,dtor_surface,(thiscall): surface destructor: vtable 0x4427c8; detaches and releases the
 0x0041c0a0,433,todo,,
-0x0041c260,358,todo,,
+0x0041c260,358,ported,surface_from_bitmap,"(thiscall, ret 12): builds this surface from bitmap `bmp` on display `disp`"
 0x0041c3d0,127,ported,create_from_bitmap,"(thiscall, ret 8): creates this surface like bitmap `src` (0x41c0a0(a, width"
 0x0041c450,116,ported,attach_back_buffer,"(thiscall, ret 4): attaches to the back buffer of primary surface object `src`"
 0x0041c4d0,102,ported,read_surface_desc,(thiscall): reads this surface's description (IDirectDrawSurface
@@ -654,7 +654,7 @@ address,size,status,name,notes
 0x00420050,57,ported,dtor_420050,"(thiscall): destructor: vtable 0x442ed0; frees field_0c, and field_10 when it"
 0x00420090,231,ported,create_dib8,"(thiscall, ret 8): makes this an empty `w` x `h` 8-bit DIB: frees the old"
 0x00420180,501,todo,,
-0x00420380,360,todo,,
+0x00420380,360,ported,load_dib_res,"(thiscall, ret 8): loads an 8-bit uncompressed DIB from RT_BITMAP resource"
 0x004204f0,13,ported,fwd_420500,(thiscall): `fn_420500(this->field_0c)` (cdecl).
 0x00420500,96,ported,dib_colors,(cdecl): number of palette colours of a DIB header: from its bit count
 0x00420560,13,ported,not_twelve,(cdecl): returns `*p != 12`.
