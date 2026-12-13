@@ -6516,3 +6516,78 @@ pub unsafe extern "thiscall" fn open_panel_4029a0(this: *mut u8, a: u32, b: u32,
     }
     1
 }
+
+// --- batch 47 --------------------------------------------------------------------------
+
+/// Shared body of the full-screen panel openers (0x40eb00, 0x4123b0): background image
+/// from bitmap resource 0x9d at field_90, its sprite at field_8c, the window
+/// (0x41a540(a, b, (0, 425, 640, 480), 1, 0)), the background sprite as field_4c, then the
+/// panel's own setup `setup(a, c, d)`.
+unsafe fn open_fullscreen(this: *mut u8, a: u32, b: u32, c: u32, d: u32, setup: u32) -> u32 {
+    unsafe {
+        let rc: [i32; 4] = [0, 0x1a9, 0x280, 0x1e0];
+        let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+        let img = if m.is_null() { 0 } else { orig::thiscall0(0x0041_c750, m) };
+        wr(this, 0x90, img);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let ms = state();
+        load_bitmap_res(rd(this, 0x90), 0x9d, rd(ms, 8));
+        orig::thiscall1(0x0041_c9b0, rd(this, 0x90), 1);
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        let s = if m.is_null() { 0 } else { orig::thiscall3(0x0041_bf00, m, a, rd(this, 0x90), 0) };
+        wr(this, 0x8c, s);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, *const i32, u32, u32) -> u32 = transmute(0x0041_a540usize);
+        create(this, a, b, rc.as_ptr(), 1, 0);
+        let s: u32 = rd(this, 0x8c);
+        if s != 0 {
+            wr(this, 0x4c, s);
+        }
+        orig::thiscall3(setup, this, a, c, d);
+    }
+    1
+}
+
+/// 0x0040eb00 (thiscall, ret 16): opens the full-screen panel set up by 0x40f010.
+pub unsafe extern "thiscall" fn open_panel_40eb00(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> u32 {
+    unsafe { open_fullscreen(this, a, b, c, d, 0x0040_f010) }
+}
+
+/// 0x004123b0 (thiscall, ret 16): opens the full-screen panel set up by 0x4128d0.
+pub unsafe extern "thiscall" fn open_panel_4123b0(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> u32 {
+    unsafe { open_fullscreen(this, a, b, c, d, 0x0041_28d0) }
+}
+
+/// 0x00405cc0 (cdecl): loads the deer art: remembers the app (global 0x44f6ec), makes the
+/// image bank (0x41e160) at global 0x44f6f4, fills it from resource 0x97 of "deer.dll"
+/// (0x41e290) and builds the deer sprite (0x41bf70(app display, bank)) at global 0x44f6f0.
+/// Without the DLL or the resource both globals are cleared.
+pub unsafe extern "C" fn load_deer_art(app: *mut u8) {
+    unsafe {
+        *(0x0044_f6ecusize as *mut *mut u8) = app;
+        let bank_g = 0x0044_f6f4usize as *mut u32;
+        let sprite_g = 0x0044_f6f0usize as *mut u32;
+        let m = orig::cdecl1(0x0043_31a5, 0x54) as *mut u8;
+        *bank_g = if m.is_null() { 0 } else { orig::thiscall0(0x0041_e160, m) };
+        let load: unsafe extern "system" fn(*const u8) -> u32 = transmute(orig::import(0x0045_386c));
+        let h = load(0x0044_b108 as *const u8);
+        let ok = h != 0 && orig::thiscall2(0x0041_e290, *bank_g as *mut u8, 0x97, h) != 0;
+        if !ok {
+            let b = *bank_g as *mut u8;
+            if !b.is_null() {
+                vdelete(b);
+            }
+            *bank_g = 0;
+            *sprite_g = 0;
+            return;
+        }
+        let free: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_3868));
+        free(h);
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        *sprite_g = if m.is_null() {
+            0
+        } else {
+            let app = *(0x0044_f6ecusize as *const *const u8);
+            orig::thiscall2(0x0041_bf70, m, rd(app, 0x80), *bank_g)
+        };
+    }
+}

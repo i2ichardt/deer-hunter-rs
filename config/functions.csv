@@ -97,7 +97,7 @@ address,size,status,name,notes
 0x004057e0,624,todo,,
 0x00405a50,556,todo,,
 0x00405c80,54,ported,anim_done_405c80,"(thiscall): true when state field_74 is 4, the animation at field_5c is on its"
-0x00405cc0,296,todo,,
+0x00405cc0,296,ported,load_deer_art,"(cdecl): loads the deer art: remembers the app (global 0x44f6ec), makes the"
 0x00405df0,35,ported,delete_globals_405df0,(cdecl): deletes the two global objects at 0x44f6f4 and 0x44f6f0.
 0x00405e20,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441578 (MFC GetRuntimeClass).
 0x00405e30,522,todo,,
@@ -237,7 +237,7 @@ address,size,status,name,notes
 0x0040ea20,188,ported,close_40ea20,"(thiscall): closes this dialog like `close_414130`, for the hunt screen at"
 0x0040eae0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b10 (MFC GetRuntimeClass).
 0x0040eaf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b28 (MFC GetRuntimeClass).
-0x0040eb00,291,todo,,
+0x0040eb00,291,ported,open_panel_40eb00,"(thiscall, ret 16): opens the full-screen panel set up by 0x40f010."
 0x0040ec30,129,ported,ctor_40ec30,"(thiscall, ret 16): panel constructor: vtable 0x441b40, setup 0x40eb00(a, b, c, d)."
 0x0040ecc0,30,ported,sdd_0040ecc0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ece0,"
 0x0040ece0,176,ported,dtor_40ece0,"(thiscall): panel destructor: vtable 0x441b40, deletes the children at"
@@ -293,7 +293,7 @@ address,size,status,name,notes
 0x00412000,504,todo,,
 0x00412200,405,todo,,
 0x004123a0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e70 (MFC GetRuntimeClass).
-0x004123b0,291,todo,,
+0x004123b0,291,ported,open_panel_4123b0,"(thiscall, ret 16): opens the full-screen panel set up by 0x4128d0."
 0x004124e0,129,ported,ctor_4124e0,"(thiscall, ret 16): panel constructor: vtable 0x441e88, setup 0x4123b0(a, b, c, d)."
 0x00412570,30,ported,sdd_00412570,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x412590,"
 0x00412590,176,ported,dtor_412590,"(thiscall): panel destructor: vtable 0x441e88, deletes the children at"
