@@ -37,4 +37,10 @@ The target range (MAP4) uses its own fixed rectangles for the bullseye in `0x413
 
 ## Plan for custom hit areas
 
-Hook `0x418270` (and keep `0x4177d0`, which calls it): with a mask for the sprite (from `mods/<DLL>/hit/<SPRITE>.png`, or the HD art's alpha), answer from the mask instead of the pixel. A mask could also carry colours for deer parts (head, heart/lungs, body, legs), once we find where the game decides what a hit on the deer means (it uses the stored hit point and `+0xd4`; not traced yet).
+One mask image per sprite, `mods/<DLL>/hit/<SPRITE>.png`, any size (stretched over the sprite):
+
+- transparent: not part of the object (shots pass through, e.g. between branches);
+- red (255, 0, 0): the deer's kill zone;
+- any other colour: solid (for a deer, a wounding hit).
+
+Two hooks: `0x418270` answers "is this pixel solid" from the mask, and `0x4057e0` (a Rust port) decides kill or wound from the mask's red area instead of the fixed rectangle. Without a mask, both behave as the original. More parts (head, legs) would need new game reactions, which the original does not have.
