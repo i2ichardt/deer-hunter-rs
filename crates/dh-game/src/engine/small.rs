@@ -408,3 +408,219 @@ pub unsafe extern "thiscall" fn add_tail_54(this: *mut u8, p: u32) {
         wr(this, 0x70, rd::<u32>(this, 0x58));
     }
 }
+
+// --- batch 5 ---------------------------------------------------------------------------
+
+/// 0x00412c40 (thiscall): clears the state fields 3c..6c (`= 0`).
+pub unsafe extern "thiscall" fn clear_412c40(this: *mut u8) -> u32 {
+    unsafe { for o in [0x44, 0x40, 0x48, 0x58, 0x54, 0x64, 0x68, 0x6c, 0x3c] { wr(this, o, 0u32); } }
+    0
+}
+
+/// 0x00414200 (thiscall): `field_5c = -1`, clears fields 3c..58.
+pub unsafe extern "thiscall" fn clear_414200(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0x5c, -1i32);
+        for o in [0x44, 0x40, 0x48, 0x54, 0x58, 0x50, 0x4c, 0x3c] { wr(this, o, 0u32); }
+    }
+    0
+}
+
+/// `ftol(field_size * this->scale_f8 - K) + field_pos` with K the double at 0x4422d0:
+/// a scaled screen coordinate (x87 at the game's 53-bit precision, truncated like `__ftol`).
+unsafe fn scaled(this: *const u8, size: usize, pos: usize) -> i32 {
+    unsafe {
+        let k = *(0x0044_22d0usize as *const f64);
+        let v = rd::<i32>(this, size) as f64 * rd::<f64>(this, 0xf8) - k;
+        (v as i32).wrapping_add(rd::<i32>(this, pos))
+    }
+}
+/// 0x00417910 (thiscall): `ftol(width * scale - K) + x` (scaled right edge).
+pub unsafe extern "thiscall" fn scaled_right(this: *const u8) -> i32 { unsafe { scaled(this, 0x2c, 0x1c) } }
+/// 0x00417930 (thiscall): `ftol(height * scale - K) + y` (scaled bottom edge).
+pub unsafe extern "thiscall" fn scaled_bottom(this: *const u8) -> i32 { unsafe { scaled(this, 0x30, 0x20) } }
+
+/// 0x004194d0 (thiscall): `fn_419480(); if (field_04) { field_04->Release(); field_04 = 0; }` (COM).
+pub unsafe extern "thiscall" fn release_4(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall0(0x0041_9480, this);
+        let p: *mut u8 = rd(this, 4);
+        if !p.is_null() {
+            let f: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(p, 8));
+            f(p);
+            wr(this, 4, 0u32);
+        }
+    }
+    0
+}
+
+/// `this->field_04->vfunc(args)` with 2 to 4 arguments, if set.
+unsafe fn child4_args(this: *const u8, slot: usize, a: &[u32]) -> u32 {
+    unsafe {
+        let p: *mut u8 = rd(this, 4);
+        if p.is_null() {
+            return 0;
+        }
+        let f = vfn(p, slot);
+        match a.len() {
+            2 => transmute::<usize, unsafe extern "thiscall" fn(*mut u8, u32, u32) -> u32>(f)(p, a[0], a[1]),
+            3 => transmute::<usize, unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32>(f)(p, a[0], a[1], a[2]),
+            _ => transmute::<usize, unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32) -> u32>(f)(p, a[0], a[1], a[2], a[3]),
+        }
+    }
+}
+/// 0x0041c910 (thiscall, ret 12): `if (field_04) field_04->vfunc_20(a, b, c)`.
+pub unsafe extern "thiscall" fn child4_v20(this: *const u8, a: u32, b: u32, c: u32) -> u32 { unsafe { child4_args(this, 0x20, &[a, b, c]) } }
+/// 0x0041c990 (thiscall, ret 12): `if (field_04) field_04->vfunc_40(a, b, c)`.
+pub unsafe extern "thiscall" fn child4_v40(this: *const u8, a: u32, b: u32, c: u32) -> u32 { unsafe { child4_args(this, 0x40, &[a, b, c]) } }
+/// 0x0041c950 (thiscall, ret 8): `field_04 ? field_04->vfunc_2c(a, b) : 0`.
+pub unsafe extern "thiscall" fn child4_v2c(this: *const u8, a: u32, b: u32) -> u32 { unsafe { child4_args(this, 0x2c, &[a, b]) } }
+/// 0x0041c8b0 (thiscall, ret 16): `if (field_04) field_04->vfunc_18(a, b, c, d)`.
+pub unsafe extern "thiscall" fn child4_v18(this: *const u8, a: u32, b: u32, c: u32, d: u32) -> u32 { unsafe { child4_args(this, 0x18, &[a, b, c, d]) } }
+/// 0x0041c8e0 (thiscall, ret 16): `if (field_04) field_04->vfunc_1c(a, b, c, d)`.
+pub unsafe extern "thiscall" fn child4_v1c(this: *const u8, a: u32, b: u32, c: u32, d: u32) -> u32 { unsafe { child4_args(this, 0x1c, &[a, b, c, d]) } }
+
+/// 0x00417020 (thiscall, ret 4): `if (this->fn_416fa0(a)) this->fn_416ec0(a)`.
+pub unsafe extern "thiscall" fn check_then_416ec0(this: *mut u8, a: u32) -> u32 {
+    unsafe {
+        let r = orig::thiscall1(0x0041_6fa0, this, a);
+        if r != 0 { orig::thiscall1(0x0041_6ec0, this, a) } else { 0 }
+    }
+}
+
+/// 0x00420f10 (thiscall): constructor: vtable 0x4429f0, then 0x44 zeroed dwords after it
+/// (the original also stores 0x110 at +4 first, which the clear overwrites).
+pub unsafe extern "thiscall" fn ctor_420f10(this: *mut u8) -> *mut u8 {
+    unsafe {
+        wr(this, 0, 0x0044_29f0u32);
+        wr(this, 4, 0x110u32);
+        core::ptr::write_bytes(this.add(4), 0, 0x44 * 4);
+    }
+    this
+}
+
+/// 0x00409320 (thiscall, ret 4): base-class deleting destructor: `*this = vtable 0x443334;
+/// if (flags & 1) delete this; return this`.
+pub unsafe extern "thiscall" fn sdd_409320(this: *mut u8, flags: u32) -> *mut u8 {
+    unsafe {
+        wr(this, 0, 0x0044_3334u32);
+        if flags & 1 != 0 {
+            orig::cdecl1(0x0043_31e1, this as u32);
+        }
+    }
+    this
+}
+
+/// `delete p` through its virtual deleting destructor (vtable slot 4, flag 1).
+unsafe fn vdelete(p: *mut u8) {
+    unsafe {
+        let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(p, 4));
+        f(p, 1);
+    }
+}
+/// 0x0040b4c0 (thiscall): `delete field_90; field_90 = 0`.
+pub unsafe extern "thiscall" fn delete_90(this: *mut u8) -> u32 {
+    unsafe {
+        let p: *mut u8 = rd(this, 0x90);
+        if !p.is_null() {
+            vdelete(p);
+            wr(this, 0x90, 0u32);
+        }
+    }
+    0
+}
+/// 0x00405df0 (cdecl): deletes the two global objects at 0x44f6f4 and 0x44f6f0.
+pub unsafe extern "C" fn delete_globals_405df0() -> u32 {
+    unsafe {
+        for g in [0x0044_f6f4usize, 0x0044_f6f0] {
+            let p = *(g as *const *mut u8);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+    }
+    0
+}
+/// 0x0040a090 (thiscall): `field_7c->fn_435daa(0); delete field_7c; field_7c = 0`
+/// (destroys a child window).
+pub unsafe extern "thiscall" fn destroy_7c(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall1(0x0043_5daa, rd(this, 0x7c), 0);
+        let p: *mut u8 = rd(this, 0x7c);
+        if !p.is_null() {
+            vdelete(p);
+        }
+        wr(this, 0x7c, 0u32);
+    }
+    0
+}
+
+/// 0x0040c6b0 (thiscall): calls 0x405790 on every item of the list at field_30.
+pub unsafe extern "thiscall" fn each_405790(this: *mut u8) -> u32 {
+    unsafe {
+        let mut p = list28_first(this);
+        while p != 0 {
+            orig::thiscall0(0x0040_5790, p as *mut u8);
+            p = list28_next(this);
+        }
+    }
+    0
+}
+
+/// 0x00416da0 (static initializer): `global_44f704.fn_43603c(0x44b538)` (via 0x416db0).
+pub unsafe extern "C" fn static_init_416da0() -> u32 {
+    unsafe { orig::thiscall1(0x0043_603c, 0x0044_f704 as *mut u8, 0x0044_b538) }
+}
+
+/// 0x00420e30 (thiscall): `if (field_20->vtbl[0x50](field_20)) return 0; fn_420cd0(); return 1`
+/// (COM call, e.g. IDirectDrawSurface::IsLost, then restore).
+pub unsafe extern "thiscall" fn check_restore(this: *mut u8) -> u32 {
+    unsafe {
+        let p: *mut u8 = rd(this, 0x20);
+        let f: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(p, 0x50));
+        if f(p) != 0 {
+            return 0;
+        }
+        orig::thiscall0(0x0042_0cd0, this);
+    }
+    1
+}
+
+/// 0x004180a0 (thiscall, ret 4): `if (field_24 != a) { field_24 = a; if (field_18)
+/// field_18->vfunc_14(this, 1, 0, 0); }` (marks the owner for redraw).
+pub unsafe extern "thiscall" fn set_24_notify(this: *mut u8, a: u32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x24) == a {
+            return this as u32;
+        }
+        wr(this, 0x24, a);
+        let p: *mut u8 = rd(this, 0x18);
+        if p.is_null() {
+            return this as u32;
+        }
+        let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, u32, u32) -> u32 = transmute(vfn(p, 0x14));
+        f(p, this, 1, 0, 0)
+    }
+}
+
+/// 0x00401250 (cdecl): busy-waits until `ms` milliseconds have passed (GetTickCount).
+pub unsafe extern "C" fn wait_ms(ms: u32) {
+    unsafe {
+        let tick: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3864));
+        let t0 = tick();
+        while tick().wrapping_sub(t0) < ms {}
+    }
+}
+
+/// 0x00420570 (thiscall): colour `index` (field_08) of the palette after the header at
+/// field_0c + 0x28, as 0x00RRGGBB from its first three bytes; 0 without a palette.
+pub unsafe extern "thiscall" fn palette_rgb(this: *const u8) -> u32 {
+    unsafe {
+        let base = rd::<u32>(this, 0x0c).wrapping_add(0x28);
+        if base == 0 {
+            return 0;
+        }
+        let e = (base as usize + rd::<u32>(this, 8) as usize * 4) as *const u8;
+        (*e as u32) << 16 | (*e.add(1) as u32) << 8 | *e.add(2) as u32
+    }
+}

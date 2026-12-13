@@ -12,7 +12,7 @@ address,size,status,name,notes
 0x00401220,16,ported,delete_401220,"(stdcall, ret 4): `operator delete(p)` (0x4331e1)."
 0x00401230,5,thunk,,jmp 0x43c3e5
 0x00401240,16,todo,,
-0x00401250,37,todo,,
+0x00401250,37,ported,wait_ms,(cdecl): busy-waits until `ms` milliseconds have passed (GetTickCount).
 0x00401280,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4410f8 (MFC GetRuntimeClass).
 0x00401290,193,todo,,
 0x00401360,30,ported,sdd_00401360,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x401380,"
@@ -98,7 +98,7 @@ address,size,status,name,notes
 0x00405a50,556,todo,,
 0x00405c80,54,todo,,
 0x00405cc0,296,todo,,
-0x00405df0,35,todo,,
+0x00405df0,35,ported,delete_globals_405df0,(cdecl): deletes the two global objects at 0x44f6f4 and 0x44f6f0.
 0x00405e20,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441578 (MFC GetRuntimeClass).
 0x00405e30,522,todo,,
 0x00406040,30,ported,sdd_00406040,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x406060,"
@@ -122,7 +122,7 @@ address,size,status,name,notes
 0x004088e0,1132,todo,,
 0x00408d50,616,todo,,
 0x00408fe0,16,ported,child130_41ec80,(thiscall): `if (this->field_130) this->field_130->fn_41ec80()`.
-0x00409320,32,todo,,
+0x00409320,32,ported,sdd_409320,"(thiscall, ret 4): base-class deleting destructor: `*this = vtable 0x443334;"
 0x00409340,7,ported,destructor (vtable reset),`*this = vtable 0x443334` (base class destructor body).
 0x00409350,30,ported,sdd_00409350,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x409370,"
 0x00409370,70,todo,,
@@ -132,7 +132,7 @@ address,size,status,name,notes
 0x00409d90,348,todo,,
 0x00409ef0,253,todo,,
 0x00409ff0,152,todo,,
-0x0040a090,36,todo,,
+0x0040a090,36,ported,destroy_7c,(thiscall): `field_7c->fn_435daa(0); delete field_7c; field_7c = 0`
 0x0040a0c0,783,todo,,
 0x0040a3d0,357,todo,,
 0x0040a540,209,todo,,
@@ -165,7 +165,7 @@ address,size,status,name,notes
 0x0040b170,163,todo,,
 0x0040b220,375,todo,,
 0x0040b3a0,285,todo,,
-0x0040b4c0,32,todo,,
+0x0040b4c0,32,ported,delete_90,(thiscall): `delete field_90; field_90 = 0`.
 0x0040b4e0,41,todo,,
 0x0040b510,24,ported,child90_v28,(thiscall): `if (!this->field_90) return 0; this->field_90->vfunc_28(); return 1`.
 0x0040b530,112,todo,,
@@ -203,7 +203,7 @@ address,size,status,name,notes
 0x0040c3b0,584,todo,,
 0x0040c600,80,todo,,
 0x0040c650,87,todo,,
-0x0040c6b0,32,todo,,
+0x0040c6b0,32,ported,each_405790,(thiscall): calls 0x405790 on every item of the list at field_30.
 0x0040c6d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4418e0 (MFC GetRuntimeClass).
 0x0040c6e0,174,todo,,
 0x0040c790,30,ported,sdd_0040c790,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40c7b0,"
@@ -301,7 +301,7 @@ address,size,status,name,notes
 0x004127dd,243,junk,,not a function start (analysis leftover)
 0x004128d0,862,todo,,
 0x00412c30,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441f58 (MFC GetRuntimeClass).
-0x00412c40,30,todo,,
+0x00412c40,30,ported,clear_412c40,(thiscall): clears the state fields 3c..6c (`= 0`).
 0x00412c60,73,todo,,
 0x00412cb0,30,ported,sdd_00412cb0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x412cd0,"
 0x00412cd0,79,todo,,
@@ -316,7 +316,7 @@ address,size,status,name,notes
 0x004140b0,113,todo,,
 0x00414130,177,todo,,
 0x004141f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4420a0 (MFC GetRuntimeClass).
-0x00414200,34,todo,,
+0x00414200,34,ported,clear_414200,"(thiscall): `field_5c = -1`, clears fields 3c..58."
 0x00414230,73,todo,,
 0x00414280,30,ported,sdd_00414280,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4142a0,"
 0x004142a0,107,todo,,
@@ -353,7 +353,7 @@ address,size,status,name,notes
 0x00416210,2835,todo,,
 0x00416d30,87,todo,,
 0x00416d90,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x44b538 (MFC GetRuntimeClass).
-0x00416da0,32,todo,,
+0x00416da0,32,ported,static_init_416da0,(static initializer): `global_44f704.fn_43603c(0x44b538)` (via 0x416db0).
 0x00416dc0,79,todo,,
 0x00416e10,30,ported,sdd_00416e10,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x416e30,"
 0x00416e30,77,todo,,
@@ -361,7 +361,7 @@ address,size,status,name,notes
 0x00416e90,43,todo,,
 0x00416ec0,210,todo,,
 0x00416fa0,115,todo,,
-0x00417020,31,todo,,
+0x00417020,31,ported,check_then_416ec0,"(thiscall, ret 4): `if (this->fn_416fa0(a)) this->fn_416ec0(a)`."
 0x00417040,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4422b8 (MFC GetRuntimeClass).
 0x00417050,107,todo,,
 0x004170c0,30,ported,sdd_004170c0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x417150,"
@@ -384,8 +384,8 @@ address,size,status,name,notes
 0x004178d0,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 0x20]; ret "
 0x004178e0,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 0x24]; ret "
 0x004178f0,18,ported,get_2c_30,"(thiscall, ret 4): `out[0] = this->field_2c; out[1] = this->field_30`."
-0x00417910,30,todo,,
-0x00417930,30,todo,,
+0x00417910,30,ported,scaled_right,(thiscall): `ftol(width * scale - K) + x` (scaled right edge).
+0x00417930,30,ported,scaled_bottom,(thiscall): `ftol(height * scale - K) + y` (scaled bottom edge).
 0x00417950,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442388 (MFC GetRuntimeClass).
 0x00417960,136,todo,,
 0x004179f0,119,todo,,
@@ -403,7 +403,7 @@ address,size,status,name,notes
 0x00417f90,70,todo,,
 0x00417fe0,155,todo,,
 0x00418080,18,ported,fwd_417fe0,"(thiscall, ret 8): forwards to 0x417fe0 with the same `this` and arguments."
-0x004180a0,36,todo,,
+0x004180a0,36,ported,set_24_notify,"(thiscall, ret 4): `if (field_24 != a) { field_24 = a; if (field_18)"
 0x004180d0,17,ported,set_2c_30,"(thiscall, ret 8): `this->field_2c = a; this->field_30 = b` (a size)."
 0x004180f0,51,todo,,
 0x00418130,207,todo,,
@@ -437,7 +437,7 @@ address,size,status,name,notes
 0x004193c0,85,todo,,
 0x00419420,85,todo,,
 0x00419480,70,todo,,
-0x004194d0,30,todo,,
+0x004194d0,30,ported,release_4,(thiscall): `fn_419480(); if (field_04) { field_04->Release(); field_04 = 0; }` (COM).
 0x004194f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4424b8 (MFC GetRuntimeClass).
 0x00419500,161,todo,,
 0x004195b0,30,ported,sdd_004195b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4195d0,"
@@ -521,15 +521,15 @@ address,size,status,name,notes
 0x0041c770,30,ported,sdd_0041c770,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41c790,"
 0x0041c790,88,todo,,
 0x0041c7f0,191,todo,,
-0x0041c8b0,35,todo,,
-0x0041c8e0,35,todo,,
-0x0041c910,30,todo,,
+0x0041c8b0,35,ported,child4_v18,"(thiscall, ret 16): `if (field_04) field_04->vfunc_18(a, b, c, d)`."
+0x0041c8e0,35,ported,child4_v1c,"(thiscall, ret 16): `if (field_04) field_04->vfunc_1c(a, b, c, d)`."
+0x0041c910,30,ported,child4_v20,"(thiscall, ret 12): `if (field_04) field_04->vfunc_20(a, b, c)`."
 0x0041c930,15,ported,child4_v24,(thiscall): `this->field_04 ? this->field_04->vfunc_24() : 0`.
 0x0041c940,15,ported,child4_v28,(thiscall): `this->field_04 ? this->field_04->vfunc_28() : 0`.
-0x0041c950,30,todo,,
+0x0041c950,30,ported,child4_v2c,"(thiscall, ret 8): `field_04 ? field_04->vfunc_2c(a, b) : 0`."
 0x0041c970,15,ported,child4_v34,(thiscall): `this->field_04 ? this->field_04->vfunc_34() : 0`.
 0x0041c980,15,ported,child4_v38,(thiscall): `this->field_04 ? this->field_04->vfunc_38() : 0`.
-0x0041c990,30,todo,,
+0x0041c990,30,ported,child4_v40,"(thiscall, ret 12): `if (field_04) field_04->vfunc_40(a, b, c)`."
 0x0041c9b0,20,ported,child4_v4c,"(thiscall, ret 4): `if (this->field_04) this->field_04->vfunc_4c(a)`."
 0x0041c9d0,15,ported,child4_v50,(thiscall): `this->field_04 ? this->field_04->vfunc_50() : 0`.
 0x0041c9e0,20,ported,child4_v54,"(thiscall, ret 4): `if (this->field_04) this->field_04->vfunc_54(a)`."
@@ -658,7 +658,7 @@ address,size,status,name,notes
 0x004204f0,13,ported,fwd_420500,(thiscall): `fn_420500(this->field_0c)` (cdecl).
 0x00420500,96,todo,,
 0x00420560,13,ported,not_twelve,(cdecl): returns `*p != 12`.
-0x00420570,38,todo,,
+0x00420570,38,ported,palette_rgb,(thiscall): colour `index` (field_08) of the palette after the header at
 0x004205a0,3,inline,,too small to hook (under 5 bytes): ret 4
 0x004205b0,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 8]; ret "
 0x004205c0,10,ported,setter +8,`this->field_8 = v` (setter).
@@ -684,14 +684,14 @@ address,size,status,name,notes
 0x00420c60,104,todo,,
 0x00420cd0,286,todo,,
 0x00420df0,55,todo,,
-0x00420e30,34,todo,,
+0x00420e30,34,ported,check_restore,(thiscall): `if (field_20->vtbl[0x50](field_20)) return 0; fn_420cd0(); return 1`
 0x00420e60,59,todo,,
 0x00420ea0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x443010 (MFC GetRuntimeClass).
 0x00420eb0,18,ported,ctor_420eb0,"(thiscall): constructor: base 0x436619, vtable 0x443028."
 0x00420ed0,30,ported,sdd_00420ed0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x420ef0,"
 0x00420ef0,11,ported,destructor (vtable reset),"`*this = vtable 0x443028`, then the base destructor at 0x436763."
 0x00420f00,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x443088 (MFC GetRuntimeClass).
-0x00420f10,31,todo,,
+0x00420f10,31,ported,ctor_420f10,"(thiscall): constructor: vtable 0x4429f0, then 0x44 zeroed dwords after it"
 0x00420f30,7,ported,destructor (vtable reset),`*this = vtable 0x443334` (base class destructor body).
 0x00420f40,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4430a0 (MFC GetRuntimeClass).
 0x00420f50,26,ported,ctor_420f50,"(thiscall): constructor: base 0x41e140, vtable 0x4430b8, `field_04 = field_08 = 0`."
