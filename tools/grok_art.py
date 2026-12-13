@@ -88,9 +88,31 @@ def call(path, body):
             raise RuntimeError(f"xAI API error {e.code}: {msg}")
 
 
+def finish_sprite(img, orig):
+    """Gives a 4x sprite the original's outline (so buttons, hit areas and hover
+    highlights line up) and takes the magenta tint off its edges."""
+    mask = orig.getchannel("A").resize(img.size, Image.LANCZOS)
+    px, m = img.load(), mask.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            r, g, b, _ = px[x, y]
+            k = min(r, b) - g
+            if k > 0:  # magenta spill
+                r, b = r - k, b - k
+            px[x, y] = (r, g, b, m[x, y])
+    return img
+
+
+def mostly_opaque(orig):
+    a = orig.getchannel("A")
+    return sum(1 for v in a.getdata() if v < 128) < 0.03 * a.width * a.height
+
+
 def make(name, src, dst, sprite, a):
     orig = Image.open(src).convert("RGBA")
     w, h = orig.size
+    if sprite and mostly_opaque(orig):
+        sprite = False  # a card or panel: repaint it whole, like a picture
     ratio = pick_ratio(w, h)
     rw = RATIOS[ratio]
     # Pad the reference to the output's aspect ratio so the framing lines up.
@@ -107,7 +129,9 @@ def make(name, src, dst, sprite, a):
     ref.save(buf, "PNG")
     if sprite:
         prompt = (f"Repaint <IMAGE_0> as a brand new high-resolution image: same subject, same pose, "
-                  f"same size and position in the frame, same viewing angle. {a.style}. "
+                  f"same size and position in the frame, same viewing angle. It is a game icon or button: keep the "
+                  f"same object (an arrow stays a plain direction arrow, a bow stays the same bow), fill the same outline, "
+                  f"and copy any lettering exactly, letter for letter, in the same place. {a.style}. "
                   f"Keep the background a perfectly flat solid magenta (#FF00FF) with no shadow, "
                   f"no ground and no other objects.")
     else:
@@ -126,14 +150,7 @@ def make(name, src, dst, sprite, a):
     img = img.crop((round(ox * sx), round(oy * sy), round((ox + w) * sx), round((oy + h) * sy)))
     img = img.resize((w * 4, h * 4), Image.LANCZOS)
     if sprite:
-        px = img.load()
-        for y in range(img.height):
-            for x in range(img.width):
-                r, g, b, _ = px[x, y]
-                # Distance from magenta: near it is background, edges get partial alpha.
-                d = max(255 - r, g, 255 - b)
-                alpha = 0 if d < 60 else 255 if d > 140 else int((d - 60) * 255 / 80)
-                px[x, y] = (r, g, b, alpha)
+        img = finish_sprite(img, orig)
     dst.parent.mkdir(parents=True, exist_ok=True)
     img.save(dst)
     ticks = data.get("usage", {}).get("cost_in_usd_ticks")
@@ -151,13 +168,25 @@ def main():
     p.add_argument("--model", default=os.environ.get("GROK_IMAGE_MODEL", "grok-imagine-image-2.0"))
     p.add_argument("--resolution", default="1k", choices=["1k", "1.5k", "2k"])
     p.add_argument("--style", default=STYLE)
+    p.add_argument("--skip", nargs="*", default=["pictures/DEERHUNT/161"],
+                   help="patterns to leave out (default: the credits picture, which has photos of real people)")
+    p.add_argument("--realpha", action="store_true",
+                   help="redo the outline and edge clean-up of existing sprites (free, no API call)")
     p.add_argument("--pack", default="Grok", help="texture pack folder under mods/packs (default Grok)")
     a = p.parse_args()
     if (ROOT / "orig" / "pictures").exists() is False:
         print("Run tools/extract_pictures.py first to get the splash, menu and panorama pictures.")
     if not a.targets and not a.all:
         p.error("name what to make (or --all, or --list with a pattern)")
-    todo = [j for j in jobs(a.targets, a.all, ROOT / "mods" / "packs" / a.pack) if a.force or not j[2].exists() or a.list]
+    todo = [j for j in jobs(a.targets, a.all, ROOT / "mods" / "packs" / a.pack) if (a.force or not j[2].exists() or a.list)
+            and not any(fnmatch.fnmatch(j[0].upper(), s.upper()) for s in a.skip)]
+    if a.realpha:
+        for name, src, dst, sprite in jobs(a.targets, a.all, ROOT / "mods" / "packs" / a.pack):
+            o = Image.open(src).convert("RGBA")
+            if sprite and dst.exists() and not mostly_opaque(o):
+                finish_sprite(Image.open(dst).convert("RGBA"), o).save(dst)
+                print(f"{name}: outline redone")
+        return
     if a.list:
         for j in todo:
             print(j[0])

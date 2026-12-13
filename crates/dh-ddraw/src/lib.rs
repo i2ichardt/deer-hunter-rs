@@ -27,6 +27,7 @@ mod hook;
 mod input;
 mod live;
 mod settings;
+mod vsr;
 mod log;
 
 use core::ffi::c_void;

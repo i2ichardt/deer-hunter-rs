@@ -1430,6 +1430,9 @@ fn present(src: *mut Surface) {
         let s = &*src;
         let pal = if front.is_null() { s.palette as *const Palette } else { (*front).palette as *const Palette };
         let quads = palette_rgbquads(pal);
+        if crate::settings::rtx_vsr() && present_vsr(hwnd, s, &quads, k) {
+            return;
+        }
         if k == 1 {
             let mut bmi: Bmi = core::mem::zeroed();
             bmi.c = quads;
@@ -1493,6 +1496,42 @@ fn present(src: *mut Surface) {
     }
 }
 
+/// RTX Video Super Resolution: the 640x480 frame (HD art point-sampled where there is
+/// some) goes to the GPU, which scales it to the window. False if it is not available.
+unsafe fn present_vsr(hwnd: HWND, s: &Surface, quads: &[RGBQUAD; 256], k: usize) -> bool {
+    let (w, h) = (s.width as usize, s.height as usize);
+    let mut small = SMALL.lock().unwrap();
+    small.resize(w * h, 0);
+    {
+        let _hd_guard = hd_lock();
+        let hd = s.hd.as_deref().filter(|v| v.len() >= w * k * h * k);
+        for y in 0..h {
+            let low = unsafe { core::slice::from_raw_parts(s.bits.add(y * s.pitch as usize), w) };
+            for x in 0..w {
+                let v = hd.map_or(0, |v| v[(y * k) * (w * k) + x * k]);
+                small[y * w + x] = if v >> 24 == 0xFF {
+                    v & 0xFF_FFFF
+                } else {
+                    let q = quads[low[x] as usize];
+                    (q.rgbRed as u32) << 16 | (q.rgbGreen as u32) << 8 | q.rgbBlue as u32
+                };
+            }
+        }
+    }
+    if !crate::vsr::present(hwnd as _, &small, w as u32, h as u32) {
+        return false;
+    }
+    if k > 1 && is_main_thread() {
+        unsafe {
+            let dc = GetDC(hwnd);
+            draw_native_controls_scaled(hwnd, dc, k as i32);
+            ReleaseDC(hwnd, dc);
+        }
+    }
+    true
+}
+
+static SMALL: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 static FRAME: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 fn is_main_thread() -> bool {

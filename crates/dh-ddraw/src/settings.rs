@@ -15,6 +15,8 @@ use crate::log;
 
 static SCROLL_PCT: AtomicU32 = AtomicU32::new(100);
 static OPEN: AtomicBool = AtomicBool::new(false);
+/// NVIDIA RTX Video Super Resolution on the whole screen (see vsr.rs).
+static RTX: AtomicBool = AtomicBool::new(false);
 /// Texture pack chosen in the window; used at the next start.
 static PACK: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
@@ -32,6 +34,9 @@ pub fn load() {
         if let Some(v) = l.strip_prefix("pack=") {
             *PACK.lock().unwrap() = v.trim().to_string();
         }
+        if let Some(v) = l.strip_prefix("rtx_vsr=") {
+            RTX.store(v.trim() == "1", Ordering::Relaxed);
+        }
         if let Some(v) = l.strip_prefix("scroll_speed=") {
             if let Ok(p) = v.trim().parse::<i32>() {
                 SCROLL_PCT.store(p.clamp(MIN_PCT, MAX_PCT) as u32, Ordering::Relaxed);
@@ -44,7 +49,7 @@ pub fn load() {
 fn save() {
     let _ = std::fs::create_dir_all(crate::art::mods_dir());
     let pack = PACK.lock().unwrap().clone();
-    let _ = std::fs::write(ini(), format!("scroll_speed={}\npack={}\n", SCROLL_PCT.load(Ordering::Relaxed), pack));
+    let _ = std::fs::write(ini(), format!("scroll_speed={}\npack={}\nrtx_vsr={}\n", SCROLL_PCT.load(Ordering::Relaxed), pack, RTX.load(Ordering::Relaxed) as u8));
 }
 
 /// The texture pack in mods/settings.ini ("" or "Original" for the original art).
@@ -56,6 +61,12 @@ pub fn pack() -> String {
 fn load_once() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(load);
+}
+
+/// Whether RTX Video Super Resolution is on.
+pub fn rtx_vsr() -> bool {
+    load_once();
+    RTX.load(Ordering::Relaxed)
 }
 
 /// Names of the packs in mods/packs.
@@ -128,6 +139,7 @@ const ID_LABEL: i32 = 100;
 const ID_BAR: i32 = 101;
 const ID_OK: i32 = 102;
 const ID_PACK: i32 = 103;
+const ID_RTX: i32 = 104;
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -170,7 +182,7 @@ pub fn open() {
             x,
             y,
             340,
-            215,
+            260,
             core::ptr::null_mut(),
             core::ptr::null_mut(),
             core::ptr::null_mut(),
@@ -206,8 +218,10 @@ pub fn open() {
                 SendMessageW(combo, CB_SETCURSEL, i, 0);
             }
         }
-        child("BUTTON", &wide("OK"), BS_DEFPUSHBUTTON as u32, 232, 130, 80, 26, ID_OK);
-        child("STATIC", &wide("F9 opens this window."), 0, 12, 136, 200, 18, 0);
+        let rtx = child("BUTTON", &wide("RTX Video Super Resolution (NVIDIA AI upscaling)"), BS_AUTOCHECKBOX as u32, 12, 120, 310, 20, ID_RTX);
+        SendMessageW(rtx, BM_SETCHECK, rtx_vsr() as usize, 0);
+        child("BUTTON", &wide("OK"), BS_DEFPUSHBUTTON as u32, 232, 175, 80, 26, ID_OK);
+        child("STATIC", &wide("F9 opens this window."), 0, 12, 181, 200, 18, 0);
         let mut msg = core::mem::zeroed::<MSG>();
         while GetMessageW(&mut msg, core::ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);
@@ -243,6 +257,10 @@ unsafe extern "system" fn wnd_proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRE
                 let n = SendMessageW(combo, CB_GETLBTEXT, i as usize, buf.as_mut_ptr() as isize).max(0) as usize;
                 let name = String::from_utf16_lossy(&buf[..n.min(260)]);
                 *PACK.lock().unwrap() = if name == "Original" { String::new() } else { name };
+                0
+            }
+            WM_COMMAND if (w & 0xffff) as i32 == ID_RTX => {
+                RTX.store(SendMessageW(l as HWND, BM_GETCHECK, 0, 0) == 1, Ordering::Relaxed);
                 0
             }
             WM_COMMAND if (w & 0xffff) as i32 == ID_OK => {
