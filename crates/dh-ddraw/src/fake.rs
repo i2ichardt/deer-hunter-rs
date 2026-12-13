@@ -1330,6 +1330,11 @@ fn mark_dirty(force: bool) {
     }
 }
 
+/// Presents the current frame now (the F9 overlay changed).
+pub fn redraw() {
+    mark_dirty(true);
+}
+
 /// Called from the watchdog thread every few ms.
 pub fn tick() {
     let (dirty, f) = {
@@ -1444,6 +1449,7 @@ fn present(src: *mut Surface) {
             exclude_native_controls(hwnd, dc);
             SetDIBitsToDevice(dc, 0, 0, s.width, s.height, 0, 0, 0, s.height, s.bits as *const c_void,
                 &bmi as *const Bmi as *const _, DIB_RGB_COLORS);
+            crate::settings::draw(dc, 1);
             ReleaseDC(hwnd, dc);
             return;
         }
@@ -1504,6 +1510,7 @@ fn present(src: *mut Surface) {
         if is_main_thread() {
             draw_native_controls_scaled(hwnd, dc, k as i32);
         }
+        crate::settings::draw(dc, k as i32);
         ReleaseDC(hwnd, dc);
     }
 }

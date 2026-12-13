@@ -186,9 +186,51 @@ unsafe fn remap_mouse(m: *mut Msg) {
     }
 }
 
+/// F9 shows the settings overlay. While it shows, keys and the mouse go to it and the game
+/// gets WM_NULL instead. `removed`: the message is being taken off the queue (act on it
+/// only then, so a peeked message is not handled twice).
+unsafe fn overlay_filter(m: *mut Msg, removed: bool) {
+    unsafe {
+        let msg = &mut *m;
+        let first_press = msg.lparam & (1 << 30) == 0;
+        if msg.message == 0x100 && msg.wparam == 0x78 {
+            if removed && first_press {
+                crate::settings::toggle();
+            }
+            msg.message = 0;
+            return;
+        }
+        if !crate::settings::overlay_open() {
+            return;
+        }
+        match msg.message {
+            0x100 | 0x104 => {
+                if removed {
+                    crate::settings::key(msg.wparam as u32);
+                }
+                msg.message = 0;
+            }
+            0x101 | 0x102 | 0x105 | 0x106 => msg.message = 0,
+            0x201 => {
+                if removed {
+                    let mut p = POINT { x: 0, y: 0 };
+                    GetCursorPos(&mut p);
+                    ScreenToClient(dd::game_hwnd(), &mut p);
+                    let k = dd::scale() as i32;
+                    crate::settings::click(p.x / k, p.y / k);
+                }
+                msg.message = 0;
+            }
+            0x200..=0x20e => msg.message = 0,
+            _ => {}
+        }
+    }
+}
+
 unsafe extern "system" fn get_message(m: *mut Msg, h: HWND, a: u32, b: u32) -> i32 {
     let r = unsafe { GetMessageA(m as _, h, a, b) };
     if r > 0 {
+        unsafe { overlay_filter(m, true) };
         unsafe { remap_mouse(m) };
         dd::overlay_controls();
     }
@@ -198,6 +240,7 @@ unsafe extern "system" fn get_message(m: *mut Msg, h: HWND, a: u32, b: u32) -> i
 unsafe extern "system" fn peek_message(m: *mut Msg, h: HWND, a: u32, b: u32, remove: u32) -> i32 {
     let r = unsafe { PeekMessageA(m as _, h, a, b, remove) };
     if r != 0 {
+        unsafe { overlay_filter(m, remove & 1 != 0) };
         unsafe { remap_mouse(m) };
     }
     r
@@ -359,7 +402,6 @@ pub fn start_watchdog() {
         log::line(&format!("DH_AUTOQUIT: the game will close itself after {s} s"));
     }
     let start = std::time::Instant::now();
-    let mut f9_was = false;
     std::thread::spawn(move || loop {
         std::thread::sleep(std::time::Duration::from_millis(10));
         if dd::windowed() {
@@ -380,11 +422,6 @@ pub fn start_watchdog() {
                 ClipCursor(core::ptr::null());
                 TerminateProcess(GetCurrentProcess(), 0);
             }
-            let f9 = down(0x78); // F9: mod settings, while the game has focus
-            if f9 && !f9_was && GetForegroundWindow() == dd::game_hwnd() {
-                crate::settings::open();
-            }
-            f9_was = f9;
             let h = dd::game_hwnd();
             if dd::windowed() && !h.is_null() && GetForegroundWindow() != h {
                 ClipCursor(core::ptr::null());

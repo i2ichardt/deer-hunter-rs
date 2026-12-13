@@ -47,6 +47,33 @@ unsafe impl Send for State {}
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static STATUS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// How the upscaler is doing, for the F9 overlay.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Status {
+    /// Off, or no frame scaled yet.
+    Off,
+    /// The NVIDIA driver accepted the super resolution extension.
+    Ai,
+    /// The video processor scales, but without the NVIDIA extension.
+    Plain,
+    /// Could not start or a blit failed; the usual scaling is used.
+    Failed,
+}
+
+pub fn status() -> Status {
+    match STATUS.load(std::sync::atomic::Ordering::Relaxed) {
+        1 => Status::Ai,
+        2 => Status::Plain,
+        3 => Status::Failed,
+        _ => Status::Off,
+    }
+}
+
+fn set_status(v: u8) {
+    STATUS.store(v, std::sync::atomic::Ordering::Relaxed);
+}
 
 fn create(hwnd: HWND, iw: u32, ih: u32, ow: u32, oh: u32) -> windows::core::Result<State> {
     unsafe {
@@ -138,6 +165,7 @@ fn create(hwnd: HWND, iw: u32, ih: u32, ow: u32, oh: u32) -> windows::core::Resu
             "RTX Video Super Resolution: {iw}x{ih} -> {ow}x{oh}, NVIDIA extension {}",
             if r == 0 { "on" } else { "not available (plain scaling)" }
         ));
+        set_status(if r == 0 { 1 } else { 2 });
         Ok(State {
             iw,
             ih,
@@ -161,6 +189,9 @@ pub fn upscale(frame: &[u32], iw: u32, ih: u32, ow: u32, oh: u32, out: &mut [u32
     if !crate::settings::rtx_vsr() || FAILED.load(std::sync::atomic::Ordering::Relaxed) {
         if !crate::settings::rtx_vsr() {
             *STATE.lock().unwrap() = None;
+            // Switching it off and on again retries after a failure.
+            FAILED.store(false, std::sync::atomic::Ordering::Relaxed);
+            set_status(0);
         }
         return false;
     }
@@ -173,6 +204,7 @@ pub fn upscale(frame: &[u32], iw: u32, ih: u32, ow: u32, oh: u32, out: &mut [u32
             Err(e) => {
                 log::line(&format!("RTX Video Super Resolution: could not start ({e}); scaling the usual way"));
                 FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+                set_status(3);
                 return false;
             }
         }
@@ -197,6 +229,7 @@ pub fn upscale(frame: &[u32], iw: u32, ih: u32, ow: u32, oh: u32, out: &mut [u32
         if let Err(e) = r {
             log::line(&format!("RTX Video Super Resolution: blit failed ({e}); scaling the usual way"));
             FAILED.store(true, std::sync::atomic::Ordering::Relaxed);
+            set_status(3);
             return false;
         }
         s.ctx.CopyResource(&s.staging, &s.out_tex);
