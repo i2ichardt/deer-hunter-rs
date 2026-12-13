@@ -14661,3 +14661,259 @@ pub unsafe extern "thiscall" fn guide_speech(this: *mut u8, kind: u32, chance: i
         orig::thiscall2(0x0041_9030, rd(this, 0x128), id, 0)
     }
 }
+
+// --- batch 94 --------------------------------------------------------------------------
+
+type Rect = [i32; 4];
+
+unsafe fn rect_api(slot: u32) -> usize {
+    unsafe { orig::import(slot) as usize }
+}
+unsafe fn set_rect(r: &mut Rect, l: i32, t: i32, rr: i32, b: i32) {
+    unsafe {
+        let f: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(rect_api(0x0045_3a3c));
+        f(r.as_mut_ptr(), l, t, rr, b);
+    }
+}
+unsafe fn intersect_rect(d: &mut Rect, a: *const i32, b: *const i32) {
+    unsafe {
+        let f: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(rect_api(0x0045_3a70));
+        f(d.as_mut_ptr(), a, b);
+    }
+}
+unsafe fn rect_empty(r: &Rect) -> bool {
+    unsafe {
+        let f: unsafe extern "system" fn(*const i32) -> i32 = transmute(rect_api(0x0045_39e8));
+        f(r.as_ptr()) != 0
+    }
+}
+unsafe fn offset_rect(r: &mut Rect, dx: i32, dy: i32) {
+    unsafe {
+        let f: unsafe extern "system" fn(*mut i32, i32, i32) -> i32 = transmute(rect_api(0x0045_3a18));
+        f(r.as_mut_ptr(), dx, dy);
+    }
+}
+unsafe fn read_rect(p: *const u8) -> Rect {
+    unsafe { [rd(p, 0), rd(p, 4), rd(p, 8), rd(p, 0xc)] }
+}
+
+/// DirectDraw Blt(dst, dst_rect, src, src_rect, flags, 0); a failure goes to the display's
+/// error handler (0x41d990 on game field_80) when `report` is set.
+unsafe fn dd_blt(game: *const u8, dst: *mut u8, dr: *const i32, src: u32, sr: *const i32, flags: u32, report: bool) {
+    unsafe {
+        let blt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, u32) -> u32 = transmute(vfn(dst, 0x14));
+        let hr = blt(dst, dr, src, sr, flags, 0);
+        if report && hr != 0 {
+            orig::thiscall1(0x0041_d990, rd(game, 0x80), hr);
+        }
+    }
+}
+
+/// SetColorKey(DDCKEY_SRCBLT) on the surface of picture `pic` to colour `k` (both ends).
+unsafe fn set_src_key(pic: *mut u8, k: u32) {
+    unsafe {
+        let s: *mut u8 = rd(pic, 8);
+        if !s.is_null() {
+            let key = [k, k];
+            let f: unsafe extern "system" fn(*mut u8, u32, *const u32) -> u32 = transmute(vfn(s, 0x74));
+            f(s, 8, key.as_ptr());
+        }
+    }
+}
+
+/// 0x00416210 (thiscall): renders the rifle scope. It saves the part of the play view
+/// under the scope window (field_10, placed at the frame's rectangle), copies the
+/// background from the backdrop into the scope picture field_14 (in two parts when the
+/// view wraps around the panorama's right edge), redraws every sprite of the scene list
+/// (tail first) magnified by the zoom field_18 into it, puts the scope frame (field_4)
+/// over it, restores the play view and shows the result in the frame's rectangle.
+pub unsafe extern "thiscall" fn render_scope(this: *mut u8) {
+    unsafe {
+        let game: *mut u8 = rd(this, 8);
+        if game.is_null() || rd::<u32>(rd::<*const u8>(game, 0x118), 4) == 0 || rd::<u32>(rd::<*const u8>(game, 0x80), 0x2ec) == 0 {
+            return;
+        }
+        let view = || rd::<*mut u8>(rd::<*const u8>(this, 8), 0x118);
+        let back = || rd::<*mut u8>(rd::<*const u8>(rd::<*const u8>(this, 8), 0x80), 0x2ec);
+        let pic: *mut u8 = rd(this, 0x14);
+        let mut pic_rc: Rect = [0; 4];
+        set_rect(&mut pic_rc, 0, 0, rd(pic, 0x14), rd(pic, 0x18));
+        let frame: *mut u8 = rd(this, 4);
+        let mut frame_rc: Rect = [0; 4];
+        let get_rect: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(frame, 0x30));
+        get_rect(frame, frame_rc.as_mut_ptr());
+        let mut clip: Rect = [0; 4];
+        orig::thiscall1(0x0041_99f0, view(), clip.as_mut_ptr() as u32);
+        let c0 = clip;
+        intersect_rect(&mut clip, c0.as_ptr(), frame_rc.as_ptr());
+        if rect_empty(&clip) {
+            return;
+        }
+        let mut src: Rect = read_rect(rd(this, 0x10));
+        offset_rect(&mut src, frame_rc[0], frame_rc[1]);
+        orig::thiscall2(0x0041_9920, view(), src.as_mut_ptr() as u32, 1);
+        let vs: *mut u8 = rd(view(), 4);
+        let w: i32 = rd(vs, 0x14);
+        if src[3] > rd::<i32>(vs, 0x18) {
+            return;
+        }
+        let mut split = false;
+        let mut a: Rect;
+        let mut b: Rect = [0; 4];
+        if src[0] >= w {
+            offset_rect(&mut src, -w, 0);
+            a = src;
+        } else if src[2] > w {
+            a = [0; 4];
+            set_rect(&mut a, src[0], src[1], w, src[3]);
+            set_rect(&mut b, 0, src[1], src[2] - w, src[3]);
+            split = true;
+        } else {
+            a = src;
+        }
+        let mut saved_rc: Rect = [0; 4];
+        let mut view_rc: Rect = [0; 4];
+        let saved_surf: u32 = rd(view(), 8);
+        let vs2: *mut u8 = rd(view(), 4);
+        orig::thiscall1(0x0041_99f0, view(), saved_rc.as_mut_ptr() as u32);
+        orig::thiscall1(0x0041_9990, view(), view_rc.as_mut_ptr() as u32);
+        let wraps = view_rc[2] > w;
+        let dst: *const u8 = rd(this, 0xc);
+        let fetch = |r: &mut Rect| {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, *mut i32, u32, u32) -> u32 = transmute(0x0041_c8e0usize);
+            f(rd(vs2, 0xc), back(), r.as_mut_ptr(), 0, 0);
+        };
+        let pic_surf = || rd::<*mut u8>(rd::<*const u8>(this, 0x14), 8);
+        if split {
+            let mut d1: Rect = read_rect(dst);
+            let mut d2: Rect = read_rect(dst);
+            let cut = ftol((a[2] - a[0]) as f64 * rd::<f64>(this, 0x18)) + rd::<i32>(dst, 0);
+            d1[2] = cut;
+            d2[0] = cut;
+            fetch(&mut a);
+            let r: Rect = [0, 0, a[2] - a[0], a[3] - a[1]];
+            dd_blt(game, pic_surf(), d1.as_ptr(), rd(back(), 8), r.as_ptr(), 0x100_0000, true);
+            fetch(&mut b);
+            let r: Rect = [0, 0, b[2] - b[0], b[3] - b[1]];
+            dd_blt(game, pic_surf(), d2.as_ptr(), rd(back(), 8), r.as_ptr(), 0x100_0000, true);
+        } else {
+            fetch(&mut a);
+            let r: Rect = [0, 0, a[2] - a[0], a[3] - a[1]];
+            dd_blt(game, pic_surf(), dst as *const i32, rd(back(), 8), r.as_ptr(), 0x100_0000, true);
+        }
+        let dst: *const u8 = rd(this, 0xc);
+        let mut lens: Rect = read_rect(dst);
+        let list: *const u8 = rd(rd::<*const u8>(this, 8), 0xb4);
+        let copy: unsafe extern "thiscall" fn(*mut u8, *mut u8, *mut u8, *const u8, i32, i32) -> u32 = transmute(0x0041_9af0usize);
+        copy(view(), vs2, rd(this, 0x14), dst, src[0], src[1]);
+        orig::thiscall2(0x0041_9920, view(), lens.as_mut_ptr() as u32, 1);
+        lens[2] = src[2] + lens[0] - src[0];
+        lens[3] = src[3] + lens[1] - src[1];
+        let mut lens2: Rect = lens;
+        if split {
+            lens[2] = w;
+            offset_rect(&mut lens2, -w, 0);
+            lens2[0] = 0;
+        } else {
+            if lens2[2] + 100 > w {
+                offset_rect(&mut lens2, -w, 0);
+            } else {
+                offset_rect(&mut lens2, w, 0);
+            }
+            lens2[2] += 100;
+        }
+        let bk = back();
+        wr(bk, 0x20, 1u32);
+        set_src_key(bk, 1);
+        let bw: i32 = rd(back(), 0x14);
+        let bh: i32 = rd(back(), 0x18);
+        let zoom = || rd::<f64>(this, 0x18);
+        let mut node = list;
+        while !node.is_null() {
+            let next: *const u8 = rd(node, 4);
+            let spr: *mut u8 = rd(node, 8);
+            node = next;
+            let mut sr: Rect = [0; 4];
+            let gr: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(spr, 0x30));
+            gr(spr, sr.as_mut_ptr());
+            let mut i1: Rect = [0; 4];
+            intersect_rect(&mut i1, sr.as_ptr(), lens.as_ptr());
+            let mut i2: Rect = [0; 4];
+            intersect_rect(&mut i2, sr.as_ptr(), lens2.as_ptr());
+            if rect_empty(&i1) && rect_empty(&i2) {
+                continue;
+            }
+            let vx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(spr, 0x94));
+            let x = vx(spr);
+            let vy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(spr, 0x98));
+            let y = vy(spr);
+            let scale: f64 = rd(spr, 0xf8);
+            let (dx, dy) = if !rect_empty(&i2) && sr[2] <= w {
+                (x + w - src[0], y - src[1])
+            } else if !split && wraps && view_rc[0] > src[0] && sr[2] > w {
+                (x - src[0] - w, y - src[1])
+            } else {
+                (x - src[0], y - src[1])
+            };
+            let fdx = dx as f64;
+            let fdy = dy as f64;
+            let mut sx = ftol(zoom() * fdx - -0.5) + src[0];
+            let mut sy = ftol(zoom() * fdy - -0.5) + src[1];
+            let mut s2 = scale * zoom();
+            let fr: *const u8 = rd(spr, 0x74);
+            let fw = if fr.is_null() { 0 } else { rd::<i32>(fr, 0xc) - rd::<i32>(fr, 4) };
+            let fwf = fw as f64;
+            if ftol(fwf * s2 - -0.5) > bw {
+                s2 = bw as f64 / fwf;
+            }
+            let fr: *const u8 = rd(spr, 0x74);
+            let fh = if fr.is_null() { 0 } else { rd::<i32>(fr, 0x10) - rd::<i32>(fr, 8) };
+            let fhf = fh as f64;
+            if ftol(fhf * s2 - -0.5) > bh {
+                let t = bh as f64 / fhf;
+                if t < s2 {
+                    s2 = t;
+                }
+            }
+            let ratio = s2 / scale;
+            let d = zoom() - ratio;
+            if !(d == 0.0 || d.is_nan()) {
+                let f10: *const u8 = rd(this, 0x10);
+                let f0c: *const u8 = rd(this, 0xc);
+                let ox = rd::<i32>(f10, 0) - rd::<i32>(f0c, 0);
+                let t1 = ftol(ox as f64 * ratio / zoom() - -0.5);
+                let t2 = ftol(d * fdx - -0.5);
+                sx += rd::<i32>(f10, 0) - t1 - t2 - rd::<i32>(f0c, 0);
+                let f10: *const u8 = rd(this, 0x10);
+                let f0c: *const u8 = rd(this, 0xc);
+                let oy = rd::<i32>(f10, 4) - rd::<i32>(f0c, 4);
+                let t3 = ftol(oy as f64 * ratio / zoom() - -0.5);
+                let t4 = ftol(d * fdy - -0.5);
+                sy += rd::<i32>(f10, 4) - t3 - t4 - rd::<i32>(f0c, 4);
+            }
+            set_scale(spr, s2);
+            place_scaled(spr, sx, sy);
+            let draw: unsafe extern "thiscall" fn(*mut u8, u32, *mut u8, u32) -> u32 = transmute(vfn(spr, 0x6c));
+            draw(spr, rd(this, 0xc), back(), 1);
+            set_scale(spr, scale);
+            place_scaled(spr, x, y);
+        }
+        let frame: *mut u8 = rd(this, 4);
+        let frame_src: Rect = read_rect((rd::<*const u8>(frame, 0x74)).add(4));
+        let fpic: *mut u8 = rd(frame, 0x84);
+        let old_key: u32 = rd(fpic, 0x20);
+        wr(fpic, 0x20, 2u32);
+        set_src_key(fpic, 2);
+        let fpic: *mut u8 = rd(rd::<*const u8>(this, 4), 0x84);
+        dd_blt(game, pic_surf(), pic_rc.as_ptr(), rd(fpic, 8), frame_src.as_ptr(), 0x100_8000, true);
+        let fpic: *mut u8 = rd(rd::<*const u8>(this, 4), 0x84);
+        wr(fpic, 0x20, old_key);
+        set_src_key(fpic, old_key);
+        let restore: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *const i32, i32, i32) -> u32 = transmute(0x0041_9af0usize);
+        restore(view(), vs2, saved_surf, saved_rc.as_ptr(), view_rc[0], view_rc[1]);
+        orig::thiscall0(0x0041_a380, view());
+        let vsurf: *mut u8 = rd(rd::<*const u8>(view(), 8), 8);
+        dd_blt(game, vsurf, frame_rc.as_ptr(), rd(rd::<*const u8>(this, 0x14), 8), pic_rc.as_ptr(), 0x100_8000, false);
+        orig::thiscall0(0x0041_a3a0, view());
+    }
+}

@@ -350,7 +350,7 @@ address,size,status,name,notes
 0x00415f80,415,ported,attach_cutout,"(thiscall, ret 12): attaches sprite `s` of game `g` to this cutout: its"
 0x00416120,112,ported,dtor_416120,"(thiscall): destructor: vtable 0x442288, frees the blocks at fields 0c and 10,"
 0x00416190,120,ported,shrink_rect,"(thiscall): when shown (field_04) with a source rectangle (field_0c), copies it"
-0x00416210,2835,todo,,
+0x00416210,2835,ported,render_scope,(thiscall): renders the rifle scope. It saves the part of the play view
 0x00416d30,87,ported,new_416dc0,(cdecl): `new` object of class 0x416dc0 (0x28 bytes); null when out of memory.
 0x00416d90,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x44b538 (MFC GetRuntimeClass).
 0x00416da0,32,ported,static_init_416da0,(static initializer): `global_44f704.fn_43603c(0x44b538)` (via 0x416db0).

@@ -354,6 +354,7 @@ pub fn ports() -> Vec<Port> {
         Port { addr: 0x00415f80, name: "attach_cutout", func: engine::small::attach_cutout as *const () },
         Port { addr: 0x00416120, name: "dtor_416120", func: engine::small::dtor_416120 as *const () },
         Port { addr: 0x00416190, name: "shrink_rect", func: engine::small::shrink_rect as *const () },
+        Port { addr: 0x00416210, name: "render_scope", func: engine::small::render_scope as *const () },
         Port { addr: 0x00416d30, name: "new_416dc0", func: engine::small::new_416dc0 as *const () },
         Port { addr: 0x00416d90, name: "GetRuntimeClass", func: engine::glue::runtime_class_00416d90 as *const () },
         Port { addr: 0x00416da0, name: "static_init_416da0", func: engine::small::static_init_416da0 as *const () },
