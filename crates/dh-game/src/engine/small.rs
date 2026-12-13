@@ -4797,3 +4797,177 @@ pub unsafe extern "thiscall" fn setup_button(this: *mut u8, a: u32, owner: u32, 
     }
     1
 }
+
+// --- batch 33 --------------------------------------------------------------------------
+
+/// 0x0040ace0 (thiscall): resets the hunter for a new hunt: position (+0x10/+0x18) and
+/// target (+0x78/+0x80) at (0, 5000), heading (+0x40) (0, 1), range band for 1600, stamina
+/// field_a4 = 100 (+30 with 0x40b620) and field_a8 = 200 (-40 with 0x40b5e0, -30 with
+/// 0x40b600), the rest cleared, start time (timeGetTime) in field_bc.
+pub unsafe extern "thiscall" fn reset_hunter(this: *mut u8) {
+    unsafe {
+        for o in [0xc0, 0xc4, 0xa0, 0x10, 0x18, 0x78, 0x80, 0x40, 0x48, 0x44] {
+            wr(this, o, 0u32);
+        }
+        for o in [0x14, 0x1c, 0x7c, 0x84] {
+            wr(this, o, 0x40b3_8800u32);
+        }
+        wr(this, 0x4c, 0x3ff0_0000u32);
+        set_range_band(this, 0x640);
+        wr(this, 0xac, 0u32);
+        wr(this, 0xb0, 0u32);
+        wr(this, 0xa4, 100u32);
+        wr(this, 0xa8, 200u32);
+        wr(this, 0xb4, 0u32);
+        wr(this, 0xb8, 0u32);
+        if orig::thiscall0(0x0040_b5e0, this) != 0 {
+            wr(this, 0xa8, rd::<i32>(this, 0xa8) - 40);
+        }
+        if orig::thiscall0(0x0040_b600, this) != 0 {
+            wr(this, 0xa8, rd::<i32>(this, 0xa8) - 30);
+        }
+        if orig::thiscall0(0x0040_b620, this) != 0 {
+            wr(this, 0xa4, rd::<i32>(this, 0xa4) + 30);
+        }
+        let now: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
+        wr(this, 0xbc, now());
+    }
+}
+
+/// 0x0041aa00 (thiscall): runs this window modally: shows it, then pumps messages
+/// (PeekMessage, GetMessage, Translate, Dispatch) while field_80 is set (WM_QUIT ends it with
+/// result 3), hides it and repaints the owner; returns the result field_88.
+pub unsafe extern "thiscall" fn run_modal(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0x88, 0u32);
+        wr(this, 0x80, 1u32);
+        orig::thiscall1(0x0043_5daa, this, 5);
+        let update: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a04));
+        update(rd(this, 0x1c));
+        orig::thiscall0(0x0043_5e13, this);
+        let peek: unsafe extern "system" fn(*mut u32, u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a1c));
+        let get: unsafe extern "system" fn(*mut u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a20));
+        let translate: unsafe extern "system" fn(*const u32) -> i32 = transmute(orig::import(0x0045_3a24));
+        let dispatch: unsafe extern "system" fn(*const u32) -> i32 = transmute(orig::import(0x0045_3a28));
+        let mut msg = [0u32; 7];
+        while rd::<u32>(this, 0x80) != 0 {
+            if peek(msg.as_mut_ptr(), 0, 0, 0, 0) != 0 {
+                if get(msg.as_mut_ptr(), 0, 0, 0) == 0 {
+                    wr(this, 0x80, 0u32);
+                    wr(this, 0x88, 3u32);
+                }
+                translate(msg.as_ptr());
+                dispatch(msg.as_ptr());
+            }
+        }
+        orig::thiscall1(0x0043_5daa, this, 0);
+        orig::thiscall0(0x0043_5e13, owner_wnd(this) as *mut u8);
+        rd(this, 0x88)
+    }
+}
+
+/// 0x0041bfd0 (thiscall): surface destructor: vtable 0x4427c8; detaches and releases the
+/// attached pair (field_30: DeleteAttachedSurface on field_08, release +0x34/+0x38), releases
+/// field_08 and field_04 unless they are borrowed (flags field_28 & 0x204), clears the fields,
+/// updates the global surface count/bytes (0x44f708/0x44f70c), then base 0x420f30.
+pub unsafe extern "thiscall" fn dtor_surface(this: *mut u8) -> u32 {
+    unsafe {
+        let release = |p: *mut u8| {
+            let f: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(p, 8));
+            f(p);
+        };
+        wr(this, 0, 0x0044_27c8u32);
+        if rd::<u32>(this, 0x30) != 0 {
+            let s: *mut u8 = rd(this, 8);
+            let del: unsafe extern "system" fn(*mut u8, u32, u32) -> u32 = transmute(vfn(s, 0x20));
+            del(s, 0, 0);
+            release(rd(this, 0x34));
+            release(rd(this, 0x38));
+        }
+        if rd::<u32>(this, 0x28) & 0x204 == 0 {
+            for o in [8, 4] {
+                let p: *mut u8 = rd(this, o);
+                if !p.is_null() {
+                    release(p);
+                }
+            }
+        }
+        for o in [0x0c, 0x24, 4, 8, 0x34, 0x38, 0x30] {
+            wr(this, o, 0u32);
+        }
+        let count = 0x0044_f708usize as *mut i32;
+        *count -= 1;
+        let bytes = 0x0044_f70cusize as *mut i32;
+        *bytes -= rd::<i32>(this, 0x18).wrapping_mul(rd(this, 0x1c));
+        orig::thiscall0(0x0042_0f30, this)
+    }
+}
+
+/// 0x0040a6e0 (thiscall): creates the full-screen "Deer Hunter" window: a black brush
+/// (CBrush 0x4381ab), cursor resource 0x68, the screen size (GetSystemMetrics), a class from
+/// AfxRegisterWndClass and CreateEx(WS_EX_TOPMOST, WS_POPUP | WS_VISIBLE) via 0x41f0e0.
+pub unsafe extern "thiscall" fn create_main_window(this: *mut u8) -> u32 {
+    unsafe {
+        let mut brush = [0u32; 2];
+        orig::thiscall1(0x0043_81ab, brush.as_mut_ptr() as *mut u8, 0);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+        let cursor = load(rd(state(), 8), 0x68);
+        let metric: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_3a00));
+        let cy = metric(1);
+        let cx = metric(0);
+        let rc: [i32; 4] = [0, 0, cx, cy];
+        let hbr = if cx != 0 { brush[1] } else { 0 };
+        let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
+        let class = reg(3, cursor, hbr, 0);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, *const i32, u32, u32, u32) -> u32 = transmute(0x0041_f0e0usize);
+        let r = create(this, 8, class, 0x0044_b240, 0x9000_0000, rc.as_ptr(), 0, 0, 0);
+        brush[0] = 0x0044_3eb4;
+        orig::thiscall0(0x0043_8195, brush.as_mut_ptr() as *mut u8);
+        r
+    }
+}
+
+/// 0x0040c930 (thiscall): advances this animal's state machine (field_2c): states 1..6 run
+/// vfunc_18/2c/28/24/20/1c and then the timer at field_0c (0x416210); state 0 removes it from
+/// the scene once (field_30): dirty rect to the app's listener (+0xf0 vfunc_14) and the
+/// sprite taken off the app's list (+0xd4).
+pub unsafe extern "thiscall" fn animal_tick(this: *mut u8) -> u32 {
+    unsafe {
+        let st: u32 = rd(this, 0x2c);
+        let slot = match st {
+            0 => {
+                if rd::<u32>(this, 0x30) == 0 {
+                    return 0;
+                }
+                wr(this, 0x2c, 0u32);
+                let mut rc = [0i32; 4];
+                let s: *mut u8 = rd(this, 4);
+                let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+                get(s, rc.as_mut_ptr());
+                let app: *mut u8 = rd(this, 0x40);
+                let l = app.add(0xf0);
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+                f(l, 0, 4, rc.as_mut_ptr(), 0);
+                let app: *mut u8 = rd(this, 0x40);
+                remove_sprite(app.add(0xd4), rd(this, 4));
+                wr(this, 0x30, 0u32);
+                return 0;
+            }
+            1 => 0x18,
+            2 => 0x2c,
+            3 => 0x28,
+            4 => 0x24,
+            5 => 0x20,
+            6 => 0x1c,
+            _ => return st,
+        };
+        let f: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, slot));
+        let r = f(this);
+        let t: *mut u8 = rd(this, 0x0c);
+        if t.is_null() {
+            return r;
+        }
+        orig::thiscall0(0x0041_6210, t)
+    }
+}

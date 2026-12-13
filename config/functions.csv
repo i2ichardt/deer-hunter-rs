@@ -141,7 +141,7 @@ address,size,status,name,notes
 0x0040a690,25,ported,ctor_40a690,"(thiscall): constructor: base 0x41f090, vtable 0x4415f0, `field_3c = 0`."
 0x0040a6b0,30,ported,sdd_0040a6b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40a6d0,"
 0x0040a6d0,11,ported,destructor (vtable reset),"`*this = vtable 0x4415f0`, then the base destructor at 0x41f0d0."
-0x0040a6e0,202,todo,,
+0x0040a6e0,202,ported,create_main_window,"(thiscall): creates the full-screen ""Deer Hunter"" window: a black brush"
 0x0040a7b0,66,ported,dispatch_40a7b0,"(thiscall, ret 12): with a handler (field_3c) calls"
 0x0040a800,26,ported,self_va8,"(thiscall, ret 12): `this->vfunc_a8(a, b, c)`."
 0x0040a820,5,thunk,,jmp 0x433f5a
@@ -156,7 +156,7 @@ address,size,status,name,notes
 0x0040ab60,235,todo,,
 0x0040ac50,30,ported,sdd_0040ac50,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ac70,"
 0x0040ac70,104,ported,dtor_40ac70,"(thiscall): destructor: vtable 0x4417c0, deletes field_90, destroys the member"
-0x0040ace0,198,todo,,
+0x0040ace0,198,ported,reset_hunter,(thiscall): resets the hunter for a new hunt: position (+0x10/+0x18) and
 0x0040adb0,699,todo,,
 0x0040b070,8,ported,field +0xb4 += 10,`this->field_b4 += 10`.
 0x0040b080,8,ported,field +0xb8 += 10,`this->field_b8 += 10`.
@@ -212,7 +212,7 @@ address,size,status,name,notes
 0x0040c870,8,ported,field +0x2c = 3,`this->field_2c = 3`.
 0x0040c880,157,ported,place_marker,(thiscall): puts this marker at sprite field_04's position plus the offset
 0x0040c920,1,inline,,too small to hook (under 5 bytes): ret 
-0x0040c930,204,todo,,
+0x0040c930,204,ported,animal_tick,(thiscall): advances this animal's state machine (field_2c): states 1..6 run
 0x0040ca00,6,ported,returns 1,returns 1.
 0x0040ca10,233,todo,,
 0x0040cb00,30,ported,sdd_0040cb00,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40cb20,"
@@ -472,7 +472,7 @@ address,size,status,name,notes
 0x0041a4a0,150,ported,dtor_41a4a0,"(thiscall): destructor: vtable 0x442500, empties the list at +0x54, deletes"
 0x0041a540,332,todo,,
 0x0041a690,880,todo,,
-0x0041aa00,198,todo,,
+0x0041aa00,198,ported,run_modal,"(thiscall): runs this window modally: shows it, then pumps messages"
 0x0041aad0,1820,todo,,
 0x0041b1ed,19,junk,,not a function start (analysis leftover)
 0x0041b200,26,ported,add_tail_54,"(thiscall, ret 4): `this->list_54.AddTail(p); this->field_70 = this->list_54.tail`."
@@ -503,7 +503,7 @@ address,size,status,name,notes
 0x0041be90,97,ported,ctor_41be90,"(thiscall, ret 12): constructor: vtable 0x4427c8, reset 0x41bde0, setup 0x41c0a0(a, b, c)."
 0x0041bf00,97,ported,ctor_41bf00,"(thiscall, ret 12): constructor: vtable 0x4427c8, reset 0x41bde0, setup 0x41c260(a, b, c)."
 0x0041bf70,92,ported,ctor_41bf70,"(thiscall, ret 8): constructor: base 0x41e140, vtable 0x4427c8, reset"
-0x0041bfd0,201,todo,,
+0x0041bfd0,201,ported,dtor_surface,(thiscall): surface destructor: vtable 0x4427c8; detaches and releases the
 0x0041c0a0,433,todo,,
 0x0041c260,358,todo,,
 0x0041c3d0,127,ported,create_from_bitmap,"(thiscall, ret 8): creates this surface like bitmap `src` (0x41c0a0(a, width"
