@@ -473,7 +473,7 @@ address,size,status,name,notes
 0x0041a540,332,ported,create_dialog,"(thiscall, ret 20): creates this dialog window (""SDialog Window"", arrow"
 0x0041a690,880,ported,build_panel_backdrop,(thiscall): builds a panel's backdrop surface (field_48). Windowed panels
 0x0041aa00,198,ported,run_modal,"(thiscall): runs this window modally: shows it, then pumps messages"
-0x0041aad0,1820,todo,,
+0x0041aad0,1820,ported,panel_wndproc,"(thiscall, ret 12): the modal popup panel's window procedure. It keeps the"
 0x0041b1ed,19,junk,,not a function start (analysis leftover)
 0x0041b200,26,ported,add_tail_54,"(thiscall, ret 4): `this->list_54.AddTail(p); this->field_70 = this->list_54.tail`."
 0x0041b220,8,ported,returns 1,returns 1; ignores its 1 stack argument(s) (callee pops 4 bytes; `this` unused).

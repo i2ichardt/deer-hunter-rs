@@ -466,6 +466,7 @@ pub fn ports() -> Vec<Port> {
         Port { addr: 0x0041a540, name: "create_dialog", func: engine::small::create_dialog as *const () },
         Port { addr: 0x0041a690, name: "build_panel_backdrop", func: engine::small::build_panel_backdrop as *const () },
         Port { addr: 0x0041aa00, name: "run_modal", func: engine::small::run_modal as *const () },
+        Port { addr: 0x0041aad0, name: "panel_wndproc", func: engine::small::popup_wndproc as *const () },
         Port { addr: 0x0041b200, name: "add_tail_54", func: engine::small::add_tail_54 as *const () },
         Port { addr: 0x0041b220, name: "returns 1", func: engine::glue::const_0041b220 as *const () },
         Port { addr: 0x0041b230, name: "GetRuntimeClass", func: engine::glue::runtime_class_0041b230 as *const () },

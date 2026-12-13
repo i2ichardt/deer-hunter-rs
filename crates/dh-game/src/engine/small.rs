@@ -14084,3 +14084,272 @@ pub unsafe extern "thiscall" fn trophy_wndproc(this: *mut u8, msg: u32, w: u32, 
         def(this, msg, w, l)
     }
 }
+
+// --- batch 91 --------------------------------------------------------------------------
+
+/// Tells the panel child in list node `node` (if it is a 0x4425e8-class control) that it
+/// lost the focus: SendMessage(child, WM_KILLFOCUS, panel, 0).
+unsafe fn panel_blur(this: *mut u8, node: *const u8) {
+    unsafe {
+        if node.is_null() {
+            return;
+        }
+        let item: *mut u8 = rd(node, 8);
+        if !item.is_null() && orig::thiscall1(0x0043_5fe4, item, 0x0044_25e8) != 0 {
+            let send: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a50));
+            send(rd(item, 0x1c), 8, rd(this, 0x1c), 0);
+        }
+    }
+}
+
+/// 0x0041aad0 (thiscall, ret 12): the modal popup panel's window procedure. It keeps the
+/// focused child (list node field_70) and the panel's modal loop state (field_80 running,
+/// field_88 result: 1 OK, 2 cancel). Paint rebuilds the backing picture when the window
+/// size changed, restores lost surfaces, redraws the backdrop and both layers, and shows
+/// every child; Tab/Shift+Tab move the focus, Enter (on release) is OK and Esc cancel;
+/// buttons 1 and 2 end the loop, and a radio button press unchecks the others.
+pub unsafe extern "thiscall" fn popup_wndproc(this: *mut u8, msg: u32, w: u32, l: u32) -> u32 {
+    unsafe {
+        let def = |this: *mut u8, msg: u32, w: u32, l: u32| orig::thiscall3(0x0043_4576, this, msg, w, l);
+        let is_radio = |o: *mut u8| orig::thiscall1(0x0043_5fe4, o, 0x0044_2ce0) != 0;
+        let style = |o: *mut u8| orig::thiscall0(0x0043_5c70, o);
+        let ctrl_id = |o: *mut u8| orig::thiscall0(0x0043_5cff, o);
+        let finish = |this: *mut u8, r: u32| {
+            wr(this, 0x88, r);
+            wr(this, 0x80, 0u32);
+        };
+        match msg {
+            7 | 0x201 | 0x202 => return 0,
+            8 => {
+                panel_blur(this, rd(this, 0x70));
+                wr(this, 0x70, 0u32);
+                return 0;
+            }
+            0xf => {
+                let mut wrc = [0i32; 4];
+                let get_rect: unsafe extern "system" fn(u32, *mut i32) -> i32 = transmute(orig::import(0x0045_3a6c));
+                get_rect(rd(this, 0x1c), wrc.as_mut_ptr());
+                let pic: *mut u8 = rd(this, 0x48);
+                if !pic.is_null() {
+                    let mut src = [0i32; 4];
+                    let set_rect: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+                    set_rect(src.as_mut_ptr(), 0, 0, rd(pic, 0x14), rd(pic, 0x18));
+                    if src[2] - src[0] != wrc[2] - wrc[0] || src[3] - src[1] != wrc[3] - wrc[1] {
+                        let old: *mut u8 = rd(this, 0x48);
+                        if !old.is_null() {
+                            delete_screen(old);
+                        }
+                        if rd::<u32>(this, 0x44) == 0 {
+                            return 0;
+                        }
+                        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+                        let p = if m.is_null() {
+                            m
+                        } else {
+                            orig::thiscall3(0x0041_be90, m, rd(this, 0x44), (wrc[2] - wrc[0]) as u32, (wrc[3] - wrc[1]) as u32) as *mut u8
+                        };
+                        wr(this, 0x48, p as u32);
+                        let copy: unsafe extern "thiscall" fn(*mut u8, u32, u32, *const i32, u32, u32) -> u32 = transmute(0x0041_9af0usize);
+                        copy(rd(this, 0x50), p as u32, rd(rd::<*const u8>(this, 0x44), 0x2e4), wrc.as_ptr(), 0, 0);
+                    }
+                    let mut cur = [0i32; 4];
+                    orig::thiscall1(0x0041_99f0, rd(this, 0x50), cur.as_mut_ptr() as u32);
+                    let eq: unsafe extern "system" fn(*const i32, *const i32) -> i32 = transmute(orig::import(0x0045_39e4));
+                    if eq(cur.as_ptr(), wrc.as_ptr()) == 0 {
+                        orig::thiscall1(0x0041_9a20, rd(this, 0x50), wrc.as_ptr() as u32);
+                    }
+                }
+                for f in [0x48usize, 0x4c] {
+                    let p: *mut u8 = rd(this, f);
+                    if f == 0x4c && p.is_null() {
+                        continue;
+                    }
+                    let surf: *mut u8 = rd(p, 8);
+                    let lost: unsafe extern "system" fn(*mut u8) -> i32 = transmute(vfn(surf, 0x60));
+                    if lost(surf) != 0 {
+                        orig::thiscall0(0x0041_c6e0, rd(this, f));
+                    }
+                }
+                orig::thiscall0(0x0041_a690, this);
+                for f in [0x2e4usize, 0x2e8] {
+                    orig::thiscall1(0x0041_9ad0, rd(this, 0x50), rd(rd::<*const u8>(this, 0x44), f));
+                    orig::thiscall0(0x0041_a0c0, rd(this, 0x50));
+                }
+                let redraw: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(this, 0xc4));
+                redraw(this, 0);
+                let update: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_3a04));
+                let mut node: *const u8 = rd(this, 0x58);
+                while !node.is_null() {
+                    let item: *mut u8 = rd(node, 8);
+                    node = rd(node, 0);
+                    orig::thiscall1(0x0043_5daa, item, 5);
+                    if orig::thiscall1(0x0043_5fe4, item, 0x0044_25e8) != 0 && rd::<u32>(item, 0x3c) == 0 {
+                        button_state(item, 2);
+                    }
+                    update(rd(item, 0x1c));
+                }
+                let mut rc = [0i32; 4];
+                let get: unsafe extern "system" fn(u32, *mut i32, i32) -> i32 = transmute(orig::import(0x0045_3a34));
+                if get(rd(this, 0x1c), rc.as_mut_ptr(), 0) != 0 {
+                    let val: unsafe extern "system" fn(u32, *const i32) -> i32 = transmute(orig::import(0x0045_3a38));
+                    val(rd(this, 0x1c), rc.as_ptr());
+                }
+                return 0;
+            }
+            0x14 => return 1,
+            0x18 => {
+                if w == 0 {
+                    let d: *mut u8 = rd(this, 0x44);
+                    if !d.is_null() && rd::<u32>(this, 0x50) != 0 {
+                        let mut rc = [0i32; 4];
+                        orig::thiscall1(0x0041_99f0, rd(this, 0x50), rc.as_mut_ptr() as u32);
+                        orig::thiscall2(0x0041_9920, rd(rd::<*const u8>(this, 0x44), 0x2f0), rc.as_mut_ptr() as u32, 1);
+                        orig::thiscall1(0x0041_d040, rd(this, 0x44), rc.as_mut_ptr() as u32);
+                        orig::thiscall1(0x0041_cfa0, rd(this, 0x44), rc.as_mut_ptr() as u32);
+                    }
+                    let redraw: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(this, 0xc4));
+                    redraw(this, 1);
+                }
+            }
+            0x1c => {
+                if w == 0 && rd::<u32>(this, 0x80) != 0 {
+                    wr(this, 0x80, 0u32);
+                    wr(this, 0x88, 2u32);
+                    return 0;
+                }
+            }
+            0x4e => {
+                if l == 0 {
+                    return 0;
+                }
+                let code: i32 = rd(l as *const u8, 8);
+                if code == -7 {
+                    let child = orig::thiscall1(0x0043_5c46, this, rd(l as *const u8, 4));
+                    let pos = orig::thiscall2(0x0043_1969, this.add(0x54), child, 0) as *const u8;
+                    if pos.is_null() {
+                        return 0;
+                    }
+                    let cur: *const u8 = rd(this, 0x70);
+                    if !cur.is_null() && cur != pos {
+                        panel_blur(this, cur);
+                    }
+                    wr(this, 0x70, pos as u32);
+                    return 0;
+                }
+                if code != -2 {
+                    return 0;
+                }
+                if w == 1 || w == 2 {
+                    wr(this, 0x88, w);
+                    wr(this, 0x80, 0u32);
+                    return 0;
+                }
+                let child = orig::thiscall1(0x0043_5c46, this, rd(l as *const u8, 4));
+                let pos = orig::thiscall2(0x0043_1969, this.add(0x54), child, 0) as *const u8;
+                let pressed: *mut u8 = rd(pos, 8);
+                if !is_radio(pressed) || rd::<u32>(pressed, 0x7c) == 0 {
+                    return 0;
+                }
+                // Find the group the pressed radio button belongs to.
+                let mut in_group = 0u32;
+                let mut hit = 0u32;
+                let mut group: *const u8 = core::ptr::null();
+                let mut node: *const u8 = rd(this, 0x58);
+                let mut stop = 0u32;
+                while !node.is_null() && stop == 0 {
+                    let cur = node;
+                    node = rd(cur, 0);
+                    let item: *mut u8 = rd(cur, 8);
+                    if ctrl_id(item) == w && (in_group != 0 || style(item) & 0x2_0000 != 0) {
+                        hit = 1;
+                    }
+                    if is_radio(item) && style(item) & 0x2_0000 != 0 {
+                        in_group = 1;
+                        group = cur;
+                    }
+                    stop = hit;
+                }
+                if in_group != 0 && hit != 0 {
+                    let mut node = group;
+                    let mut go = hit;
+                    while !node.is_null() && go != 0 {
+                        let item: *mut u8 = rd(node, 8);
+                        node = rd(node, 0);
+                        if is_radio(item) {
+                            if style(item) & 0x2_0000 != 0 {
+                                go = 0;
+                            } else if ctrl_id(item) != w {
+                                orig::thiscall1(0x0041_fb00, item, 0);
+                            }
+                        }
+                    }
+                    return 0;
+                }
+                let mut node: *const u8 = rd(this, 0x58);
+                while !node.is_null() {
+                    let item: *mut u8 = rd(node, 8);
+                    node = rd(node, 0);
+                    if is_radio(item) && style(item) & 0x2_0000 == 0 && ctrl_id(item) != w {
+                        orig::thiscall1(0x0041_fb00, item, 0);
+                    }
+                }
+                return 0;
+            }
+            0x100 => match w {
+                9 => {
+                    let cur: *const u8 = rd(this, 0x70);
+                    if cur.is_null() {
+                        return 0;
+                    }
+                    let back = rd::<u32>(this, 0x7c) != 0;
+                    let next: *const u8 = if back { rd(cur, 4) } else { rd(cur, 0) };
+                    let target: *const u8 = if !next.is_null() {
+                        next
+                    } else if back {
+                        rd(this, 0x5c)
+                    } else {
+                        rd(this, 0x58)
+                    };
+                    wr(this, 0x70, target as u32);
+                    let item: *mut u8 = rd(target, 8);
+                    if !item.is_null() {
+                        orig::thiscall0(0x0043_5e13, item);
+                    }
+                    return 0;
+                }
+                0xd => return 0,
+                0x10 => wr(this, 0x7c, 1u32),
+                0x1b => {
+                    finish(this, 2);
+                    return 0;
+                }
+                _ => {}
+            },
+            0x101 => match w {
+                0xd => {
+                    finish(this, 1);
+                    return 0;
+                }
+                0x10 => wr(this, 0x7c, 0u32),
+                0x1b => {
+                    finish(this, 2);
+                    return 0;
+                }
+                _ => {}
+            },
+            0x200 => {
+                let cur: *const u8 = rd(this, 0x70);
+                if !cur.is_null() {
+                    let item: *mut u8 = rd(cur, 8);
+                    if !item.is_null() && orig::thiscall1(0x0043_5fe4, item, 0x0044_25e8) != 0 {
+                        panel_blur(this, cur);
+                        orig::thiscall0(0x0043_5e13, this);
+                        wr(this, 0x70, 0u32);
+                    }
+                }
+            }
+            _ => {}
+        }
+        def(this, msg, w, l)
+    }
+}
