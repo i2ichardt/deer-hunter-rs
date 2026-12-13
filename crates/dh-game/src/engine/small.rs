@@ -13200,3 +13200,183 @@ pub unsafe extern "thiscall" fn toggle_button_wndproc(this: *mut u8, msg: u32, w
         orig::thiscall3(0x0043_4576, this, msg, w, l)
     }
 }
+
+// --- batch 85 --------------------------------------------------------------------------
+
+/// 0x00418430 (thiscall, ret 12): splits this sprite's draw into up to four pieces where
+/// it crosses the edges of its target surface (field_88) and wraps (field_dc across x,
+/// field_e0 across y): `src` (or the frame rect) at (x, y) (or the sprite position) is
+/// wrapped into range, each visible quadrant's source rect goes to +0x94/a4/b4/c4 with
+/// its flag in field_e4/e8/ec/f0 (mirrored sprites, field_7c/80, take the other side of
+/// the image), and 0x418330 draws quadrant n at its corner. A sprite that falls off a
+/// non-wrapping edge clears all four flags.
+pub unsafe extern "thiscall" fn split_wrapped_sprite(this: *mut u8, src: *const i32, ax: i32, ay: i32) {
+    unsafe {
+        if src.is_null() && rd::<u32>(this, 0x74) == 0 {
+            return;
+        }
+        let surf: *const u8 = rd(this, 0x88);
+        if surf.is_null() {
+            return;
+        }
+        let fr: *const i32 = if src.is_null() { (rd::<*const u8>(this, 0x74)).add(4) as *const i32 } else { src };
+        let mut sx = *fr;
+        let mut sy = *fr.add(1);
+        let mut w_full = *fr.add(2) - *fr;
+        let mut h_full = *fr.add(3) - *fr.add(1);
+        let mut w = w_full;
+        let mut h = h_full;
+        let (mut x, mut y) = if src.is_null() { (rd::<i32>(this, 0x1c), rd::<i32>(this, 0x20)) } else { (ax, ay) };
+        let sw: i32 = rd(surf, 0x14);
+        let shh: i32 = rd(surf, 0x18);
+        let nx = x < 0;
+        let ny = y < 0;
+        let ox = x + w_full > sw;
+        let oy = y + h_full > shh;
+        let dc = rd::<u32>(this, 0xdc) != 0;
+        let e0 = rd::<u32>(this, 0xe0) != 0;
+        let clear = |this: *mut u8| {
+            wr(this, 0xf0, 0u32);
+            wr(this, 0xec, 0u32);
+            wr(this, 0xe8, 0u32);
+            wr(this, 0xe4, 0u32);
+        };
+        if nx {
+            if ox {
+                sx -= x;
+                x = 0;
+                w_full = sw;
+                w = sw;
+            } else {
+                x += sw;
+                if x < 0 {
+                    if !dc {
+                        clear(this);
+                        return;
+                    }
+                    loop {
+                        x += sw;
+                        if x >= 0 {
+                            break;
+                        }
+                    }
+                }
+            }
+        } else if x > sw {
+            x -= sw;
+            if x > sw {
+                if !dc {
+                    clear(this);
+                    return;
+                }
+                while x < 0 {
+                    x -= sw;
+                }
+            }
+        }
+        if ny {
+            if oy {
+                sy -= y;
+                y = 0;
+                h_full = shh;
+                h = shh;
+            } else {
+                y += shh;
+                if y < 0 {
+                    if !e0 {
+                        clear(this);
+                        return;
+                    }
+                    loop {
+                        y += shh;
+                        if y >= 0 {
+                            break;
+                        }
+                    }
+                }
+            }
+        } else if y > shh {
+            y -= shh;
+            if y > shh {
+                if !e0 {
+                    clear(this);
+                    return;
+                }
+                loop {
+                    y -= shh;
+                    if y <= shh {
+                        break;
+                    }
+                }
+            }
+        }
+        let q0 = (!nx && !ny) || (!ny && dc) || (!nx && e0) || (dc && e0);
+        wr(this, 0xe4, q0 as u32);
+        let q1 = (nx && !ny) || (ox && !ny && dc) || (nx && e0) || (ox && ny && dc && e0);
+        wr(this, 0xe8, q1 as u32);
+        let q2 = if (!nx && ny) || (ny && dc) {
+            true
+        } else if !nx {
+            oy && e0
+        } else {
+            oy && dc && e0
+        };
+        wr(this, 0xec, q2 as u32);
+        let q3 = (nx && ny) || (ox && ny && dc) || (nx && oy && e0) || (ox && oy && dc && e0);
+        wr(this, 0xf0, q3 as u32);
+        if w > sw - x {
+            w = sw - x;
+        }
+        if h > shh - y {
+            h = shh - y;
+        }
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        let off: unsafe extern "system" fn(*mut i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a18));
+        let fx = rd::<u32>(this, 0x7c) != 0;
+        let fy = rd::<u32>(this, 0x80) != 0;
+        if q0 {
+            let rc = this.add(0x94) as *mut i32;
+            set(rc, sx, sy, sx + w, sy + h);
+            if fx {
+                off(rc, w_full - w, 0);
+            }
+            if fy {
+                off(rc, 0, h_full - h);
+            }
+            orig::thiscall3(0x0041_8330, this, 0, x as u32, y as u32);
+        }
+        if rd::<u32>(this, 0xe8) != 0 {
+            let rc = this.add(0xa4) as *mut i32;
+            set(rc, sx + w, sy, sx + w_full, sy + h);
+            if rd::<u32>(this, 0x7c) != 0 {
+                off(rc, -w, 0);
+            }
+            if rd::<u32>(this, 0x80) != 0 {
+                off(rc, 0, h_full - h);
+            }
+            orig::thiscall3(0x0041_8330, this, 1, 0, y as u32);
+        }
+        if rd::<u32>(this, 0xec) != 0 {
+            let rc = this.add(0xb4) as *mut i32;
+            set(rc, sx, sy + h, sx + w, sy + h_full);
+            if rd::<u32>(this, 0x7c) != 0 {
+                off(rc, w_full - w, 0);
+            }
+            if rd::<u32>(this, 0x80) != 0 {
+                off(rc, 0, -h);
+            }
+            orig::thiscall3(0x0041_8330, this, 2, x as u32, 0);
+        }
+        if rd::<u32>(this, 0xf0) != 0 {
+            let rc = this.add(0xc4) as *mut i32;
+            set(rc, sx + w, sy + h, sx + w_full, sy + h_full);
+            if rd::<u32>(this, 0x7c) != 0 {
+                off(rc, -w, 0);
+            }
+            if rd::<u32>(this, 0x80) != 0 {
+                off(rc, 0, -h);
+            }
+            orig::thiscall3(0x0041_8330, this, 3, 0, 0);
+        }
+    }
+}

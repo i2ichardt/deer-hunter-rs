@@ -410,7 +410,7 @@ address,size,status,name,notes
 0x00418200,101,ported,select_frame,"(thiscall, ret 4): makes the frame with id `id` (+0x14) current: field_78 ="
 0x00418270,182,ported,hit_test,"(thiscall, ret 8): pixel-exact hit test: (x, y) is inside the sprite's"
 0x00418330,247,ported,blit_frame,"(thiscall, ret 12): blits frame `frame` of this sprite (source rects at"
-0x00418430,1402,todo,,
+0x00418430,1402,ported,split_wrapped_sprite,"(thiscall, ret 12): splits this sprite's draw into up to four pieces where"
 0x004189b0,235,ported,draw_sprite,"(thiscall): draws this sprite when it has a mask (field_84), a target"
 0x00418aa0,55,ported,child34_v5c,"(thiscall, ret 8): `if (!field_34 || !field_34->vfunc_5c(a, b)) return 0;"
 0x00418ae0,222,ported,replace_image,"(thiscall, ret 12): replaces image `index` of this sprite (below field_40)"

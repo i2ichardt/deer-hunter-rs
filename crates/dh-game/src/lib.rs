@@ -399,6 +399,7 @@ pub fn ports() -> Vec<Port> {
         Port { addr: 0x00418200, name: "select_frame", func: engine::small::select_frame as *const () },
         Port { addr: 0x00418270, name: "hit_test", func: engine::small::hit_test as *const () },
         Port { addr: 0x00418330, name: "blit_frame", func: engine::small::blit_frame as *const () },
+        Port { addr: 0x00418430, name: "split_wrapped_sprite", func: engine::small::split_wrapped_sprite as *const () },
         Port { addr: 0x004189b0, name: "draw_sprite", func: engine::small::draw_sprite as *const () },
         Port { addr: 0x00418aa0, name: "child34_v5c", func: engine::small::child34_v5c as *const () },
         Port { addr: 0x00418ae0, name: "replace_image", func: engine::small::replace_image as *const () },
