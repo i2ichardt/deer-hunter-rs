@@ -278,7 +278,7 @@ address,size,status,name,notes
 0x004112a0,30,ported,sdd_004112a0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4112c0,"
 0x004112c0,115,ported,dtor_4112c0,"(thiscall): destructor: vtable 0x441db8, deletes fields 1c and 18, destroys the"
 0x00411340,68,ported,set_54_411340,"(thiscall, ret 4): field_54 = a; picks field_50 for it"
-0x00411390,980,todo,,
+0x00411390,980,ported,fill_scope_view,"(thiscall, ret 12): fills the scope view's sprite list (field_24) with"
 0x00411770,213,ported,project_bearing,"(thiscall, ret 24): projects a bearing onto the panorama: wraps `angle` into"
 0x00411850,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e18 (MFC GetRuntimeClass).
 0x00411860,192,ported,ctor_411860,"(thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441e38,"
@@ -371,7 +371,7 @@ address,size,status,name,notes
 0x00417250,176,ported,set_scale,"(thiscall, ret 8): sets this sprite's scale (double, ignored when below 0)"
 0x00417300,164,ported,place_scaled,"(thiscall, ret 8): places this sprite so its scaled hot spot (field_2c,"
 0x004173b0,18,ported,fwd_417300,"(thiscall, ret 8): forwards to 0x417300 with the same `this` and arguments."
-0x004173d0,977,todo,,
+0x004173d0,977,ported,draw_sprite_scaled,"(thiscall, ret 12): draws this sprite scaled: (a scale of exactly 1 first"
 0x004177b0,25,todo,,
 0x004177d0,159,ported,drag_to,"(thiscall, ret 8): when screen point (x, y) is inside this sprite (vfunc_30,"
 0x0041786f,1,junk,,not a function start (analysis leftover)

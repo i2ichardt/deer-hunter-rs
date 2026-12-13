@@ -12044,3 +12044,213 @@ pub unsafe extern "thiscall" fn build_picker_popup(this: *mut u8, d: *mut u8, ba
     }
     0
 }
+
+// --- batch 79 --------------------------------------------------------------------------
+
+/// 0x004173d0 (thiscall, ret 12): draws this sprite scaled: (a scale of exactly 1 first
+/// draws it plainly with 0x417c80 and then carries on) stretches the frame into the
+/// scratch surface `tmp` at its on-screen size, then copies the visible part (clipped
+/// to `clip`) to the view's back buffer (`to_view`, mirrored with DDBLTFX for flipped
+/// sprites, colour-keyed) or, otherwise, draws it through 0x418430 with `tmp` as the
+/// image. 0 when there is nothing to draw or `tmp` is too small.
+pub unsafe extern "thiscall" fn draw_sprite_scaled(this: *mut u8, clip: *const i32, tmp: *mut u8, to_view: u32) -> u32 {
+    unsafe {
+        if rd::<f64>(this, 0xf8) == *(0x0044_22e0usize as *const f64) {
+            draw_sprite_clipped(this, clip, tmp as u32, to_view);
+        }
+        if rd::<u32>(this, 0x84) == 0 {
+            return 0;
+        }
+        if to_view == 0 {
+            if rd::<u32>(this, 0x88) == 0 {
+                return 0;
+            }
+        } else if rd::<u32>(this, 0x8c) == 0 {
+            return 0;
+        }
+        let copy: unsafe extern "system" fn(*mut i32, *const i32) -> i32 = transmute(orig::import(0x0045_39ec));
+        let mut scr = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(this, 0x30));
+        get(this, scr.as_mut_ptr());
+        let fr: *const i32 = (rd::<*const u8>(this, 0x74)).add(4) as *const i32;
+        let mut tmp_rc = [*fr, *fr.add(1), *fr.add(2), *fr.add(3)];
+        let mut src = [0i32; 4];
+        copy(src.as_mut_ptr(), tmp_rc.as_ptr());
+        if to_view != 0 {
+            mark_dirty(rd(this, 0x8c), scr.as_mut_ptr(), 0);
+        }
+        let mut cut = [0i32; 4];
+        if !clip.is_null() {
+            let meet: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
+            meet(tmp_rc.as_mut_ptr(), scr.as_ptr(), clip);
+            cut = tmp_rc;
+            let empty: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39e8));
+            if empty(cut.as_ptr()) != 0 {
+                return 0;
+            }
+        } else {
+            copy(cut.as_mut_ptr(), scr.as_ptr());
+        }
+        let w = scr[2] - scr[0];
+        let h = scr[3] - scr[1];
+        let mut dst: [i32; 4] = [0, 0, w, h];
+        if tmp.is_null() || w > rd::<i32>(tmp, 0x14) || h > rd::<i32>(tmp, 0x18) {
+            return 0;
+        }
+        let img: *mut u8 = rd(this, 0x84);
+        let dds: *mut u8 = rd(img, 8);
+        let lost: unsafe extern "system" fn(*mut u8) -> i32 = transmute(vfn(dds, 0x60));
+        if lost(dds) != 0 && orig::thiscall0(0x0041_c6e0, rd(this, 0x84)) != 0 {
+            return 0;
+        }
+        let tdds: *mut u8 = rd(tmp, 8);
+        let blt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(tdds, 0x14));
+        let img: *const u8 = rd(this, 0x84);
+        blt(tdds, dst.as_ptr(), rd(img, 8), src.as_ptr(), 0x0100_0000, core::ptr::null_mut());
+        dst[0] += cut[0] - scr[0];
+        dst[1] += cut[1] - scr[1];
+        dst[2] += cut[2] - scr[2];
+        dst[3] += cut[3] - scr[3];
+        if to_view != 0 {
+            let mut fx = [0u32; 25];
+            fx[0] = 0x64;
+            let flags = (if rd::<u32>(this, 0x7c) != 0 { 2 } else { 0 }) | (if rd::<u32>(this, 0x80) != 0 { 4 } else { 0 });
+            fx[1] = flags;
+            let view: *const u8 = rd(this, 0x8c);
+            let back: *const u8 = rd(view, 8);
+            let vdds: *mut u8 = rd(back, 8);
+            if flags != 0 {
+                let offset: unsafe extern "system" fn(*mut i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a18));
+                if rd::<u32>(this, 0x7c) != 0 {
+                    offset(dst.as_mut_ptr(), scr[2] - dst[2] - dst[0] - scr[0], 0);
+                }
+                if rd::<u32>(this, 0x80) != 0 {
+                    offset(dst.as_mut_ptr(), 0, scr[3] - dst[3] - dst[1] - scr[1]);
+                }
+                let vblt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(vdds, 0x14));
+                vblt(vdds, cut.as_ptr(), rd(tmp, 8), dst.as_ptr(), 0x0100_8800, fx.as_mut_ptr());
+                return 1;
+            }
+            let fast: unsafe extern "system" fn(*mut u8, i32, i32, u32, *const i32, u32) -> i32 = transmute(vfn(vdds, 0x1c));
+            if fast(vdds, cut[0], cut[1], rd(tmp, 8), dst.as_ptr(), 0x11) != 0 {
+                let mut fx2 = [0u32; 25];
+                fx2[0] = 0x64;
+                let view: *const u8 = rd(this, 0x8c);
+                let back: *const u8 = rd(view, 8);
+                let vdds: *mut u8 = rd(back, 8);
+                let vblt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(vdds, 0x14));
+                if vblt(vdds, cut.as_ptr(), rd(tmp, 8), dst.as_ptr(), 0x0100_8000, fx2.as_mut_ptr()) != 0 {
+                    return 0;
+                }
+            }
+            return 1;
+        }
+        let saved: u32 = rd(this, 0x84);
+        wr(this, 0x84, tmp as u32);
+        orig::thiscall3(0x0041_8430, this, dst.as_mut_ptr() as u32, cut[0] as u32, cut[1] as u32);
+        wr(this, 0x84, saved);
+    }
+    1
+}
+
+/// 0x00411390 (thiscall, ret 12): fills the scope view's sprite list (field_24) with
+/// what the hunter (field_28 -> +0x9c) can see: every animal or object within range
+/// (field_68) gets a 0x100-byte scaled sprite (0x4170e0, image by kind, depth = distance
+/// * 100) placed by 0x411770 from its bearing and distance (at least field_58, kept in
+/// field_78), centred on its scaled frame and wrapped around 2560; all are drawn once
+/// (vfn 0x6c) and marked; while aiming (0x40b5e0) the crosshair sprite (image 3) is
+/// added on top in field_20.
+pub unsafe extern "thiscall" fn fill_scope_view(this: *mut u8, d: *mut u8, bank: *mut u8, layer: u32) {
+    unsafe {
+        orig::thiscall0(0x0041_6e90, rd(this, 0x24));
+        let w: *const u8 = rd(this, 0x28);
+        let h: *const u8 = rd(w, 0x9c);
+        wr(this, 0x38, rd::<f64>(h, 0x10));
+        wr(this, 0x40, rd::<f64>(h, 0x18));
+        let new_sprite = |z: i32, img: u32| -> *mut u8 {
+            let m = orig::cdecl1(0x0043_31a5, 0x100) as *mut u8;
+            if m.is_null() {
+                return m;
+            }
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, i32, *mut u8, u32, u32) -> *mut u8 = transmute(0x0041_70e0usize);
+            f(m, 0, 0, z, bank, img, rd(bank, 0x10))
+        };
+        let mut img: u32 = 0;
+        let mut o = orig::thiscall0(0x0040_b930, rd(this, 0x28)) as *const u8;
+        while !o.is_null() {
+            let dx = rd::<f64>(this, 0x38) - rd::<f64>(o, 0x10);
+            let dy = rd::<f64>(this, 0x40) - rd::<f64>(o, 0x18);
+            let dist = (dx * dx + dy * dy).sqrt();
+            if !(dist >= rd::<f64>(this, 0x68)) {
+                let min: f64 = rd(this, 0x58);
+                if !(dist >= min) {
+                    wr(this, 0x78, min);
+                } else {
+                    wr(this, 0x78, dist);
+                }
+                let ang = x87_atan2(rd::<f64>(o, 0x18) - rd::<f64>(this, 0x40), rd::<f64>(o, 0x10) - rd::<f64>(this, 0x38));
+                img = match rd::<u32>(o, 0x28) {
+                    0 => 9,
+                    1 => 0xa,
+                    2 => 0xb,
+                    3 => 0xc,
+                    4 => 0xd,
+                    5 => 0,
+                    6 => 1,
+                    7 => 2,
+                    8 => 4,
+                    9 | 10 => 5,
+                    14 | 15 => 8,
+                    _ => img,
+                };
+                let mut scale = 0f64;
+                let mut pt = [0i32; 2];
+                let place: unsafe extern "thiscall" fn(*mut u8, f64, f64, *mut f64, *mut i32) = transmute(0x0041_1770usize);
+                place(this, ang, rd(this, 0x78), &mut scale, pt.as_mut_ptr());
+                let s = new_sprite(ftol(dist * *(0x0044_1d70usize as *const f64)), img);
+                let fw = {
+                    let fr: *const i32 = rd(s, 0x74);
+                    if fr.is_null() { 0 } else { *fr.add(3) - *fr.add(1) }
+                };
+                let x = pt[0] + ftol((fw as f64 * scale - *(0x0044_1d78usize as *const f64)) * *(0x0044_1d80usize as *const f64));
+                pt[0] = if x < 0 { x + 0xa00 } else { x };
+                let fh = {
+                    let fr: *const i32 = rd(s, 0x74);
+                    if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) }
+                };
+                pt[1] -= ftol(fh as f64 * scale - *(0x0044_1d80usize as *const f64));
+                place_scaled(s, pt[0], pt[1]);
+                orig::thiscall2(0x0041_7c60, s, layer, rd(d, 0x2f0));
+                wr(s, 0xdc, 1u32);
+                set_scale(s, scale);
+                wr(s, 0xd4, 0u32);
+                add_sprite_sorted(rd(this, 0x24), s);
+            }
+            o = orig::thiscall0(0x0040_b950, rd(this, 0x28)) as *const u8;
+        }
+        let list: *const u8 = rd(this, 0x24);
+        let mut node: *const u8 = rd(list, 8);
+        while !node.is_null() {
+            let s: *mut u8 = rd(node, 8);
+            node = rd(node, 4);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(s, 0x6c));
+            f(s, 0, rd(d, 0x2ec), 0);
+            wr(s, 0xd8, 1u32);
+        }
+        let w: *const u8 = rd(this, 0x28);
+        if orig::thiscall0(0x0040_b5e0, rd(w, 0x9c)) != 0 {
+            let s = new_sprite(-1, 3);
+            wr(this, 0x20, s as u32);
+            orig::thiscall2(0x0041_7c60, s, layer, rd(d, 0x2f0));
+            let s: *mut u8 = rd(this, 0x20);
+            wr(s, 0xdc, 1u32);
+            wr(s, 0xd4, 0u32);
+            add_sprite_sorted(rd(this, 0x24), rd(this, 0x20));
+            let s: *mut u8 = rd(this, 0x20);
+            let f84: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(s, 0x84));
+            f84(s);
+            let s: *mut u8 = rd(this, 0x20);
+            wr(s, 0xd8, 1u32);
+        }
+    }
+}
