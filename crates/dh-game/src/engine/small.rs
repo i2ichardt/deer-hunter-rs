@@ -2884,3 +2884,151 @@ pub unsafe extern "thiscall" fn palette_entries(this: *const u8, dst: *mut u8, s
         }
     }
 }
+
+// --- batch 19 --------------------------------------------------------------------------
+
+/// 0x0041ea20 (thiscall): frame timer tick: stamps now (timeGetTime) in field_18; before the
+/// next due time (field_10) it only clears the "due" flag (field_20). Otherwise: field_14 =
+/// lateness, next due = now + period (field_0c) minus the lateness (or now when later than a
+/// whole period), field_08 = frames per second from the time since the last tick (field_1c),
+/// and the flag is set.
+pub unsafe extern "thiscall" fn timer_tick(this: *mut u8) -> u32 {
+    unsafe {
+        let t: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
+        let now = t();
+        wr(this, 0x18, now);
+        let due: u32 = rd(this, 0x10);
+        if now < due {
+            wr(this, 0x20, 0u32);
+            return 0;
+        }
+        let since = now.wrapping_sub(rd(this, 0x1c));
+        let late = now.wrapping_sub(due);
+        wr(this, 0x14, late);
+        let period: u32 = rd(this, 0x0c);
+        wr(this, 0x10, if late > period { now } else { period.wrapping_sub(late).wrapping_add(now) });
+        wr(this, 0x1c, now);
+        wr(this, 0x20, 1u32);
+        let fps = if since == 0 { 0 } else { 1000 / since as i32 };
+        wr(this, 8, fps);
+        fps as u32
+    }
+}
+
+/// 0x004140b0 (thiscall): opens this panel: resets the hunter's state (field_40->field_08:
+/// 0x40b3a0, then its current item from 0x40b640 gets fields 88 = -1 and 08, 8c, 90, 94 = 0),
+/// field_6c = 0; if 0x412ee0 succeeds shows it (field_3c = 1, show, 0x413ac0, 0x435e13).
+pub unsafe extern "thiscall" fn open_4140b0(this: *mut u8) -> u32 {
+    unsafe {
+        let w: *const u8 = rd(this, 0x40);
+        orig::thiscall0(0x0040_b3a0, rd(w, 8));
+        let w: *const u8 = rd(this, 0x40);
+        let p = orig::thiscall0(0x0040_b640, rd(w, 8)) as *mut u8;
+        wr(p, 0x8c, 0u32);
+        wr(p, 0x94, 0u32);
+        wr(p, 0x90, 0u32);
+        wr(p, 0x88, -1i32);
+        wr(p, 8, 0u32);
+        wr(this, 0x6c, 0u32);
+        if orig::thiscall0(0x0041_2ee0, this) == 0 {
+            return 0;
+        }
+        wr(this, 0x3c, 1u32);
+        orig::thiscall1(0x0043_5daa, this, 1);
+        orig::thiscall0(0x0041_3ac0, this);
+        orig::thiscall0(0x0043_5e13, this);
+    }
+    1
+}
+
+/// 0x0041c600 (thiscall, ret 4): locks the whole surface (field_08, size fields 14 x 18) with
+/// DDLOCK_WAIT into `desc`, keeping the pixel pointer in field_2c. E_FAIL without a surface,
+/// E_INVALIDARG without `desc`.
+pub unsafe extern "thiscall" fn lock_surface(this: *mut u8, desc: *mut u32) -> u32 {
+    unsafe {
+        let s: *mut u8 = rd(this, 8);
+        if s.is_null() {
+            return 0x8000_4005;
+        }
+        if desc.is_null() {
+            return 0x8007_0057;
+        }
+        let mut r = [0i32; 4];
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        set(r.as_mut_ptr(), 0, 0, rd(this, 0x14), rd(this, 0x18));
+        *desc = 0x6c;
+        let s: *mut u8 = rd(this, 8);
+        let lock: unsafe extern "system" fn(*mut u8, *mut i32, *mut u32, u32, u32) -> u32 = transmute(vfn(s, 0x64));
+        let res = lock(s, r.as_mut_ptr(), desc, 1, 0);
+        if res == 0 {
+            wr(this, 0x2c, *desc.add(9));
+        }
+        res
+    }
+}
+
+/// 0x004112c0 (thiscall): destructor: vtable 0x441db8, deletes fields 1c and 18, destroys the
+/// member at +0x30 (0x41e110), base 0x41f300.
+pub unsafe extern "thiscall" fn dtor_4112c0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1db8u32);
+        for f in [0x1c, 0x18] {
+            let p: *mut u8 = rd(this, f);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        orig::thiscall0(0x0041_e110, this.add(0x30));
+        orig::thiscall0(0x0041_f300, this)
+    }
+}
+
+/// 0x00416fa0 (thiscall, ret 4): removes `sprite` from this sprite list; if it was shown
+/// (field_74 frame, field_18 owner) marks its rectangle dirty on its screen (field_8c,
+/// 0x419920) and tells the owner (vfunc_14(sprite, 4, &rect, 0)). Returns the sprite, or 0
+/// when it was not in the list.
+pub unsafe extern "thiscall" fn remove_sprite(this: *mut u8, sprite: *mut u8) -> u32 {
+    unsafe {
+        let pos = orig::thiscall2(0x0043_1969, this, sprite as u32, 0);
+        if pos == 0 {
+            return 0;
+        }
+        orig::thiscall1(0x0043_1910, this, pos);
+        if rd::<u32>(sprite, 0x74) != 0 && rd::<u32>(sprite, 0x18) != 0 {
+            let mut r = [0i32; 4];
+            let g: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(sprite, 0x30));
+            g(sprite, r.as_mut_ptr());
+            let scr: *mut u8 = rd(sprite, 0x8c);
+            if !scr.is_null() {
+                mark_dirty(scr, r.as_mut_ptr(), 0);
+            }
+            let o: *mut u8 = rd(sprite, 0x18);
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut i32, u32) -> u32 = transmute(vfn(o, 0x14));
+            f(o, sprite, 4, r.as_mut_ptr(), 0);
+        }
+        sprite as u32
+    }
+}
+
+/// Destructor shape: vtable, takes the sprite at field `f` off the scene (field_40 + 0xd4)
+/// and deletes it, then the base 0x40c7b0.
+unsafe fn dtor_scene_sprite(this: *mut u8, vt: u32, f: usize) -> u32 {
+    unsafe {
+        wr(this, 0, vt);
+        let w: *mut u8 = rd(this, 0x40);
+        if !w.is_null() {
+            remove_sprite(w.add(0xd4), rd(this, f));
+            let p: *mut u8 = rd(this, f);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        orig::thiscall0(0x0040_c7b0, this)
+    }
+}
+/// 0x00401380 (thiscall): destructor: vtable 0x441120, removes and deletes sprite field_a0.
+pub unsafe extern "thiscall" fn dtor_401380(this: *mut u8) -> u32 { unsafe { dtor_scene_sprite(this, 0x0044_1120, 0xa0) } }
+/// 0x004107a0 (thiscall): destructor: vtable 0x441d20, removes and deletes sprite field_a0.
+pub unsafe extern "thiscall" fn dtor_4107a0(this: *mut u8) -> u32 { unsafe { dtor_scene_sprite(this, 0x0044_1d20, 0xa0) } }
+/// 0x00411940 (thiscall): destructor: vtable 0x441e38, removes and deletes sprite field_a4.
+pub unsafe extern "thiscall" fn dtor_411940(this: *mut u8) -> u32 { unsafe { dtor_scene_sprite(this, 0x0044_1e38, 0xa4) } }
