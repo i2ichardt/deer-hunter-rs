@@ -103,7 +103,7 @@ address,size,status,name,notes
 0x00405e30,522,todo,,
 0x00406040,30,ported,sdd_00406040,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x406060,"
 0x00406060,188,ported,dtor_app,"(thiscall): application destructor: vtable 0x441590, deletes the sound bank"
-0x00406120,409,todo,,
+0x00406120,409,ported,free_hunt,"(thiscall): frees the hunt (when field_84 is set): stops it (0x405df0),"
 0x004062c0,50,ported,delete_all_fc,(thiscall): deletes every object in the list at +0xfc and empties it.
 0x00406410,1268,todo,,
 0x00406905,27,junk,,not a function start (analysis leftover)
@@ -226,7 +226,7 @@ address,size,status,name,notes
 0x0040d710,30,ported,sdd_0040d710,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40d730,"
 0x0040d730,79,ported,dtor_40d730,"(thiscall): destructor: vtable 0x441a00, cleanup 0x40d780, base 0x41bd90."
 0x0040d780,94,ported,delete_parts_40d780,"(thiscall): deletes the objects at fields 3c, 54, 50, 58, 5c."
-0x0040d7e0,413,todo,,
+0x0040d7e0,413,ported,open_hunting_popup,"(thiscall, ret 8): opens the ""Hunting"" pop-up for owner `parent` (field_4c)"
 0x0040d980,694,todo,,
 0x0040dc40,2340,todo,,
 0x0040e565,107,junk,,not a function start (analysis leftover)
@@ -297,7 +297,7 @@ address,size,status,name,notes
 0x004124e0,129,ported,ctor_4124e0,"(thiscall, ret 16): panel constructor: vtable 0x441e88, setup 0x4123b0(a, b, c, d)."
 0x00412570,30,ported,sdd_00412570,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x412590,"
 0x00412590,176,ported,dtor_412590,"(thiscall): panel destructor: vtable 0x441e88, deletes the children at"
-0x00412640,412,todo,,
+0x00412640,412,ported,trophy_panel_wndproc,"(thiscall, ret 12): window procedure of the trophy panel: WM_ERASEBKGND is"
 0x004127dd,243,junk,,not a function start (analysis leftover)
 0x004128d0,862,todo,,
 0x00412c30,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441f58 (MFC GetRuntimeClass).

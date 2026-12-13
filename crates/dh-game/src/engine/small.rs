@@ -8484,3 +8484,132 @@ pub unsafe extern "thiscall" fn trace_shot_step(this: *mut u8) {
         }
     }
 }
+
+// --- batch 61 --------------------------------------------------------------------------
+
+/// 0x00406120 (thiscall): frees the hunt (when field_84 is set): stops it (0x405df0),
+/// deletes its image bank, layers, scene list contents (0x416e90 on +0xac), deer
+/// (0x4062c0) and every owned object; field_7c and field_80 are cleared after.
+pub unsafe extern "thiscall" fn free_hunt(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 0x84) == 0 {
+            return;
+        }
+        orig::thiscall0(0x0040_5df0, this);
+        let del = |off: usize| {
+            let p: *mut u8 = rd(this, off);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        };
+        for o in [0x124, 4, 8, 0xc] {
+            del(o);
+        }
+        orig::thiscall0(0x0041_6e90, this.add(0xac));
+        orig::thiscall0(0x0040_62c0, this);
+        for o in [0x9c, 0xa4, 0xa8, 0x60, 0x64, 0x68, 0x70, 0x7c] {
+            del(o);
+        }
+        wr(this, 0x7c, 0u32);
+        for o in [0x88, 0x118, 0x11c, 0x120, 0xa0, 0x90, 0x8c, 0x94, 0x98] {
+            del(o);
+        }
+        let p: *mut u8 = rd(this, 0x80);
+        if !p.is_null() {
+            vdelete(p);
+            wr(this, 0x80, 0u32);
+        }
+    }
+}
+
+/// 0x00412640 (thiscall, ret 12): window procedure of the trophy panel: WM_ERASEBKGND is
+/// swallowed (1); WM_SHOWWINDOW hiding it hides its children (+0x98, the list +0x94 via
+/// 0x41fb00(0), +0xa0, +0x9c); WM_ACTIVATEAPP goes to the owner only (0); WM_NOTIFY and
+/// F10 are sent to the owner, WM_KEYDOWN posted to it. Then the base procedure 0x41aad0.
+pub unsafe extern "thiscall" fn trophy_panel_wndproc(this: *mut u8, msg: u32, wp: u32, lp: u32) -> u32 {
+    unsafe {
+        match msg {
+            0x14 => return 1,
+            0x18 => {
+                if wp == 0 {
+                    let hide = |o: usize| {
+                        let c: *mut u8 = rd(this, o);
+                        let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(c, 0xc8));
+                        f(c, 2);
+                    };
+                    hide(0x98);
+                    orig::thiscall1(0x0041_fb00, rd(this, 0x94), 0);
+                    hide(0xa0);
+                    hide(0x9c);
+                }
+            }
+            0x1c => {
+                send_to_owner(this, msg, wp, lp);
+                return 0;
+            }
+            0x4e => {
+                send_to_owner(this, msg, wp, lp);
+            }
+            0x100 => {
+                let mut h: u32 = rd(this, 0x20);
+                if h == 0 {
+                    let parent: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a4c));
+                    h = parent(rd(this, 0x1c));
+                }
+                let from: unsafe extern "system" fn(u32) -> *const u8 = transmute(0x0043_364busize);
+                let w = from(h);
+                let post: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a10));
+                post(rd(w, 0x1c), msg, wp, lp);
+            }
+            0x104 => {
+                if wp != 9 && wp == 0x79 {
+                    send_to_owner(this, msg, 0x79, lp);
+                }
+            }
+            _ => {}
+        }
+        orig::thiscall3(0x0041_aad0, this, msg, wp, lp)
+    }
+}
+
+/// 0x0040d7e0 (thiscall, ret 8): opens the "Hunting" pop-up for owner `parent` (field_4c)
+/// and game `g` (field_48): its picture sprite (image 0x27) centred above y 425 in
+/// field_58, then a WS_POPUP window covering the screen with cursor 0x68 and a null brush
+/// object as background (0x41bda0).
+pub unsafe extern "thiscall" fn open_hunting_popup(this: *mut u8, parent: u32, g: *const u8) -> u32 {
+    unsafe {
+        wr(this, 0x4c, parent);
+        wr(this, 0x48, g as u32);
+        let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+        let s = if m.is_null() {
+            m
+        } else {
+            let g: *const u8 = rd(this, 0x48);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+            f(m, 0, 0, 1, rd(g, 0xa8), 0x27, rd(g, 0x124))
+        };
+        wr(this, 0x58, s as u32);
+        orig::thiscall2(0x0041_80d0, s, 0, 0);
+        let s: *const u8 = rd(this, 0x58);
+        let fr: *const i32 = rd(s, 0x74);
+        let h = if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) };
+        let w = if fr.is_null() { 0 } else { *fr.add(3) - *fr.add(1) };
+        move_sprite_to(rd(this, 0x58), 0x140 - w / 2, 0x1a9 - h);
+        let mut brush = [0u32; 2];
+        orig::thiscall1(0x0043_81ab, brush.as_mut_ptr() as *mut u8, 0);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+        let cur = load(rd(state(), 8), 0x68);
+        let metric: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_3a00));
+        let cy = metric(1);
+        let cx = metric(0);
+        let rc: [i32; 4] = [0, 0, cx, cy];
+        let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
+        let cls = reg(3, cur, brush[1], 0);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, *const i32, u32, u32, u32) -> u32 = transmute(0x0041_bda0usize);
+        let r = create(this, 0, cls, 0x0044_b294, 0x8000_0000, rc.as_ptr(), parent, 0, 0);
+        brush[0] = 0x0044_3eb4;
+        orig::thiscall0(0x0043_8195, brush.as_mut_ptr() as *mut u8);
+        r
+    }
+}
