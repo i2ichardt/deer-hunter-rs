@@ -6198,3 +6198,123 @@ pub unsafe extern "thiscall" fn dtor_402890(this: *mut u8) -> u32 {
         dtor_41a4a0(this)
     }
 }
+
+// --- batch 44 --------------------------------------------------------------------------
+
+/// 0x0040cb20 (thiscall): destructor for the screen built by `ctor_screen_40ca10`:
+/// vtable 0x441930, deletes the controls at +0x8c, +0x90 and +0x9c..+0xb4, clears its
+/// lists (0x40d690), then the CString +0xd4, the list +0xb8 and the base (`dtor_41a4a0`).
+pub unsafe extern "thiscall" fn dtor_screen_40cb20(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1930u32);
+        for o in [0x8c, 0x90, 0x9c, 0xa0, 0xa4, 0xa8, 0xac, 0xb0, 0xb4] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        orig::thiscall0(0x0040_d690, this);
+        orig::thiscall0(0x0043_61d2, this.add(0xd4));
+        orig::thiscall0(0x0043_1832, this.add(0xb8));
+        dtor_41a4a0(this)
+    }
+}
+
+/// 0x0040ff10 (thiscall): ends a drag on the map (unless field_6c): redraws the map view
+/// (owner field_40 -> +0x118) and its markers (0x40be60), shifts the drag point
+/// (field_78/7c) by the view origin, puts the hunter marker (field_4c) at the hunter's
+/// position scaled by 0.03 (y flipped from 300), refreshes (0x40f9d0, flip 0x41c5b0),
+/// shows the cursor again, frees the clip rect and clears the drag flag field_68.
+pub unsafe extern "thiscall" fn end_map_drag(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 0x6c) != 0 {
+            return;
+        }
+        let mut rc = [0i32; 4];
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        set(rc.as_mut_ptr(), rd(this, 0x78), rd(this, 0x7c), rd(this, 0x70), rd(this, 0x74));
+        orig::thiscall0(0x0043_9f39, rc.as_mut_ptr() as *mut u8);
+        rc[3] += 1;
+        rc[2] += 1;
+        let o: *const u8 = rd(this, 0x40);
+        orig::thiscall0(0x0041_a0c0, rd(o, 0x118));
+        let o: *const u8 = rd(this, 0x40);
+        orig::thiscall0(0x0040_be60, rd(o, 4));
+        let o: *const u8 = rd(this, 0x40);
+        orig::thiscall1(0x0041_99f0, rd(o, 0x118), rc.as_mut_ptr() as u32);
+        wr(this, 0x78, rd::<i32>(this, 0x78).wrapping_sub(rc[0]));
+        wr(this, 0x7c, rd::<i32>(this, 0x7c).wrapping_sub(rc[1]));
+        let o: *const u8 = rd(this, 0x40);
+        let h: *const u8 = rd(o, 8);
+        let k = *(0x0044_1c28usize as *const f64);
+        let y = 300 - (rd::<f64>(h, 0x18) * k) as i32;
+        let x = (rd::<f64>(h, 0x10) * k) as i32;
+        move_sprite_to(rd(this, 0x4c), x, y);
+        let m: *mut u8 = rd(this, 0x4c);
+        let f84: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(m, 0x84));
+        f84(m);
+        orig::thiscall0(0x0040_f9d0, this);
+        let o: *const u8 = rd(this, 0x40);
+        let d: *const u8 = rd(o, 0x80);
+        orig::thiscall0(0x0041_c5b0, rd(d, 0x2e4));
+        let show: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_39f4));
+        while show(1) < 0 {}
+        let clip: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39f8));
+        clip(core::ptr::null());
+        wr(this, 0x68, 0u32);
+    }
+}
+
+/// 0x00401970 (thiscall): steps the falling-sign animation: in state 3 (unless paused,
+/// field_80) moves the sprite (field_04) down 4 pixels; past y 510 it goes to state 6,
+/// tells the owner's listener (field_40 + 0xf0, vfunc_14) about the sprite rect and drops
+/// the sprite from the owner's list (+0xd4). In other states it starts sound 0xba once
+/// and, when it has stopped, resets the animation (state 6, frame flags).
+pub unsafe extern "thiscall" fn fall_sign_step(this: *mut u8) -> u32 {
+    unsafe {
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        if rd::<u32>(this, 0x38) == 3 {
+            if rd::<u32>(this, 0x80) != 0 {
+                return 0;
+            }
+            let s: *mut u8 = rd(this, 4);
+            let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+            let x = gx(s);
+            let s: *mut u8 = rd(this, 4);
+            let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+            let y = gy(s) + 4;
+            move_sprite_to(rd(this, 4), x, y);
+            if y <= 0x1fe {
+                return 0;
+            }
+            wr(this, 0x38, 6u32);
+            let mut rc = [0i32; 4];
+            let s: *mut u8 = rd(this, 4);
+            let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+            get(s, rc.as_mut_ptr());
+            let o: *mut u8 = rd(this, 0x40);
+            let l = o.add(0xf0);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+            f(l, 0, 4, rc.as_mut_ptr(), 0);
+            let o: *mut u8 = rd(this, 0x40);
+            return remove_sprite(o.add(0xd4), rd(this, 4));
+        }
+        if rd::<u32>(this, 0x98) == 0 {
+            wr(this, 0x98, 1u32);
+            orig::thiscall2(0x0041_9030, rd(this, 0x3c), 0xba, 0);
+        }
+        let mut st: u32 = 0;
+        orig::thiscall2(0x0041_9420, rd(this, 0x3c), 0xba, &mut st as *mut u32 as u32);
+        if st != 1 {
+            wr(this, 0x2c, 2u32);
+            wr(this, 0x30, 0u32);
+            wr(this, 0x14, 6u32);
+            wr(this, 0x24, 1u32);
+            wr(this, 0x28, 1u32);
+            wr(this, 0x98, 0u32);
+            wr(this, 0x9c, 0u32);
+        }
+        0
+    }
+}

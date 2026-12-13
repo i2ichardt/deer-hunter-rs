@@ -23,7 +23,7 @@ address,size,status,name,notes
 0x00401630,372,todo,,
 0x004017b0,395,todo,,
 0x00401940,39,ported,defaults_401940,"(thiscall): `this->vfunc_30()`, then sets its defaults: field_2c = 6,"
-0x00401970,276,todo,,
+0x00401970,276,ported,fall_sign_step,"(thiscall): steps the falling-sign animation: in state 3 (unless paused,"
 0x00401a90,483,todo,,
 0x00401c80,98,ported,remove_sprite_401c80,(thiscall): removes the sprite at field_a0 from the scene: gets its rectangle
 0x00401cf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441158 (MFC GetRuntimeClass).
@@ -216,7 +216,7 @@ address,size,status,name,notes
 0x0040ca00,6,ported,returns 1,returns 1.
 0x0040ca10,233,ported,ctor_screen_40ca10,"(thiscall, ret 16): screen constructor: window base 0x41a410, list at +0xb8"
 0x0040cb00,30,ported,sdd_0040cb00,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40cb20,"
-0x0040cb20,266,todo,,
+0x0040cb20,266,ported,dtor_screen_40cb20,(thiscall): destructor for the screen built by `ctor_screen_40ca10`
 0x0040cc30,307,todo,,
 0x0040cd70,83,ported,fwd_syskey,"(thiscall, ret 12): message handler that also forwards WM_SYSKEYDOWN to the"
 0x0040cdd0,434,todo,,
@@ -255,7 +255,7 @@ address,size,status,name,notes
 0x0040fa00,307,todo,,
 0x0040fb40,357,todo,,
 0x0040fcb0,596,todo,,
-0x0040ff10,272,todo,,
+0x0040ff10,272,ported,end_map_drag,(thiscall): ends a drag on the map (unless field_6c): redraws the map view
 0x00410020,1191,todo,,
 0x004104d0,174,ported,open_4104d0,(thiscall): opens the panel at field_48 (created with 0x40ec30 like
 0x00410580,126,ported,update_410580,(thiscall): per-frame update of this panel while open (field_3c): updates the
