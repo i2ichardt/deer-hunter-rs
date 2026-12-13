@@ -6413,3 +6413,106 @@ pub unsafe extern "thiscall" fn make_scene(this: *mut u8) -> u32 {
     }
     1
 }
+
+// --- batch 46 --------------------------------------------------------------------------
+
+/// 0x00420cd0 (thiscall): (re)creates this sound's DirectSound buffer: releases the old
+/// one (0x420e60), loads the WAVE resource field_24 (0x4210a0), creates a buffer of the
+/// data size with flags field_2c on the device field_1c, fills it (Lock, copy 0x421340,
+/// Unlock) and counts it in the globals 0x44f714 (buffers) / 0x44f718 (bytes); 1, or 0
+/// when a DirectSound call fails.
+pub unsafe extern "thiscall" fn make_sound_buffer(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x20) != 0 {
+            orig::thiscall0(0x0042_0e60, this);
+        }
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let ms = state();
+        orig::thiscall2(0x0042_10a0, this, rd(this, 0x24), rd(ms, 8));
+        let mut size = wave_data_size(this);
+        let mut fmt = [0u8; 20];
+        wave_format(this, fmt.as_mut_ptr() as u32);
+        let desc: [u32; 5] = [0x14, rd(this, 0x2c), size, 0, fmt.as_ptr() as u32];
+        let ds: *mut u8 = rd(this, 0x1c);
+        let create: unsafe extern "system" fn(*mut u8, *const u32, *mut u8, u32) -> i32 = transmute(vfn(ds, 0x0c));
+        if create(ds, desc.as_ptr(), this.add(0x20), 0) != 0 {
+            return 0;
+        }
+        let buf: *mut u8 = rd(this, 0x20);
+        let mut p1: u32 = 0;
+        let lock: unsafe extern "system" fn(*mut u8, u32, u32, *mut u32, *mut u32, u32, u32, u32) -> i32 = transmute(vfn(buf, 0x2c));
+        if lock(buf, 0, size, &mut p1, &mut size, 0, 0, 0) != 0 {
+            return 0;
+        }
+        size = orig::thiscall2(0x0042_1340, this, &mut p1 as *mut u32 as u32, size);
+        let buf: *mut u8 = rd(this, 0x20);
+        let unlock: unsafe extern "system" fn(*mut u8, u32, u32, u32, u32) -> i32 = transmute(vfn(buf, 0x4c));
+        if unlock(buf, p1, size, 0, 0) != 0 {
+            return 0;
+        }
+        *(0x0044_f714usize as *mut u32) += 1;
+        let n = wave_data_size(this);
+        *(0x0044_f718usize as *mut u32) = (*(0x0044_f718usize as *const u32)).wrapping_add(n);
+    }
+    1
+}
+
+/// 0x0041e6a0 (thiscall, ret 8): appends a frame record (0x420af0: id, hot spot, rect)
+/// to `list` for every image in field_38 whose group (+0xec) is `group`; 1 when any
+/// matched.
+pub unsafe extern "thiscall" fn collect_frames(this: *mut u8, group: i32, list: *mut u8) -> u32 {
+    unsafe {
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        let mut r = [0i32; 4];
+        set(r.as_mut_ptr(), 0, 0, 0, 0);
+        let mut found = 0;
+        let mut node: *const u8 = rd(this, 0x38);
+        while !node.is_null() {
+            let img: *const u8 = rd(node, 8);
+            node = rd(node, 0);
+            if rd::<i32>(img, 0xec) != group {
+                continue;
+            }
+            found = 1;
+            let p = orig::cdecl1(0x0043_31a5, 0x20) as *mut u8;
+            let f = if p.is_null() { p } else { orig::thiscall0(0x0042_0af0, p) as *mut u8 };
+            wr(f, 0x14, rd::<u32>(img, 0xe8));
+            wr(f, 0x18, rd::<u32>(img, 0x10c));
+            wr(f, 0x1c, rd::<u32>(img, 0x110));
+            let x: i32 = rd(img, 0xfc);
+            let y: i32 = rd(img, 0x100);
+            r = [x, y, rd::<i32>(img, 0x104).wrapping_add(x), rd::<i32>(img, 0x108).wrapping_add(y)];
+            core::ptr::copy_nonoverlapping(r.as_ptr(), f.add(4) as *mut i32, 4);
+            orig::thiscall1(0x0043_18a8, list, f as u32);
+        }
+        found
+    }
+}
+
+/// 0x004029a0 (thiscall, ret 16): opens the full-screen (640 x 480 below y 425) panel:
+/// image from bitmap resource 0x9d (0x41c750, 0x41c9b0(1)) at field_90, a sprite over it
+/// (0x41bf00(a, image, 0)) at field_8c, the window (0x41a540(a, b, rect, 1, 0)) and the
+/// panel setup 0x402ad0(a, c, d); the sprite becomes the background (field_4c). Returns 1.
+pub unsafe extern "thiscall" fn open_panel_4029a0(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> u32 {
+    unsafe {
+        let rc: [i32; 4] = [0, 0x1a9, 0x280, 0x1e0];
+        let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+        let img = if m.is_null() { 0 } else { orig::thiscall0(0x0041_c750, m) };
+        wr(this, 0x90, img);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let ms = state();
+        load_bitmap_res(rd(this, 0x90), 0x9d, rd(ms, 8));
+        orig::thiscall1(0x0041_c9b0, rd(this, 0x90), 1);
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        let s = if m.is_null() { 0 } else { orig::thiscall3(0x0041_bf00, m, a, rd(this, 0x90), 0) };
+        wr(this, 0x8c, s);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, *const i32, u32, u32) -> u32 = transmute(0x0041_a540usize);
+        create(this, a, b, rc.as_ptr(), 1, 0);
+        orig::thiscall3(0x0040_2ad0, this, a, c, d);
+        let s: u32 = rd(this, 0x8c);
+        if s != 0 {
+            wr(this, 0x4c, s);
+        }
+    }
+    1
+}

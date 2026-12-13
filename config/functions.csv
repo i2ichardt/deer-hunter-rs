@@ -46,7 +46,7 @@ address,size,status,name,notes
 0x004027d0,159,ported,ctor_4027d0,"(thiscall, ret 16): panel constructor: window base 0x41a410, vtable 0x441320,"
 0x00402870,30,ported,sdd_00402870,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x402890,"
 0x00402890,261,ported,dtor_402890,"(thiscall): screen destructor: vtable 0x441320, deletes the owned"
-0x004029a0,291,todo,,
+0x004029a0,291,ported,open_panel_4029a0,"(thiscall, ret 16): opens the full-screen (640 x 480 below y 425) panel"
 0x00402ad0,1761,todo,,
 0x004031c0,400,todo,,
 0x00403440,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4413f0 (MFC GetRuntimeClass).
@@ -576,7 +576,7 @@ address,size,status,name,notes
 0x0041e3e0,443,todo,,
 0x0041e5a0,142,ported,image_pixel,"(thiscall, ret 12): pixel (palette index) at (x, y) of the image with id `id`"
 0x0041e630,112,ported,palette_entries,"(thiscall, ret 12): copies `count` colours from the BGRx table at field_50"
-0x0041e6a0,288,todo,,
+0x0041e6a0,288,ported,collect_frames,"(thiscall, ret 8): appends a frame record (0x420af0: id, hot spot, rect)"
 0x0041e7c0,246,ported,probe_image,"(thiscall, ret 8): looks up image `id` in the list at field_38 and, when"
 0x0041e8c0,30,ported,sdd_0041e8c0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x417aa0,"
 0x0041e8e0,30,ported,sdd_0041e8e0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x420f30,"
@@ -682,7 +682,7 @@ address,size,status,name,notes
 0x00420bf0,30,ported,sdd_00420bf0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x420c10,"
 0x00420c10,79,ported,dtor_420c10,"(thiscall): destructor: vtable 0x442fb0, releases its surface (0x420e60), base 0x421050."
 0x00420c60,104,ported,ctor_420c60,"(thiscall, ret 16): surface constructor: base 0x421010, vtable 0x442fb0,"
-0x00420cd0,286,todo,,
+0x00420cd0,286,ported,make_sound_buffer,(thiscall): (re)creates this sound's DirectSound buffer: releases the old
 0x00420df0,55,ported,surface_420df0,"(thiscall, ret 4): asks the surface at field_20 for its flags (COM slot 0x24);"
 0x00420e30,34,ported,check_restore,(thiscall): `if (field_20->vtbl[0x50](field_20)) return 0; fn_420cd0(); return 1`
 0x00420e60,59,ported,release_surface,"(thiscall): releases the surface at field_20 (COM), takes this surface off the"
