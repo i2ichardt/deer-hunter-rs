@@ -41,3 +41,6 @@ Limits for now:
 
 `mods/<DLL>/hit/<SPRITE>.png` changes where a sprite can be hit (any size; stretched over the sprite). Transparent: shots pass through. Red (255, 0, 0): a deer's kill zone. Any other colour: solid (a wounding hit on a deer). Sprites without a mask work as in the original. How the game tests hits: docs/HITS.md. `DH_HITMASKS=0` turns the hooks off.
 
+
+To paint masks, open `tools/hitmask-editor.html` in a browser: open the sprite from `orig/sprites/<DLL>/`, press *Start from the sprite's shape*, paint the kill zone red or erase gaps, then *Save mask PNG* and move the file into `mods/<DLL>/hit/`. Nothing leaves the computer.
+
