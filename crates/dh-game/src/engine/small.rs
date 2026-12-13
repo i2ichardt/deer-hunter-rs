@@ -8416,6 +8416,13 @@ pub unsafe extern "thiscall" fn deer_in_view(this: *mut u8) -> u32 {
 /// corner record the hit: point +0x8c/+0x90, depth / 100 at +0x94, kind (sprite +0xd4) at
 /// +0x88, sprite at field_08, and end the trace.
 pub unsafe extern "thiscall" fn trace_shot_step(this: *mut u8) {
+    unsafe { trace_step(this, 100, 0x0044_1e30) }
+}
+
+/// Shared body of the trace steps (0x412200, 0x410fb0): the depth grows by `step` per
+/// tick, sprites up to depth * `step` count, and the hit point drops by depth * field_74 *
+/// the double at `scale`.
+unsafe fn trace_step(this: *mut u8, step: i32, scale: usize) {
     unsafe {
         if rd::<u32>(this, 0x80) == 0 {
             return;
@@ -8429,15 +8436,15 @@ pub unsafe extern "thiscall" fn trace_shot_step(this: *mut u8) {
         if depth == 0 {
             wr(this, 0x84, 0u32);
         } else {
-            let d = (depth as f64 * rd::<f32>(this, 0x74) as f64 * *(0x0044_1e30usize as *const f64)) as i32;
+            let d = (depth as f64 * rd::<f32>(this, 0x74) as f64 * *(scale as *const f64)) as i32;
             wr(this, 0x78, d);
             let y = d.wrapping_add(rd(this, 0x5c));
             wr(this, 0x64, y);
             wr(this, 0x6c, y.wrapping_add(1));
         }
-        let depth = depth.wrapping_add(100);
+        let depth = depth.wrapping_add(step);
         wr(this, 0x7c, depth);
-        let limit = depth.wrapping_mul(100);
+        let limit = depth.wrapping_mul(step);
         let mut pos: *const u8 = core::ptr::null();
         if depth <= rd::<i32>(this, 0x70) {
             pos = orig::thiscall1(0x0043_1947, list, rd(this, 0x84)) as *const u8;
@@ -8966,4 +8973,122 @@ pub unsafe extern "thiscall" fn trophy_room_wndproc(this: *mut u8, msg: u32, wp:
         }
         base(msg, wp, lp)
     }
+}
+
+// --- batch 64 --------------------------------------------------------------------------
+
+/// 0x00410fb0 (thiscall): the second weapon's trace step (see `trace_shot_step`), 200 per
+/// tick with the drop scale at 0x441d18.
+pub unsafe extern "thiscall" fn trace_step_410fb0(this: *mut u8) {
+    unsafe { trace_step(this, 200, 0x0044_1d18) }
+}
+
+/// 0x0040f4a0 (thiscall, ret 8): opens the map pop-up for owner `parent` (field_44) and
+/// game `g` (field_40): a picture sprite (image 0x21, anchored at its centre, layer 0x2e8
+/// of the scene view) in field_4c and a second one (image 0x22 at (400, 40)) in field_50,
+/// then a WS_POPUP window covering the screen with cursor 0x68.
+pub unsafe extern "thiscall" fn open_map_popup(this: *mut u8, parent: u32, g: *const u8) -> u32 {
+    unsafe {
+        wr(this, 0x44, parent);
+        wr(this, 0x40, g as u32);
+        let make = |x: u32, y: u32, img: u32| {
+            let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+            if m.is_null() {
+                m
+            } else {
+                let g: *const u8 = rd(this, 0x40);
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+                f(m, x, y, 0, rd(g, 0xa8), img, rd(g, 0x124))
+            }
+        };
+        let s = make(0, 0, 0x21);
+        wr(this, 0x4c, s as u32);
+        let fr: *const i32 = rd(s, 0x74);
+        let h = if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) };
+        let w = if fr.is_null() { 0 } else { *fr.add(3) - *fr.add(1) };
+        orig::thiscall2(0x0041_80d0, s, (w / 2) as u32, (h / 2) as u32);
+        let g: *const u8 = rd(this, 0x40);
+        let d: *const u8 = rd(g, 0x80);
+        orig::thiscall2(0x0041_7c60, rd(this, 0x4c), rd(d, 0x2e8), rd(g, 0x118));
+        let s: *mut u8 = rd(this, 0x4c);
+        wr(s, 0xd8, 1u32);
+        let s = make(0x190, 0x28, 0x22);
+        wr(this, 0x50, s as u32);
+        let g: *const u8 = rd(this, 0x40);
+        let d: *const u8 = rd(g, 0x80);
+        orig::thiscall2(0x0041_7c60, s, rd(d, 0x2e8), 0);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+        let cur = load(rd(state(), 8), 0x68);
+        let metric: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_3a00));
+        let cy = metric(1);
+        let cx = metric(0);
+        let rc: [i32; 4] = [0, 0, cx, cy];
+        let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
+        let cls = reg(0, cur, 0, 0);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, *const i32, u32, u32, u32) -> u32 = transmute(0x0041_bda0usize);
+        create(this, 0, cls, 0x0044_b2d0, 0x8000_0000, rc.as_ptr(), parent, 0, 0)
+    }
+}
+
+/// 0x004145f0 (thiscall): shows the trophy room backdrop: loads bitmap resource 0x92
+/// (field_54, once) and its surface (field_58, once; 0 with both freed when either
+/// fails), sets the display palette from the bitmap (after 0x407590), frees the bitmap
+/// and copies the surface to the whole 640x480 view (0x419af0). Returns 1.
+pub unsafe extern "thiscall" fn show_trophy_backdrop(this: *mut u8) -> u32 {
+    unsafe {
+        let drop_field = |off: usize| {
+            let p: *mut u8 = rd(this, off);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            wr(this, off, 0u32);
+        };
+        if rd::<u32>(this, 0x54) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+            let b = if m.is_null() { 0 } else { orig::thiscall0(0x0041_c750, m) };
+            wr(this, 0x54, b);
+            let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+            if orig::thiscall2(0x0041_c7f0, rd(this, 0x54), 0x92, rd(state(), 8)) == 0 {
+                drop_field(0x54);
+                return 0;
+            }
+        }
+        if rd::<u32>(this, 0x58) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+            let s = if m.is_null() { 0 } else { orig::thiscall0(0x0041_be20, m) };
+            wr(this, 0x58, s);
+            let g: *const u8 = rd(this, 0x44);
+            if orig::thiscall3(0x0041_c260, s as *mut u8, rd(g, 0x80), rd(this, 0x54), 1) == 0 {
+                let p: *mut u8 = rd(this, 0x54);
+                if !p.is_null() {
+                    vdelete(p);
+                }
+                wr(this, 0x54, 0u32);
+                drop_field(0x58);
+                return 0;
+            }
+        }
+        let mut pal = [0u32; 8];
+        orig::thiscall0(0x0041_eda0, pal.as_mut_ptr() as *mut u8);
+        orig::thiscall1(0x0041_ee70, pal.as_mut_ptr() as *mut u8, rd(this, 0x54));
+        orig::thiscall0(0x0040_7590, rd(this, 0x44));
+        let g: *const u8 = rd(this, 0x44);
+        orig::thiscall1(0x0041_d200, rd(g, 0x80), pal.as_mut_ptr() as u32);
+        let p: *mut u8 = rd(this, 0x54);
+        if !p.is_null() {
+            vdelete(p);
+        }
+        wr(this, 0x54, 0u32);
+        let g: *const u8 = rd(this, 0x44);
+        let v: *mut u8 = rd(g, 0x118);
+        wr(v, 0x5c, 0u32);
+        let rc: [i32; 4] = [0, 0, 0x280, 0x1e0];
+        let g: *const u8 = rd(this, 0x44);
+        let d: *const u8 = rd(g, 0x80);
+        let copy: unsafe extern "thiscall" fn(*mut u8, u32, u32, *const i32, u32, u32) -> u32 = transmute(0x0041_9af0usize);
+        copy(rd(g, 0x118), rd(this, 0x58), rd(d, 0x2e8), rc.as_ptr(), 0, 0);
+        orig::thiscall0(0x0041_ee10, pal.as_mut_ptr() as *mut u8);
+    }
+    1
 }

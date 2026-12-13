@@ -249,7 +249,7 @@ address,size,status,name,notes
 0x0040f3b0,30,ported,sdd_0040f3b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40f3d0,"
 0x0040f3d0,79,ported,dtor_40f3d0,"(thiscall): destructor: vtable 0x441c38, cleanup 0x40f420, base 0x41bd90."
 0x0040f420,117,ported,delete_parts_40f420,"(thiscall): deletes the objects at fields 4c, 50, 48, 54, 58, 5c, 60, 64"
-0x0040f4a0,459,todo,,
+0x0040f4a0,459,ported,open_map_popup,"(thiscall, ret 8): opens the map pop-up for owner `parent` (field_44) and"
 0x0040f670,856,todo,,
 0x0040f9d0,48,ported,show_state_40f9d0,(thiscall): `v = field_40->field_04->fn_40bfc0(); field_50->fn_418130(v == 25 ? 0
 0x0040fa00,307,ported,begin_map_drag,"(thiscall, ret 8): starts dragging the hunter marker on the map when (x, y)"
@@ -272,7 +272,7 @@ address,size,status,name,notes
 0x00410c40,298,ported,jiggle_410c40,"(thiscall): scope jiggle step, every 6 ticks."
 0x00410d70,209,ported,fall_step,"(thiscall): one step of a falling animation: refreshes (vfunc_30), keeps the"
 0x00410e50,349,ported,fall_target_step,(thiscall): steps a falling-target animation: in state 3 shows frame 2 of
-0x00410fb0,469,todo,,
+0x00410fb0,469,ported,trace_step_410fb0,"(thiscall): the second weapon's trace step (see `trace_shot_step`), 200 per"
 0x00411190,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441d58 (MFC GetRuntimeClass).
 0x004111a0,253,ported,ctor_camera,"(thiscall, ret 8): view camera constructor: base 0x41f2c0, vtable 0x441db8,"
 0x004112a0,30,ported,sdd_004112a0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4112c0,"
@@ -322,7 +322,7 @@ address,size,status,name,notes
 0x004142a0,107,ported,dtor_4142a0,"(thiscall): destructor: vtable 0x4420b8, frees its parts (0x4147d0), deletes"
 0x00414310,564,todo,,
 0x00414544,9,junk,,not a function start (analysis leftover)
-0x004145f0,469,todo,,
+0x004145f0,469,ported,show_trophy_backdrop,(thiscall): shows the trophy room backdrop: loads bitmap resource 0x92
 0x004147d0,61,ported,free_parts_4147d0,"(thiscall): empties the object list at field_44 + 0xac, then deletes the"
 0x00414810,331,ported,clear_records,(thiscall): clears the trophy-room records (when field_44 is set): for each
 0x00414960,1253,todo,,
