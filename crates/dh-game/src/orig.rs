@@ -15,3 +15,26 @@ pub unsafe fn thiscall0(addr: u32, this: *mut u8) -> u32 {
     let f: unsafe extern "thiscall" fn(*mut u8) -> u32 = unsafe { core::mem::transmute(addr as usize) };
     unsafe { f(this) }
 }
+
+/// Calls an original `thiscall` function with one stack argument.
+pub unsafe fn thiscall1(addr: u32, this: *mut u8, a: u32) -> u32 {
+    let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    unsafe { f(this, a) }
+}
+
+/// Calls an original `thiscall` function with two stack arguments.
+pub unsafe fn thiscall2(addr: u32, this: *mut u8, a: u32, b: u32) -> u32 {
+    let f: unsafe extern "thiscall" fn(*mut u8, u32, u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    unsafe { f(this, a, b) }
+}
+
+/// Calls an original `cdecl` function with one argument.
+pub unsafe fn cdecl1(addr: u32, a: u32) -> u32 {
+    let f: unsafe extern "C" fn(u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    unsafe { f(a) }
+}
+
+/// Calls a Win32 import through the game's import slot (so any hook on it still applies).
+pub unsafe fn import(slot: u32) -> usize {
+    unsafe { *(slot as usize as *const usize) }
+}
