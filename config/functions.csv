@@ -195,7 +195,7 @@ address,size,status,name,notes
 0x0040bc20,564,todo,,
 0x0040be60,339,todo,,
 0x0040bfc0,213,ported,nearest_sign,"(thiscall): kind (+0x28, 21..24) of the nearest such object (iterated with"
-0x0040c0a0,309,todo,,
+0x0040c0a0,309,ported,spawn_deer,(thiscall): spawns the deer for a hunt into the list at +0x2c: by
 0x0040c1e0,58,ported,move_types_40c1e0,(thiscall): moves every object whose type (field_28) is 18..20 from the list
 0x0040c220,39,ported,relative_dir,"(thiscall): the wind direction relative to the hunter's facing, 0..7"
 0x0040c250,174,ported,nearest_animal,"(thiscall): like `nearest_object`, over the objects iterated with 0x40b930 /"
@@ -456,7 +456,7 @@ address,size,status,name,notes
 0x00419ba0,497,todo,,
 0x00419da0,233,ported,redraw_part,"(thiscall, ret 4): redraws the part of `rc` inside this view: marks it dirty,"
 0x00419e90,229,ported,copy_rect,"(thiscall, ret 12): copies `src` of the source surface (field_04 -> +8) to"
-0x00419f80,310,todo,,
+0x00419f80,310,ported,split_view,(thiscall): splits this view's source into the rects `draw_view` copies
 0x0041a0c0,300,ported,draw_view,(thiscall): draws this scrolling view into its target at the destination
 0x0041a1f0,24,ported,child70_v14,"(thiscall): `if (this->field_70) this->field_70->vfunc_14(0, 2, this->field_0c, this->field_0c)`."
 0x0041a210,166,ported,scroll_by,"(thiscall, ret 8): scrolls this view by (dx, dy) unless the bitmap (field_04)"
@@ -710,7 +710,7 @@ address,size,status,name,notes
 0x004210a0,104,ported,load_wave_resource,"(thiscall, ret 8): loads WAVE resource `id` from module `module`: frees the old"
 0x00421110,282,ported,wave_format,"(thiscall, ret 4): reads the 18-byte WAVEFORMATEX of the in-memory WAVE file"
 0x00421230,259,ported,wave_data_size,"(thiscall): size of the ""data"" chunk of the in-memory WAVE file (bytes at"
-0x00421340,310,todo,,
+0x00421340,310,ported,read_wave_data,"(thiscall, ret 8): reads the ""data"" chunk of the in-memory WAVE file into"
 0x00421480,72,ported,free_global_421480,"(thiscall): frees the global memory block behind field_10 (GlobalHandle, then"
 0x004214d0,30,ported,sdd_004214d0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4214f0,"
 0x004214f0,5,thunk,,jmp 0x420f30

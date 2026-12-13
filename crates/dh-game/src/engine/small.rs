@@ -6815,3 +6815,145 @@ pub unsafe extern "thiscall" fn begin_map_drag(this: *mut u8, x: i32, y: i32) {
         orig::thiscall2(0x0040_fb40, this, x as u32, y as u32);
     }
 }
+
+// --- batch 50 --------------------------------------------------------------------------
+
+/// 0x0040c0a0 (thiscall): spawns the deer for a hunt into the list at +0x2c: by
+/// difficulty field_d4 (1, 2, 3) at least 2, 3 or 4 deer (one more half the time, re-rolled
+/// each pass), each with speed 1000 / (base + rand % 160), base 50, 58 or 70, placed
+/// (0x404520) again until it is at least 2000 from the hunter (0x404da0). The shipped code
+/// leaves count and base unset for other difficulties; this port uses 0 and `this`.
+pub unsafe extern "thiscall" fn spawn_deer(this: *mut u8) {
+    unsafe {
+        let (count, base) = match rd::<u32>(this, 0xd4) {
+            1 => (2, 0x32),
+            2 => (3, 0x3a),
+            3 => (4, 0x46),
+            _ => (0, this as i32),
+        };
+        let dist: unsafe extern "thiscall" fn(*mut u8) -> f64 = transmute(0x0040_4da0usize);
+        let mut i = 0;
+        while i < crt_rand() % 2 + count {
+            let speed = 1000 / (crt_rand() % 160 + base);
+            let m = orig::cdecl1(0x0043_31a5, 0xf0) as *mut u8;
+            let deer = if m.is_null() { m } else { orig::thiscall1(0x0040_3450, m, this as u32) as *mut u8 };
+            wr(deer, 0x60, speed);
+            loop {
+                orig::thiscall0(0x0040_4520, deer);
+                if dist(deer) >= *(0x0044_1820usize as *const f64) {
+                    break;
+                }
+            }
+            orig::thiscall1(0x0043_18a8, this.add(0x2c), deer as u32);
+            i += 1;
+        }
+    }
+}
+
+/// 0x00419f80 (thiscall): splits this view's source into the rects `draw_view` copies:
+/// the scroll origin (field_14/18) wrapped into the image (field_04: width +0x14, height
+/// +0x18), the first piece at +0x1c, and when the view wraps sideways (field_5c) or down
+/// (field_60) the remainder pieces at +0x2c, +0x3c and +0x4c; field_64 = piece layout.
+pub unsafe extern "thiscall" fn split_view(this: *mut u8) {
+    unsafe {
+        let img: *const u8 = rd(this, 4);
+        if img.is_null() {
+            return;
+        }
+        let d: *const i32 = rd(this, 0x0c);
+        if d.is_null() {
+            return;
+        }
+        let h = *d.add(3) - *d.add(1);
+        let w = *d.add(2) - *d;
+        let iw: i32 = rd(img, 0x14);
+        let ih: i32 = rd(img, 0x18);
+        let mut x: i32 = rd(this, 0x14);
+        let mut y: i32 = rd(this, 0x18);
+        while x < 0 {
+            x = x.wrapping_add(iw);
+        }
+        while x > iw {
+            x -= iw;
+        }
+        while y < 0 {
+            y = y.wrapping_add(ih);
+        }
+        while y > ih {
+            y -= ih;
+        }
+        let cw = if w > iw - x { iw - x } else { w };
+        let ch = if h > ih - y { ih - y } else { h };
+        let bottom = ch + y;
+        let right = cw + x;
+        let set: unsafe extern "system" fn(*mut u8, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        set(this.add(0x1c), x, y, right, bottom);
+        wr(this, 0x64, 1u32);
+        let mut rw = w;
+        if rd::<u32>(this, 0x5c) != 0 {
+            let d: *const i32 = rd(this, 0x0c);
+            rw = *d.add(2) - *d - cw;
+            if rw > 0 {
+                set(this.add(0x2c), 0, y, rw, bottom);
+                wr(this, 0x64, 2u32);
+            }
+        }
+        if rd::<u32>(this, 0x60) == 0 {
+            return;
+        }
+        let d: *const i32 = rd(this, 0x0c);
+        let rh = *d.add(3) - *d.add(1) - ch;
+        if rh <= 0 {
+            return;
+        }
+        set(this.add(0x3c), x, 0, right, rh);
+        wr(this, 0x64, 3u32);
+        if rd::<u32>(this, 0x5c) != 0 && rw > 0 {
+            set(this.add(0x4c), 0, 0, rw, rh);
+            wr(this, 0x64, 4u32);
+        }
+    }
+}
+
+/// 0x00421340 (thiscall, ret 8): reads the "data" chunk of the in-memory WAVE file into
+/// `*dst`, allocating it (GlobalAlloc moveable + GlobalLock) when `*dst` is null, else
+/// reading at most `max` bytes; returns the byte count (0 without data). Same shipped
+/// frame layout as `wave_data_size`.
+pub unsafe extern "thiscall" fn read_wave_data(this: *mut u8, dst: *mut u32, max: u32) -> u32 {
+    unsafe {
+        let data: u32 = rd(this, 0x10);
+        if data == 0 {
+            return 0;
+        }
+        let mut f = [0u32; 30];
+        let b = f.as_mut_ptr() as *mut u8;
+        let mi = b.add(0x30);
+        wr(mi, 4, 0x204d_454du32);
+        wr(mi, 0x18, data);
+        wr(mi, 0x14, rd::<u32>(this, 0x14));
+        wr(mi, 0x30, 0u32);
+        orig::thiscall0(0x0041_e140, b);
+        wr(b, 0, 0x0044_3198u32);
+        orig::thiscall1(0x0042_1500, b, mi as u32);
+        let descend: unsafe extern "system" fn(u32, *mut u8, *mut u8, u32) -> u32 = transmute(orig::import(0x0045_3aa8));
+        wr(b, 0x10, 0x4556_4157u32);
+        descend(rd(b, 4), b.add(8), core::ptr::null_mut(), 0x20);
+        wr(b, 0x1c, 0x6174_6164u32);
+        descend(rd(b, 4), b.add(0x1c), b.add(4), 0x10);
+        let size: u32 = rd(b, 0x20);
+        let mut n = size;
+        if *dst == 0 {
+            let alloc: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3734));
+            let lock: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3738));
+            *dst = lock(alloc(2, size));
+        } else if max < size {
+            n = max;
+        }
+        if *dst != 0 {
+            let read: unsafe extern "system" fn(u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3ab4));
+            read(rd(b, 4), *dst, n);
+        }
+        orig::thiscall0(0x0042_0f30, b);
+        n
+    }
+}
