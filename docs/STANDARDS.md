@@ -34,3 +34,10 @@ has also been exercised in a real play session with no difference from the origi
 6. Once it behaves identically in play, set it to `verified`.
 
 `dh-analyze scan` can be re-run at any time; it keeps names, statuses and notes.
+
+## Out-parameters
+
+When a port passes a pointer to a local buffer into original code (a virtual call, an
+import), size the buffer like the original stack frame, not like what the port reads
+back. Example: 0x41bcd0 reads only a point, but the callee fills a whole RECT; an
+8-byte buffer there corrupted the stack and crashed the Options screen.

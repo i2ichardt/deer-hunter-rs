@@ -2281,3 +2281,312 @@ pub unsafe extern "thiscall" fn remove_sprite_401c80(this: *mut u8) -> u32 {
         orig::thiscall1(0x0041_6fa0, w.add(0xd4), rd(this, 0xa0))
     }
 }
+
+// --- batch 15 --------------------------------------------------------------------------
+
+/// 0x00410640 (thiscall): closes this panel: hides it, clears field_3c, deletes its parts at
+/// fields 5c, 54, 60, 58, then 0x413b60; returns 1.
+pub unsafe extern "thiscall" fn close_410640(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall1(0x0043_5daa, this, 0);
+        wr(this, 0x3c, 0u32);
+        delete_fields(this, &[0x5c, 0x54, 0x60, 0x58]);
+        orig::thiscall0(0x0041_3b60, this);
+    }
+    1
+}
+
+/// 0x00410a70 (thiscall): lowers this panel 4 px in state 1 or 3; once off screen (y > 510)
+/// goes to state 0 and deletes the object at field_0c.
+pub unsafe extern "thiscall" fn slide_down_410a70(this: *mut u8) -> u32 {
+    unsafe {
+        let s: u32 = rd(this, 0x2c);
+        if s != 1 && s != 3 {
+            return 0;
+        }
+        wr(this, 0x2c, 3u32);
+        if nudge_y(this, 4) > 0x1fe {
+            wr(this, 0x2c, 0u32);
+            delete_fields(this, &[0x0c]);
+        }
+    }
+    0
+}
+
+/// 0x0041a410 (thiscall): window constructor: base 0x41bd50, a CPtrList member at +0x54
+/// (block size 10, vtable 0x4425d0), vtable 0x442500, then clears its fields (0x41a3e0).
+pub unsafe extern "thiscall" fn ctor_41a410(this: *mut u8) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_bd50, this);
+        orig::thiscall1(0x0043_17d3, this.add(0x54), 10);
+        wr(this, 0x54, 0x0044_25d0u32);
+        wr(this, 0, 0x0044_2500u32);
+        clear_41a3e0(this);
+    }
+    this
+}
+
+/// 0x0041e970 (thiscall): timer constructor: base 0x41e140, vtable 0x442a50, field_04 = 30,
+/// field_0c = 33, field_10 = timeGetTime(), others 0.
+pub unsafe extern "thiscall" fn ctor_41e970(this: *mut u8) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_e140, this);
+        wr(this, 0, 0x0044_2a50u32);
+        wr(this, 4, 0x1eu32);
+        wr(this, 8, 0u32);
+        wr(this, 0x1c, 0u32);
+        wr(this, 0x0c, 0x21u32);
+        let t: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
+        wr(this, 0x10, t());
+        wr(this, 0x20, 0u32);
+    }
+    this
+}
+
+/// 0x00418200 (thiscall, ret 4): makes the frame with id `id` (+0x14) current: field_78 =
+/// its index, field_74 = it, size from it; 1 when found (or already current), 0 otherwise or
+/// when there are no frames (field_64).
+pub unsafe extern "thiscall" fn select_frame(this: *mut u8, id: u32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x64) == 0 {
+            return 0;
+        }
+        let cur: *const u8 = rd(this, 0x74);
+        if !cur.is_null() && rd::<u32>(cur, 0x14) == id {
+            return 1;
+        }
+        let mut node: *const u32 = rd(this, 0x5c);
+        let mut i = 0u32;
+        while !node.is_null() {
+            let f = *node.add(2) as *const u8;
+            node = *node as *const u32;
+            if rd::<u32>(f, 0x14) == id {
+                wr(this, 0x78, i);
+                wr(this, 0x74, f as u32);
+                wr(this, 0x2c, rd::<u32>(f, 0x18));
+                wr(this, 0x30, rd::<u32>(f, 0x1c));
+                return 1;
+            }
+            i += 1;
+        }
+    }
+    0
+}
+
+/// 0x0041e1f0 (thiscall): destructor: vtable 0x4429c0, frees field_50 (CRT), deletes the
+/// objects in the list at +0x34 and destroys that list (0x431832), root vtable 0x443334.
+pub unsafe extern "thiscall" fn dtor_41e1f0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_29c0u32);
+        let p: u32 = rd(this, 0x50);
+        if p != 0 {
+            orig::cdecl1(0x0042_28e0, p);
+        }
+        delete_all_34(this);
+        orig::thiscall0(0x0043_1832, this.add(0x34));
+        wr(this, 0, 0x0044_3334u32);
+    }
+    this as u32
+}
+
+/// Constructor shape: window base 0x41bd50, vtable, list init 0x4024e0, then setup(a, b, c, d).
+unsafe fn ctor_wnd4(this: *mut u8, vt: u32, setup: u32, a: u32, b: u32, c: u32, d: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_bd50, this);
+        wr(this, 0, vt);
+        alloc_48(this);
+        orig::thiscall4(setup, this, a, b, c, d);
+    }
+    this
+}
+/// 0x00402540 (thiscall, ret 16): constructor: vtable 0x441258, setup 0x4025b0(a, b, c, d).
+pub unsafe extern "thiscall" fn ctor_402540(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 { unsafe { ctor_wnd4(this, 0x0044_1258, 0x0040_25b0, a, b, c, d) } }
+/// 0x00415b40 (thiscall, ret 16): constructor: vtable 0x442198, setup 0x415bb0(a, b, c, d).
+pub unsafe extern "thiscall" fn ctor_415b40(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 { unsafe { ctor_wnd4(this, 0x0044_2198, 0x0041_5bb0, a, b, c, d) } }
+
+/// A new zeroed 16-byte block (operator new 0x4331a5), or 0.
+unsafe fn new_block16() -> u32 {
+    unsafe {
+        let p = orig::cdecl1(0x0043_31a5, 0x10);
+        if p != 0 {
+            core::ptr::write_bytes(p as *mut u8, 0, 0x10);
+        }
+        p
+    }
+}
+/// 0x00415e80 (thiscall): init: two new zeroed 16-byte blocks at field_0c / field_10, a
+/// double 2.0 at +0x18 and 0.25 at +0x20, others 0; returns the second block.
+pub unsafe extern "thiscall" fn init_415e80(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 4, 0u32);
+        wr(this, 8, 0u32);
+        let a = new_block16();
+        wr(this, 0x0c, a);
+        let b = new_block16();
+        wr(this, 0x14, 0u32);
+        wr(this, 0x18, 0u32);
+        wr(this, 0x20, 0u32);
+        wr(this, 0x10, b);
+        wr(this, 0x1c, 0x4000_0000u32);
+        wr(this, 0x24, 0x3fd0_0000u32);
+        b
+    }
+}
+
+// --- batch 16 --------------------------------------------------------------------------
+
+/// 0x00419920 (thiscall, ret 8): marks rectangle `rc` dirty on this screen (0x4197d0) when it
+/// has a surface (field_04, field_08). With `screen` set, `rc` is in screen coordinates and
+/// is first moved by -origin (field_0c) and left there; otherwise it is used as is and moved
+/// back by +origin afterwards.
+pub unsafe extern "thiscall" fn mark_dirty(this: *mut u8, rc: *mut i32, screen: u32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 4) == 0 || rd::<u32>(this, 8) == 0 || rc.is_null() {
+            return 0;
+        }
+        let off: unsafe extern "system" fn(*mut i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a18));
+        let o: *const i32 = rd(this, 0x0c);
+        if screen != 0 {
+            off(rc, -*o, -*o.add(1));
+            return orig::thiscall2(0x0041_97d0, this, rc as u32, 1);
+        }
+        orig::thiscall2(0x0041_97d0, this, rc as u32, 0);
+        let o: *const i32 = rd(this, 0x0c);
+        off(rc, *o, *o.add(1)) as u32
+    }
+}
+
+/// 0x0041c4d0 (thiscall): reads this surface's description (IDirectDrawSurface::
+/// GetSurfaceDesc): width, height and pitch into fields 14, 18, 1c, and adds its size to the
+/// video memory total (global 0x44f70c). On failure reports the error (field_24, 0x41d990)
+/// and returns it.
+pub unsafe extern "thiscall" fn read_surface_desc(this: *mut u8) -> u32 {
+    unsafe {
+        let mut d = [0u32; 0x1b];
+        d[0] = 0x6c;
+        let s: *mut u8 = rd(this, 8);
+        let f: unsafe extern "system" fn(*mut u8, *mut u32) -> u32 = transmute(vfn(s, 0x58));
+        let r = f(s, d.as_mut_ptr());
+        if r != 0 {
+            let e: *mut u8 = rd(this, 0x24);
+            if !e.is_null() {
+                orig::thiscall1(0x0041_d990, e, r);
+            }
+            return r;
+        }
+        wr(this, 0x14, d[3]);
+        wr(this, 0x18, d[2]);
+        wr(this, 0x1c, d[4]);
+        let g = 0x0044_f70cusize as *mut u32;
+        *g = (*g).wrapping_add(d[2].wrapping_mul(d[4]));
+    }
+    0
+}
+
+/// 0x0041fb90 (thiscall, ret 16): button constructor: CButton base 0x4332fa, vtable 0x442de0,
+/// init 0x41fb60, then creates it (0x41fc70 with a, b, c, d).
+pub unsafe extern "thiscall" fn ctor_41fb90(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0043_32fa, this);
+        wr(this, 0, 0x0044_2de0u32);
+        orig::thiscall0(0x0041_fb60, this);
+        create_41fc70(this, a, b, c as *const u8, d);
+    }
+    this
+}
+
+/// 0x0040ac70 (thiscall): destructor: vtable 0x4417c0, deletes field_90, destroys the member
+/// at +0x70 (0x41e110), base 0x41f220.
+pub unsafe extern "thiscall" fn dtor_40ac70(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_17c0u32);
+        let p: *mut u8 = rd(this, 0x90);
+        if !p.is_null() {
+            vdelete(p);
+        }
+        orig::thiscall0(0x0041_e110, this.add(0x70));
+        orig::thiscall0(0x0041_f220, this)
+    }
+}
+
+/// 0x00420c60 (thiscall, ret 16): surface constructor: base 0x421010, vtable 0x442fb0,
+/// field_1c = a, field_24 = b, field_28 = c, field_2c = d, field_20 = 0, then creates it
+/// (0x420cd0).
+pub unsafe extern "thiscall" fn ctor_420c60(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0042_1010, this);
+        wr(this, 0x1c, a);
+        wr(this, 0x20, 0u32);
+        wr(this, 0x2c, d);
+        wr(this, 0, 0x0044_2fb0u32);
+        wr(this, 0x24, b);
+        wr(this, 0x28, c);
+        orig::thiscall0(0x0042_0cd0, this);
+    }
+    this
+}
+
+/// 0x004210a0 (thiscall, ret 8): loads WAVE resource `id` from module `module`: frees the old
+/// data, marks it borrowed (field_18 = 1), then field_10 = the locked resource and field_14 =
+/// its size; true when found.
+pub unsafe extern "thiscall" fn load_wave_resource(this: *mut u8, id: u32, module: u32) -> u32 {
+    unsafe {
+        free_global_421480(this);
+        wr(this, 0x18, 1u32);
+        let find: unsafe extern "system" fn(u32, u32, *const u8) -> u32 = transmute(orig::import(0x0045_3878));
+        let h = find(module, id & 0xffff, 0x0044_b78cusize as *const u8);
+        if h == 0 {
+            return 0;
+        }
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3874));
+        let r = load(module, h);
+        if r != 0 {
+            let lock: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3860));
+            wr(this, 0x10, lock(r));
+            let size: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3730));
+            wr(this, 0x14, size(module, h));
+        }
+        (rd::<u32>(this, 0x10) != 0) as u32
+    }
+}
+
+/// Point assignment returning a copy: `*this = *src` (doubles at +8, +0x10), then `*out` = a
+/// new point (base 0x41e140, vtable `vt`) equal to it.
+unsafe fn point_assign(this: *mut u8, out: *mut u8, src: *const u8, vt: u32) -> *mut u8 {
+    unsafe {
+        let x: u64 = rd(src, 8);
+        let y: u64 = rd(src, 0x10);
+        wr(this, 8, x);
+        wr(this, 0x10, y);
+        orig::thiscall0(0x0041_e140, out);
+        wr(out, 8, x);
+        wr(out, 0x10, y);
+        wr(out, 0, vt);
+    }
+    out
+}
+/// 0x00403610 (thiscall, ret 8): `*out = (*this = *src)` for points of vtable 0x441560.
+pub unsafe extern "thiscall" fn point_assign_441560(this: *mut u8, out: *mut u8, src: *const u8) -> *mut u8 { unsafe { point_assign(this, out, src, 0x0044_1560) } }
+/// 0x00404b10 (thiscall, ret 8): `*out = (*this = *src)` for vectors of vtable 0x441548.
+pub unsafe extern "thiscall" fn point_assign_441548(this: *mut u8, out: *mut u8, src: *const u8) -> *mut u8 { unsafe { point_assign(this, out, src, 0x0044_1548) } }
+
+/// 0x0041bcd0 (thiscall, ret 8): moves the window at field_44 by (dx, dy) (its vfunc_30 gives
+/// its rectangle, vfunc_70 sets the top-left corner) when moving is allowed (field_58); 0 without a window.
+pub unsafe extern "thiscall" fn move_by(this: *mut u8, dx: i32, dy: i32) -> u32 {
+    unsafe {
+        let w: *mut u8 = rd(this, 0x44);
+        if w.is_null() {
+            return 0;
+        }
+        if rd::<u32>(this, 0x58) == 0 {
+            return 1;
+        }
+        // vfunc_30 fills a whole RECT (16 bytes), not just a point.
+        let mut pt: [i32; 4] = [dx, dy, 0, 0];
+        let g: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(w, 0x30));
+        g(w, pt.as_mut_ptr());
+        let w: *mut u8 = rd(this, 0x44);
+        let s: unsafe extern "thiscall" fn(*mut u8, i32, i32) -> u32 = transmute(vfn(w, 0x70));
+        s(w, pt[0].wrapping_add(dx), pt[1].wrapping_add(dy))
+    }
+}

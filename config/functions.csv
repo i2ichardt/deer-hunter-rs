@@ -37,7 +37,7 @@ address,size,status,name,notes
 0x004024d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441240 (MFC GetRuntimeClass).
 0x004024e0,55,ported,alloc_48,"(thiscall): field_44 = 0, field_40 = 8, field_48 = a new zeroed 16-byte block"
 0x00402520,30,ported,sdd_00402520,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x402640,"
-0x00402540,102,todo,,
+0x00402540,102,ported,ctor_402540,"(thiscall, ret 16): constructor: vtable 0x441258, setup 0x4025b0(a, b, c, d)."
 0x004025b0,138,todo,,
 0x00402640,125,todo,,
 0x004026c0,43,ported,wnd_proc_4026c0,"(thiscall, ret 12): window procedure: on WM_PAINT first redraws"
@@ -51,7 +51,7 @@ address,size,status,name,notes
 0x004031c0,400,todo,,
 0x00403440,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4413f0 (MFC GetRuntimeClass).
 0x00403450,444,todo,,
-0x00403610,105,todo,,
+0x00403610,105,ported,point_assign_441560,"(thiscall, ret 8): `*out = (*this = *src)` for points of vtable 0x441560."
 0x00403680,30,ported,sdd_00403680,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41e110,"
 0x004036a0,32,ported,ctor_004036a0,"(thiscall): constructor: base 0x41e140, vtable 0x441548, `field_8 = 0`, `field_10 = 0`, `field_c = 0`, `field_14 = 0`."
 0x004036c0,11,ported,destructor (vtable reset),"`*this = vtable 0x441548`, then the base destructor at 0x420f30."
@@ -84,7 +84,7 @@ address,size,status,name,notes
 0x004046e0,864,todo,,
 0x00404a40,110,todo,,
 0x00404ab0,86,ported,normalize,"(thiscall): normalizes this 2D vector (doubles +0x08, +0x10); a zero-length"
-0x00404b10,105,todo,,
+0x00404b10,105,ported,point_assign_441548,"(thiscall, ret 8): `*out = (*this = *src)` for vectors of vtable 0x441548."
 0x00404b80,84,ported,point_add,"(cdecl, returns by hidden pointer): `*out = a + b` for 2D points (doubles at"
 0x00404be0,343,todo,,
 0x00404d40,84,ported,near_target,"(thiscall): true when this deer's target point (doubles +0xa0, +0xa8) is closer"
@@ -155,7 +155,7 @@ address,size,status,name,notes
 0x0040ab50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441788 (MFC GetRuntimeClass).
 0x0040ab60,235,todo,,
 0x0040ac50,30,ported,sdd_0040ac50,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ac70,"
-0x0040ac70,104,todo,,
+0x0040ac70,104,ported,dtor_40ac70,"(thiscall): destructor: vtable 0x4417c0, deletes field_90, destroys the member"
 0x0040ace0,198,todo,,
 0x0040adb0,699,todo,,
 0x0040b070,8,ported,field +0xb4 += 10,`this->field_b4 += 10`.
@@ -260,14 +260,14 @@ address,size,status,name,notes
 0x004104d0,174,todo,,
 0x00410580,126,todo,,
 0x00410600,51,ported,open_410600,(thiscall): `if (!fn_40f670()) return 0; field_3c = 1; ShowWindow-style
-0x00410640,98,todo,,
+0x00410640,98,ported,close_410640,"(thiscall): closes this panel: hides it, clears field_3c, deletes its parts at"
 0x004106b0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441d00 (MFC GetRuntimeClass).
 0x004106c0,190,todo,,
 0x00410780,30,ported,sdd_00410780,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4107a0,"
 0x004107a0,116,todo,,
 0x00410820,365,todo,,
 0x00410990,216,todo,,
-0x00410a70,98,todo,,
+0x00410a70,98,ported,slide_down_410a70,(thiscall): lowers this panel 4 px in state 1 or 3; once off screen (y > 510)
 0x00410ae0,347,todo,,
 0x00410c40,298,todo,,
 0x00410d70,209,todo,,
@@ -337,14 +337,14 @@ address,size,status,name,notes
 0x00415ad0,51,ported,close_415ad0,(thiscall): hides this window and its children at field_4c and field_50
 0x00415b10,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442180 (MFC GetRuntimeClass).
 0x00415b20,30,ported,sdd_00415b20,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x415c40,"
-0x00415b40,102,todo,,
+0x00415b40,102,ported,ctor_415b40,"(thiscall, ret 16): constructor: vtable 0x442198, setup 0x415bb0(a, b, c, d)."
 0x00415bb0,136,todo,,
 0x00415c40,125,todo,,
 0x00415cc0,227,todo,,
 0x00415db0,144,todo,,
 0x00415e40,40,ported,set_frame_redraw,"(thiscall, ret 4): `if (field_44 && field_44->field_78 != a)"
 0x00415e70,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442260 (MFC GetRuntimeClass).
-0x00415e80,102,todo,,
+0x00415e80,102,ported,init_415e80,"(thiscall): init: two new zeroed 16-byte blocks at field_0c / field_10, a"
 0x00415ef0,30,ported,sdd_00415ef0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x416120,"
 0x00415f10,97,ported,ctor_415f10,"(thiscall, ret 12): constructor: vtable 0x442288, init 0x415e80, setup 0x415f80(a, b, c)."
 0x00415f80,415,todo,,
@@ -407,7 +407,7 @@ address,size,status,name,notes
 0x004180d0,17,ported,set_2c_30,"(thiscall, ret 8): `this->field_2c = a; this->field_30 = b` (a size)."
 0x004180f0,51,ported,delete_all_58,"(thiscall): deletes every object in the list at +0x58, empties it, field_74 = 0."
 0x00418130,207,todo,,
-0x00418200,101,todo,,
+0x00418200,101,ported,select_frame,"(thiscall, ret 4): makes the frame with id `id` (+0x14) current: field_78 ="
 0x00418270,182,todo,,
 0x00418330,247,todo,,
 0x00418430,1402,todo,,
@@ -447,7 +447,7 @@ address,size,status,name,notes
 0x00419710,54,ported,setup_419710,"(thiscall, ret 24): `fn_419750(a); fn_419af0(b, c, d, e, f); return 1`."
 0x00419750,127,todo,,
 0x004197d0,336,todo,,
-0x00419920,102,todo,,
+0x00419920,102,ported,mark_dirty,"(thiscall, ret 8): marks rectangle `rc` dirty on this screen (0x4197d0) when it"
 0x00419990,82,ported,get_rect_419990,"(thiscall, ret 4): sets `rc` to this sprite's rectangle: the size of field_0c's"
 0x004199f0,40,ported,SRegion::GetRect,class name guessed; caller 0x41d260 draw routine
 0x00419a20,176,todo,,
@@ -467,7 +467,7 @@ address,size,status,name,notes
 0x0041a3c0,10,ported,setter +0x70,`this->field_70 = v` (setter).
 0x0041a3d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4424e8 (MFC GetRuntimeClass).
 0x0041a3e0,45,ported,clear_41a3e0,(thiscall): clears fields 3c..88.
-0x0041a410,98,todo,,
+0x0041a410,98,ported,ctor_41a410,"(thiscall): window constructor: base 0x41bd50, a CPtrList member at +0x54"
 0x0041a480,30,ported,sdd_0041a480,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41a4a0,"
 0x0041a4a0,150,todo,,
 0x0041a540,332,todo,,
@@ -490,7 +490,7 @@ address,size,status,name,notes
 0x0041b6f0,326,todo,,
 0x0041b840,1132,todo,,
 0x0041bcad,35,junk,,not a function start (analysis leftover)
-0x0041bcd0,105,todo,,
+0x0041bcd0,105,ported,move_by,"(thiscall, ret 8): moves the window at field_44 by (dx, dy) (its vfunc_30 gives"
 0x0041bd40,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4426d0 (MFC GetRuntimeClass).
 0x0041bd50,18,ported,ctor_41bd50,"(thiscall): constructor: base 0x4332fa, vtable 0x4426e8."
 0x0041bd70,30,ported,sdd_0041bd70,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41bd90,"
@@ -508,7 +508,7 @@ address,size,status,name,notes
 0x0041c260,358,todo,,
 0x0041c3d0,127,todo,,
 0x0041c450,116,todo,,
-0x0041c4d0,102,todo,,
+0x0041c4d0,102,ported,read_surface_desc,(thiscall): reads this surface's description (IDirectDrawSurface
 0x0041c540,108,todo,,
 0x0041c5b0,74,ported,new_item_41c5b0,"(thiscall): when a stream (field_08) of type 0x218 is open, creates an item"
 0x0041c600,114,todo,,
@@ -570,7 +570,7 @@ address,size,status,name,notes
 0x0041e150,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4429a0 (MFC GetRuntimeClass).
 0x0041e160,112,todo,,
 0x0041e1d0,30,ported,sdd_0041e1d0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41e1f0,"
-0x0041e1f0,101,todo,,
+0x0041e1f0,101,ported,dtor_41e1f0,"(thiscall): destructor: vtable 0x4429c0, frees field_50 (CRT), deletes the"
 0x0041e260,44,ported,delete_all_34,(thiscall): deletes every object in the list at +0x34 and empties it.
 0x0041e290,321,todo,,
 0x0041e3e0,443,todo,,
@@ -585,7 +585,7 @@ address,size,status,name,notes
 0x0041e930,30,ported,sdd_0041e930,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41e950,"
 0x0041e950,11,ported,destructor (vtable reset),"`*this = vtable 0x442a20`, then the base destructor at 0x420f30."
 0x0041e960,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442a38 (MFC GetRuntimeClass).
-0x0041e970,98,todo,,
+0x0041e970,98,ported,ctor_41e970,"(thiscall): timer constructor: base 0x41e140, vtable 0x442a50, field_04 = 30,"
 0x0041e9e0,30,ported,sdd_0041e9e0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41ea00,"
 0x0041ea00,11,ported,destructor (vtable reset),"`*this = vtable 0x442a50`, then the base destructor at 0x420f30."
 0x0041ea10,14,ported,stamp_time,(thiscall): `this->field_10 = timeGetTime()`; returns it.
@@ -639,7 +639,7 @@ address,size,status,name,notes
 0x0041fb50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442dc8 (MFC GetRuntimeClass).
 0x0041fb60,9,ported,"clear +0x3c,+0x4c",`this->field_3c = this->field_4c = 0`; returns 0.
 0x0041fb70,30,ported,sdd_0041fb70,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41fc00,"
-0x0041fb90,102,todo,,
+0x0041fb90,102,ported,ctor_41fb90,"(thiscall, ret 16): button constructor: CButton base 0x4332fa, vtable 0x442de0,"
 0x0041fc00,97,ported,dtor_41fc00,"(thiscall): button destructor: vtable 0x442de0, frees the rect copy at"
 0x0041fc70,71,ported,create_41fc70,"(thiscall, ret 16): creates this child window (0x439f58 with style"
 0x0041fcc0,532,todo,,
@@ -681,7 +681,7 @@ address,size,status,name,notes
 0x00420be0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442f98 (MFC GetRuntimeClass).
 0x00420bf0,30,ported,sdd_00420bf0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x420c10,"
 0x00420c10,79,ported,dtor_420c10,"(thiscall): destructor: vtable 0x442fb0, releases its surface (0x420e60), base 0x421050."
-0x00420c60,104,todo,,
+0x00420c60,104,ported,ctor_420c60,"(thiscall, ret 16): surface constructor: base 0x421010, vtable 0x442fb0,"
 0x00420cd0,286,todo,,
 0x00420df0,55,ported,surface_420df0,"(thiscall, ret 4): asks the surface at field_20 for its flags (COM slot 0x24);"
 0x00420e30,34,ported,check_restore,(thiscall): `if (field_20->vtbl[0x50](field_20)) return 0; fn_420cd0(); return 1`
@@ -707,7 +707,7 @@ address,size,status,name,notes
 0x00421010,29,ported,ctor_00421010,"(thiscall): constructor: base 0x420eb0, vtable 0x443138, `field_10 = 0`, `field_14 = 0`, `field_18 = 0`."
 0x00421030,30,ported,sdd_00421030,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x421050,"
 0x00421050,79,ported,dtor_421050,"(thiscall): destructor: vtable 0x443138, frees its memory (0x421480), base 0x420ef0."
-0x004210a0,104,todo,,
+0x004210a0,104,ported,load_wave_resource,"(thiscall, ret 8): loads WAVE resource `id` from module `module`: frees the old"
 0x00421110,282,todo,,
 0x00421230,259,todo,,
 0x00421340,310,todo,,
