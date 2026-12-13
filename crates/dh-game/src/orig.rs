@@ -61,3 +61,9 @@ pub unsafe fn thiscall3(addr: u32, this: *mut u8, a: u32, b: u32, c: u32) -> u32
     let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
     unsafe { f(this, a, b, c) }
 }
+
+/// Calls an original `thiscall` function with four stack arguments.
+pub unsafe fn thiscall4(addr: u32, this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> u32 {
+    let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    unsafe { f(this, a, b, c, d) }
+}
