@@ -5990,3 +5990,133 @@ pub unsafe extern "thiscall" fn probe_image(this: *mut u8, id: i32, _b: u32) -> 
         0
     }
 }
+
+// --- batch 42 --------------------------------------------------------------------------
+
+/// 0x00418330 (thiscall, ret 12): blits frame `frame` of this sprite (source rects at
+/// +0x94, 16 bytes each, from the image surface field_84) to the target surface field_88 at
+/// (x, y) with the source colour key, mirrored left-right (field_7c) and/or up-down
+/// (field_80) through DDBLTFX; restores a lost source and retries, other errors go to the
+/// error hook.
+pub unsafe extern "thiscall" fn blit_frame(this: *mut u8, frame: u32, x: i32, y: i32) -> i32 {
+    unsafe {
+        let src = this.add(0x94 + (frame as usize) * 16) as *const i32;
+        let rc: [i32; 4] = [x, y, *src.add(2) - *src + x, *src.add(3) - *src.add(1) + y];
+        let mut fx = [0u32; 25];
+        fx[0] = 0x64;
+        fx[1] = (if rd::<u32>(this, 0x7c) != 0 { 2 } else { 0 }) | (if rd::<u32>(this, 0x80) != 0 { 4 } else { 0 });
+        loop {
+            let mirror = rd::<u32>(this, 0x7c) != 0 || rd::<u32>(this, 0x80) != 0;
+            let t: *const u8 = rd(this, 0x88);
+            let dst: *mut u8 = rd(t, 8);
+            let s: *const u8 = rd(this, 0x84);
+            let blt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(dst, 0x14));
+            let hr = if mirror {
+                blt(dst, rc.as_ptr(), rd(s, 8), src, 0x0100_8800, fx.as_mut_ptr())
+            } else {
+                blt(dst, rc.as_ptr(), rd(s, 8), src, 0x0100_8000, core::ptr::null_mut())
+            };
+            if hr == 0 {
+                return 0;
+            }
+            if hr != 0x8876_01c2u32 as i32 {
+                let s: *const u8 = rd(this, 0x84);
+                return dd_error(rd(s, 0x24), hr) as i32;
+            }
+            let r = orig::thiscall0(0x0041_c6e0, rd(this, 0x84));
+            if r != 0 {
+                return r as i32;
+            }
+        }
+    }
+}
+
+/// 0x0041ec80 (thiscall): fills the system info record: command line (+4), current
+/// directory (+8), OS name (+0x0c, from GetVersionExA into +0x14), processor name (+0x10,
+/// from GetSystemInfo into +0xa8) and GlobalMemoryStatus into +0xcc; returns 0.
+pub unsafe extern "thiscall" fn read_system_info(this: *mut u8) -> u32 {
+    unsafe {
+        let cmd: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_373c));
+        orig::thiscall1(0x0043_62d5, this.add(4), cmd());
+        let mut buf = [0u8; 0x100];
+        let cwd: unsafe extern "system" fn(u32, *mut u8) -> u32 = transmute(orig::import(0x0045_37d0));
+        cwd(0x100, buf.as_mut_ptr());
+        orig::thiscall1(0x0043_62d5, this.add(8), buf.as_ptr() as u32);
+        let vi = this.add(0x14);
+        wr(vi, 0, 0x94u32);
+        let ver: unsafe extern "system" fn(*mut u8) -> i32 = transmute(orig::import(0x0045_387c));
+        if ver(vi) == 0 {
+            core::ptr::write_bytes(vi, 0, 0x94);
+        } else {
+            let name: u32 = match rd::<u32>(this, 0x24) {
+                0 => 0x0044_b6a0,
+                1 => 0x0044_b6b8,
+                2 => 0x0044_b6cc,
+                _ => 0,
+            };
+            if name != 0 {
+                orig::thiscall1(0x0043_62d5, this.add(0x0c), name);
+            }
+        }
+        let si = this.add(0xa8);
+        let sys: unsafe extern "system" fn(*mut u8) = transmute(orig::import(0x0045_37d4));
+        sys(si);
+        let cpu: u32 = match rd::<u16>(si, 0) {
+            0 => 0x0044_b698,
+            1 => 0x0044_b690,
+            2 => 0x0044_b688,
+            3 => 0x0044_b680,
+            0xffff => 0x0044_b678,
+            _ => 0,
+        };
+        if cpu != 0 {
+            orig::thiscall1(0x0043_62d5, this.add(0x10), cpu);
+        }
+        let ms = this.add(0xcc);
+        wr(ms, 0, 0x20u32);
+        let mem: unsafe extern "system" fn(*mut u8) = transmute(orig::import(0x0045_37f0));
+        mem(ms);
+    }
+    0
+}
+
+/// 0x00409ef0 (thiscall): runs the shot-placement panel: leaves the current screen
+/// (0x40c920), makes a 0xa8-byte panel (0x4020c0(field_80, field_a8, field_6c, 10,
+/// field_128)) in field_78, selects field_20 in it and runs it (vfunc_c8). When that
+/// returns 1 the panel's chosen item id becomes field_20 and the screen continues
+/// (0x408d50); the panel is deleted either way; returns whether it was accepted.
+pub unsafe extern "thiscall" fn run_panel_409ef0(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall0(0x0040_c920, this);
+        let m = orig::cdecl1(0x0043_31a5, 0xa8) as *mut u8;
+        let p = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32) -> u32 = transmute(0x0040_20c0usize);
+            f(m, rd(this, 0x80), rd(this, 0xa8), rd(this, 0x6c), 10, rd(this, 0x128)) as *mut u8
+        };
+        wr(this, 0x78, p as u32);
+        let v: u32 = core::ptr::read_volatile(p.add(0x8c) as *const u32);
+        if v != 0 {
+            orig::thiscall1(0x0041_8200, v as *mut u8, rd(this, 0x20));
+        }
+        let p: *mut u8 = rd(this, 0x78);
+        let run: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(p, 0xc8));
+        let ok = run(p) == 1;
+        let p: *mut u8 = rd(this, 0x78);
+        if ok {
+            let v: *const u8 = rd(p, 0x8c);
+            let id = if v.is_null() { 0 } else { rd::<u32>(rd::<*const u8>(v, 0x74), 0x14) };
+            wr(this, 0x20, id);
+        }
+        if !p.is_null() {
+            vdelete(p);
+        }
+        wr(this, 0x78, 0u32);
+        if ok {
+            orig::thiscall0(0x0040_8d50, this);
+            return 1;
+        }
+        0
+    }
+}
