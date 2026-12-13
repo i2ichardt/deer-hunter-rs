@@ -10400,6 +10400,15 @@ pub unsafe extern "thiscall" fn walk_to_map_point(this: *mut u8, x: i32, y: i32)
         let target: unsafe extern "thiscall" fn(*mut u8, f64, f64) -> u32 = transmute(0x0040_b120usize);
         target(rd(o, 8), xd, yd);
         wr(this, 0x6c, 1u32);
+        // Fix (not in the original): the hunt's frame clock (+0xc8, read by 0x40c3b0)
+        // last ticked when the previous walk ended, so the first step of this walk was
+        // as long as the time spent on the map since then and the marker leapt part of
+        // the way at once. Restart the clock so the walk starts where the hunter is.
+        {
+            let o: *const u8 = rd(this, 0x40);
+            let time: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
+            wr(rd::<*mut u8>(o, 4), 0xc8, time());
+        }
         let back = || {
             let o: *const u8 = rd(this, 0x40);
             let d: *const u8 = rd(o, 0x80);
