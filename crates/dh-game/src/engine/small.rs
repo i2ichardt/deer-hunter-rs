@@ -180,7 +180,7 @@ pub unsafe extern "thiscall" fn fwd_417fe0(this: *mut u8, a: u32, b: u32) -> u32
 }
 
 /// Constructor body: base constructor, then this class's vtable; returns `this`.
-unsafe fn derived_ctor(this: *mut u8, base: u32, vtable: u32) -> *mut u8 {
+pub(crate) unsafe fn derived_ctor(this: *mut u8, base: u32, vtable: u32) -> *mut u8 {
     unsafe {
         orig::thiscall0(base, this);
         *(this as *mut u32) = vtable;
