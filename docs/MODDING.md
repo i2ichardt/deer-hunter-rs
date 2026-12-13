@@ -31,3 +31,8 @@ Limits for now:
 - The sprite's 8-bit shape decides where it is drawn: HD art can be transparent inside it, but cannot reach outside it.
 - HD colours ignore palette effects (if the game fades by changing the palette, HD art does not fade).
 - Without HD art, `-Scale` just enlarges the original pixels.
+
+## AI-upscaled art
+
+`python tools/hd_upscale.py [DLL ...]` makes 4x HD art for every sprite with Real-ESRGAN (`realesrgan-ncnn-vulkan`, expected in `C:\tools\realesrgan`; `--exe` to change). It reads `orig/sprites` (run `dh-sprites export` first) and writes `mods/<DLL>/hd`. All 289 sprites take about 11 minutes on an RTX 5060. Then run the game with `-Scale 2` or higher. The first screen with HD art loads a few seconds slower.
+

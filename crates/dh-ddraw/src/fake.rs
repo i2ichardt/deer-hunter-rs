@@ -727,6 +727,7 @@ unsafe fn copy_rect_clipped(
     };
     // HD layer: carried along when the source has one (a copy if it is the destination).
     let k = scale();
+    let _hd_guard = hd_lock();
     let src_hd: Option<std::borrow::Cow<[u32]>> = match &src.hd {
         Some(h) if core::ptr::eq(dst as *const Surface, src as *const Surface) => Some(std::borrow::Cow::Owned(h.clone())),
         Some(h) => Some(std::borrow::Cow::Borrowed(unsafe { &*(h.as_slice() as *const [u32]) })),
@@ -783,6 +784,7 @@ unsafe fn copy_rect_clipped(
 fn hd_clear_rect(s: &mut Surface, r: (i32, i32, i32, i32)) {
     let k = scale();
     let (w, h) = (s.width as i32, s.height as i32);
+    let _g = hd_lock();
     let Some(hd) = s.hd.as_mut() else { return };
     let (l, rr) = (r.0.clamp(0, w) as usize * k, r.2.clamp(0, w) as usize * k);
     for y in r.1.clamp(0, h) as usize * k..r.3.clamp(0, h) as usize * k {
@@ -804,6 +806,7 @@ fn hd_sync(s: &mut Surface) {
     let k = scale();
     let (w, pitch) = (s.width as usize, s.pitch as usize);
     let now = unsafe { std::slice::from_raw_parts(s.bits, snap.len()) };
+    let _g = hd_lock();
     let Some(hd) = s.hd.as_mut() else { return };
     for y in 0..s.height as usize {
         for x in 0..w {
@@ -836,10 +839,18 @@ unsafe fn ensure_atlas_hd(s: *mut Surface) {
         }
         (*s).hd_checked = true;
         if (*s).hd.is_none() {
-            (*s).hd = crate::art::atlas_hd((*s).width, (*s).height, scale());
+            let hd = crate::art::atlas_hd((*s).width, (*s).height, scale());
+            let _g = hd_lock();
+            (*s).hd = hd;
             (*s).atlas = (*s).hd.is_some();
         }
     }
+}
+
+/// Held while an HD layer is read or changed: present() runs on the watchdog thread too.
+static HD_LOCK: Mutex<()> = Mutex::new(());
+fn hd_lock() -> std::sync::MutexGuard<'static, ()> {
+    HD_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// HD layer value: an HD art pixel that is transparent (only in sprite atlases).
@@ -983,7 +994,11 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
             let (f, b) = (&*front, &*back);
             let n = (f.pitch as usize * f.height as usize).min(b.pitch as usize * b.height as usize);
             core::ptr::copy_nonoverlapping(b.bits, f.bits, n);
-            (*front).hd = (*back).hd.clone();
+            let _g = hd_lock();
+            match (&mut (*front).hd, &(*back).hd) {
+                (Some(fh), Some(bh)) if fh.len() == bh.len() => fh.copy_from_slice(bh),
+                (fh, bh) => *fh = bh.clone(),
+            }
         }
     }
     present(front);
@@ -1339,7 +1354,8 @@ fn present(src: *mut Surface) {
         let (fw, fh) = (s.width as usize * k, s.height as usize * k);
         let mut frame = FRAME.lock().unwrap();
         frame.resize(fw * fh, 0);
-        let hd = s.hd.as_deref();
+        let _hd_guard = hd_lock();
+        let hd = s.hd.as_deref().filter(|h| h.len() >= fw * fh);
         for y in 0..fh {
             let low = core::slice::from_raw_parts(s.bits.add((y / k) * s.pitch as usize), s.width as usize);
             let row = &mut frame[y * fw..(y + 1) * fw];
