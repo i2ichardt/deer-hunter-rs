@@ -8319,3 +8319,168 @@ pub unsafe extern "thiscall" fn set_deer_anim(this: *mut u8, anim: u32, looped: 
         add_sprite_sorted(app().add(0xac), rd(this, 0x5c));
     }
 }
+
+// --- batch 60 --------------------------------------------------------------------------
+
+/// Sends `msg` to the panel's owner window: the HWND field_20, else the parent of the
+/// panel's own window (field_1c), through CWnd::FromHandle. Shared by the panel window
+/// procedures (0x40ed90, 0x4031c0).
+unsafe fn send_to_owner(this: *mut u8, msg: u32, wp: u32, lp: u32) -> u32 {
+    unsafe {
+        let mut h: u32 = rd(this, 0x20);
+        if h == 0 {
+            let parent: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a4c));
+            h = parent(rd(this, 0x1c));
+        }
+        let from: unsafe extern "system" fn(u32) -> *const u8 = transmute(0x0043_364busize);
+        let w = from(h);
+        let send: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3a50));
+        send(rd(w, 0x1c), msg, wp, lp)
+    }
+}
+
+/// 0x004031c0 (thiscall, ret 12): window procedure of the hunt screen's panel: WM_SHOWWINDOW
+/// hiding it hides its five child panels (+0x94, +0xa0, +0x9c, +0xb8, +0x98, vfunc_c8(2));
+/// WM_ACTIVATEAPP goes to the owner only (0); WM_NOTIFY, WM_KEYDOWN, WM_CHAR and F10
+/// (WM_SYSKEYDOWN) are also passed to the owner. Then the base procedure 0x41aad0.
+pub unsafe extern "thiscall" fn hunt_panel_wndproc(this: *mut u8, msg: u32, wp: u32, lp: u32) -> u32 {
+    unsafe {
+        match msg {
+            0x18 => {
+                if wp == 0 {
+                    for o in [0x94, 0xa0, 0x9c, 0xb8, 0x98] {
+                        let c: *mut u8 = rd(this, o);
+                        let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(c, 0xc8));
+                        f(c, 2);
+                    }
+                }
+            }
+            0x1c => {
+                send_to_owner(this, msg, wp, lp);
+                return 0;
+            }
+            0x4e | 0x100 | 0x102 => {
+                send_to_owner(this, msg, wp, lp);
+            }
+            0x104 => {
+                if wp != 9 && wp == 0x79 {
+                    send_to_owner(this, msg, 0x79, lp);
+                }
+            }
+            _ => {}
+        }
+        orig::thiscall3(0x0041_aad0, this, msg, wp, lp)
+    }
+}
+
+/// 0x004053a0 (thiscall): 1 when the deer is in front of the hunter (field_58): the angle
+/// between the hunter's facing (+0xa8/+0xb0) and the line from the hunter's camera
+/// (field_9c) to the deer has a cosine above 0.35; 0 when the hunter faces nowhere.
+pub unsafe extern "thiscall" fn deer_in_view(this: *mut u8) -> u32 {
+    unsafe {
+        // The two scratch vectors of the original (base 0x41e140, vtable 0x441548, freed
+        // with 0x420f30).
+        let mut v1 = [0u32; 6];
+        let mut v2 = [0u32; 6];
+        orig::thiscall0(0x0041_e140, v1.as_mut_ptr() as *mut u8);
+        v1[0] = 0x0044_1548;
+        orig::thiscall0(0x0041_e140, v2.as_mut_ptr() as *mut u8);
+        v2[0] = 0x0044_1548;
+        let h: *const u8 = rd(this, 0x58);
+        let c: *const u8 = rd(h, 0x9c);
+        let dx = rd::<f64>(this, 0x10) - rd::<f64>(c, 0x10);
+        let dy = rd::<f64>(this, 0x18) - rd::<f64>(c, 0x18);
+        let bx: f64 = rd(h, 0xa8);
+        let by: f64 = rd(h, 0xb0);
+        let zero = *(0x0044_1408usize as *const f64);
+        let none = (bx == zero || bx.is_nan()) && (by == zero || by.is_nan());
+        let r = if none {
+            0
+        } else {
+            let cos = (by * dy + bx * dx) / ((by * by + bx * bx).sqrt() * (dy * dy + dx * dx).sqrt());
+            if cos > *(0x0044_1500usize as *const f64) { 1 } else { 0 }
+        };
+        v2[0] = 0x0044_1548;
+        orig::thiscall0(0x0042_0f30, v2.as_mut_ptr() as *mut u8);
+        v1[0] = 0x0044_1548;
+        orig::thiscall0(0x0042_0f30, v1.as_mut_ptr() as *mut u8);
+        r
+    }
+}
+
+/// 0x00412200 (thiscall): advances the shot's trace through the scene: while active
+/// (field_80) and the scene list (game +0xac) is not empty, the trace depth field_7c grows
+/// by 100 (the hit point y drops by depth * field_74 / 100 first); past field_70, or at
+/// the end of the list, it stops with no hit. From sprite field_84 on, sprites no deeper
+/// than depth * 100 whose rect meets the hit rect (+0x60) and that are solid at its
+/// corner record the hit: point +0x8c/+0x90, depth / 100 at +0x94, kind (sprite +0xd4) at
+/// +0x88, sprite at field_08, and end the trace.
+pub unsafe extern "thiscall" fn trace_shot_step(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 0x80) == 0 {
+            return;
+        }
+        let o: *mut u8 = rd(this, 0x40);
+        let list = o.add(0xac);
+        if rd::<u32>(list, 0xc) == 0 {
+            return;
+        }
+        let depth: i32 = rd(this, 0x7c);
+        if depth == 0 {
+            wr(this, 0x84, 0u32);
+        } else {
+            let d = (depth as f64 * rd::<f32>(this, 0x74) as f64 * *(0x0044_1e30usize as *const f64)) as i32;
+            wr(this, 0x78, d);
+            let y = d.wrapping_add(rd(this, 0x5c));
+            wr(this, 0x64, y);
+            wr(this, 0x6c, y.wrapping_add(1));
+        }
+        let depth = depth.wrapping_add(100);
+        wr(this, 0x7c, depth);
+        let limit = depth.wrapping_mul(100);
+        let mut pos: *const u8 = core::ptr::null();
+        if depth <= rd::<i32>(this, 0x70) {
+            pos = orig::thiscall1(0x0043_1947, list, rd(this, 0x84)) as *const u8;
+        }
+        if pos.is_null() {
+            wr(this, 0x8c, 0u32);
+            wr(this, 0x80, 0u32);
+            wr(this, 0x7c, 0u32);
+            wr(this, 0x84, 0u32);
+            wr(this, 0x90, 0u32);
+            wr(this, 0x94, 0u32);
+            wr(this, 0x88, -1i32);
+            wr(this, 0x78, 0u32);
+            wr(this, 8, 0u32);
+            return;
+        }
+        while !pos.is_null() {
+            let s: *mut u8 = rd(pos, 8);
+            pos = rd(pos, 0);
+            let z: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x90));
+            if z(s) > limit {
+                return;
+            }
+            let mut rc = [0i32; 4];
+            let mut out = [0i32; 4];
+            let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+            get(s, rc.as_mut_ptr());
+            let meet: unsafe extern "system" fn(*mut i32, *const u8, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
+            if meet(out.as_mut_ptr(), this.add(0x60), rc.as_ptr()) != 0 {
+                let hit: unsafe extern "thiscall" fn(*mut u8, i32, i32) -> i32 = transmute(vfn(s, 0x70));
+                if hit(s, rd(this, 0x60), rd(this, 0x64)) != 0 {
+                    wr(this, 0x8c, rd::<u32>(this, 0x60));
+                    wr(this, 0x80, 0u32);
+                    wr(this, 0x7c, 0u32);
+                    wr(this, 0x84, 0u32);
+                    wr(this, 0x78, 0u32);
+                    wr(this, 0x90, rd::<u32>(this, 0x64));
+                    wr(this, 0x94, z(s) / 100);
+                    wr(this, 0x88, rd::<u32>(s, 0xd4));
+                    wr(this, 8, s as u32);
+                }
+            }
+            wr(this, 0x84, rd::<u32>(this, 0x84).wrapping_add(1));
+        }
+    }
+}

@@ -48,7 +48,7 @@ address,size,status,name,notes
 0x00402890,261,ported,dtor_402890,"(thiscall): screen destructor: vtable 0x441320, deletes the owned"
 0x004029a0,291,ported,open_panel_4029a0,"(thiscall, ret 16): opens the full-screen (640 x 480 below y 425) panel"
 0x00402ad0,1761,todo,,
-0x004031c0,400,todo,,
+0x004031c0,400,ported,hunt_panel_wndproc,"(thiscall, ret 12): window procedure of the hunt screen's panel: WM_SHOWWINDOW"
 0x00403440,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4413f0 (MFC GetRuntimeClass).
 0x00403450,444,todo,,
 0x00403610,105,ported,point_assign_441560,"(thiscall, ret 8): `*out = (*this = *src)` for points of vtable 0x441560."
@@ -91,7 +91,7 @@ address,size,status,name,notes
 0x00404da0,57,ported,dist_to_hunter,"(thiscall): flat distance from this object (doubles x at +0x10, y at +0x18)"
 0x00404de0,392,ported,set_deer_anim,"(thiscall, ret 8): switches this deer to animation `anim` (looping when"
 0x00404f70,1063,todo,,
-0x004053a0,401,todo,,
+0x004053a0,401,ported,deer_in_view,(thiscall): 1 when the deer is in front of the hunter (field_58): the angle
 0x00405540,580,todo,,
 0x00405790,73,ported,drop_sprite_405790,(thiscall): removes this object's sprite (field_5c) from the scene list
 0x004057e0,624,todo,,
@@ -291,7 +291,7 @@ address,size,status,name,notes
 0x00411d60,298,ported,jiggle_411d60,"(thiscall): scope jiggle step, every 3 ticks."
 0x00411e90,365,ported,popup_target_step,(thiscall): steps the pop-up target: the card (field_a4) rises 2 px; while
 0x00412000,504,todo,,
-0x00412200,405,todo,,
+0x00412200,405,ported,trace_shot_step,(thiscall): advances the shot's trace through the scene: while active
 0x004123a0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e70 (MFC GetRuntimeClass).
 0x004123b0,291,ported,open_panel_4123b0,"(thiscall, ret 16): opens the full-screen panel set up by 0x4128d0."
 0x004124e0,129,ported,ctor_4124e0,"(thiscall, ret 16): panel constructor: vtable 0x441e88, setup 0x4123b0(a, b, c, d)."
