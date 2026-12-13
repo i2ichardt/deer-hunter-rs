@@ -256,7 +256,7 @@ address,size,status,name,notes
 0x0040fb40,357,ported,map_drag_step,"(thiscall, ret 8): drag step on the map (unless field_6c): redraws the map"
 0x0040fcb0,596,ported,walk_to_map_point,"(thiscall, ret 8): walks the hunter to the map point (x, y) released after a"
 0x0040ff10,272,ported,end_map_drag,(thiscall): ends a drag on the map (unless field_6c): redraws the map view
-0x00410020,1191,todo,,
+0x00410020,1191,ported,map_wndproc,"(thiscall, ret 12): the map screen's window procedure. Before the screen"
 0x004104d0,174,ported,open_4104d0,(thiscall): opens the panel at field_48 (created with 0x40ec30 like
 0x00410580,126,ported,update_410580,(thiscall): per-frame update of this panel while open (field_3c): updates the
 0x00410600,51,ported,open_410600,(thiscall): `if (!fn_40f670()) return 0; field_3c = 1; ShowWindow-style
@@ -307,7 +307,7 @@ address,size,status,name,notes
 0x00412cd0,79,ported,dtor_412cd0,"(thiscall): destructor: vtable 0x441fd8, cleanup 0x412d20, base 0x41bd90."
 0x00412d20,94,ported,delete_parts_412d20,"(thiscall): deletes the objects at fields 48, 54, 58, 64, 68."
 0x00412d80,351,ported,open_popup_412d80,"(thiscall, ret 8): opens the full-screen popup over `parent`: keeps parent"
-0x00412ee0,1151,todo,,
+0x00412ee0,1151,ported,open_look_screen,(thiscall): opens the binoculars/scope look screen: loads the frame art
 0x00413360,1792,todo,,
 0x00413a61,95,junk,,not a function start (analysis leftover)
 0x00413ac0,147,ported,open_413ac0,(thiscall): opens the panel at field_48 (created with 0x4124e0 from the app

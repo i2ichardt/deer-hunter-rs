@@ -12540,3 +12540,268 @@ pub unsafe extern "thiscall" fn button_wndproc(this: *mut u8, msg: u32, w: u32, 
         orig::thiscall3(0x0043_4576, this, msg, w, l)
     }
 }
+
+// --- batch 82 --------------------------------------------------------------------------
+
+/// 0x00412ee0 (thiscall): opens the binoculars/scope look screen: loads the frame art
+/// from map4.dll resource 0x81 once (field_58), makes its surface (field_54) and the
+/// view area (field_68), shows the backdrop, then places six alternating sprites (images
+/// 3 and 2) along an arc at distances 700..200, adds them to the scene list and redraws
+/// the 640x425 view. 0 when the art cannot be loaded.
+pub unsafe extern "thiscall" fn open_look_screen(this: *mut u8) -> u32 {
+    unsafe {
+        if rd::<u32>(this, 0x58) == 0 {
+            let load: unsafe extern "system" fn(*const u8) -> u32 = transmute(orig::import(0x0045_386c));
+            let h = load(0x0044_b1d4usize as *const u8);
+            if h == 0 {
+                return 0;
+            }
+            let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+            let o = if m.is_null() { m } else { orig::thiscall0(0x0041_c750, m) as *mut u8 };
+            wr(this, 0x58, o as u32);
+            if orig::thiscall2(0x0041_c7f0, o, 0x81, h) == 0 {
+                return 0;
+            }
+            let free: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_3868));
+            free(h);
+        }
+        let g: *mut u8 = rd(this, 0x40);
+        orig::thiscall1(0x0041_1340, rd(g, 0xc), 4);
+        if rd::<u32>(this, 0x54) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+            let o = if m.is_null() { m } else { orig::thiscall0(0x0041_be20, m) as *mut u8 };
+            wr(this, 0x54, o as u32);
+            let g: *const u8 = rd(this, 0x40);
+            if orig::thiscall3(0x0041_c260, o, rd(g, 0x80), rd(this, 0x58), 1) == 0 {
+                return 0;
+            }
+        }
+        let g: *mut u8 = rd(this, 0x40);
+        let mut rc: [i32; 4] = [0, 0, 0x280, 0x1a9];
+        let d: *const u8 = rd(g, 0x80);
+        let f: unsafe extern "thiscall" fn(u32, u32, u32, *mut i32, u32, u32) -> u32 = transmute(0x0041_9af0usize);
+        f(rd(g, 0x118), rd(this, 0x54), rd(d, 0x2e8), rc.as_mut_ptr(), 0, 0);
+        let g: *mut u8 = rd(this, 0x40);
+        wr(rd::<*mut u8>(g, 0x118), 0x5c, 1u32);
+        if rd::<u32>(this, 0x68) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x28) as *mut u8;
+            let o = if m.is_null() {
+                m
+            } else {
+                rc = [0x83, 0x50, 0x212, 0xf0];
+                orig::thiscall3(0x0041_5f10, m, rd(this, 0x40), rd(this, 0x64), rc.as_mut_ptr() as u32) as *mut u8
+            };
+            wr(this, 0x68, o as u32);
+        }
+        let mut obj = [0u32; 8];
+        let op = obj.as_mut_ptr() as *mut u8;
+        orig::thiscall0(0x0041_eda0, op);
+        let g: *mut u8 = rd(this, 0x40);
+        orig::thiscall1(0x0041_ef00, op, rd(g, 0x120));
+        orig::thiscall0(0x0040_7590, rd(this, 0x40));
+        let g: *mut u8 = rd(this, 0x40);
+        orig::thiscall1(0x0041_d200, rd(g, 0x80), op as u32);
+        let mut ang: f64 = 1.0;
+        let mut dist: f64 = 700.0;
+        let mut scale: f64 = 1.0;
+        let mut pt = [0i32; 2];
+        let k = |a: usize| *(a as *const f64);
+        for i in 0..6u32 {
+            let g: *mut u8 = rd(this, 0x40);
+            let place: unsafe extern "thiscall" fn(*mut u8, f64, f64, *mut f64, *mut i32) = transmute(0x0041_1770usize);
+            place(rd(g, 0xc), ang, dist, &mut scale, pt.as_mut_ptr());
+            let img = (!i & 1) | 2;
+            let m = orig::cdecl1(0x0043_31a5, 0x100) as *mut u8;
+            let s = if m.is_null() {
+                m
+            } else {
+                let g: *const u8 = rd(this, 0x40);
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, i32, u32, u32, u32) -> *mut u8 = transmute(0x0041_70e0usize);
+                f(m, 0, 0, ftol(dist * k(0x0044_1f80)), rd(g, 0xa4), img, rd(g, 0x120))
+            };
+            let fr: *const i32 = rd(s, 0x74);
+            let fw = if fr.is_null() { 0 } else { *fr.add(3) - *fr.add(1) };
+            let x = pt[0] - fw / 2;
+            pt[0] = if x < 0 { x + 0xa00 } else { x };
+            let fr: *const i32 = rd(s, 0x74);
+            let fh = if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) };
+            pt[1] -= ftol(fh as f64 * scale);
+            place_scaled(s, pt[0], pt[1]);
+            let g: *const u8 = rd(this, 0x40);
+            let d: *const u8 = rd(g, 0x80);
+            orig::thiscall2(0x0041_7c60, s, rd(this, 0x54), rd(d, 0x2f0));
+            wr(s, 0xdc, 1u32);
+            set_scale(s, scale);
+            wr(s, 0xd4, 0u32);
+            let g: *mut u8 = rd(this, 0x40);
+            add_sprite_sorted(g.add(0xac), s);
+            let g: *const u8 = rd(this, 0x40);
+            let d: *const u8 = rd(g, 0x80);
+            let draw: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(s, 0x6c));
+            draw(s, 0, rd(d, 0x2ec), 0);
+            wr(s, 0xd8, 1u32);
+            ang -= k(0x0044_1f90) - i as f64 * k(0x0044_1f88);
+            dist -= k(0x0044_1f80);
+        }
+        let g: *mut u8 = rd(this, 0x40);
+        wr(g, 0xd0, rd::<u32>(g, 0x80));
+        let layer: *mut u8 = rd(g, 0x118);
+        let f14: unsafe extern "thiscall" fn(*mut u8, *mut u8) -> u32 = transmute(vfn(layer, 0x14));
+        f14(layer, g.add(0xc8));
+        let g: *mut u8 = rd(this, 0x40);
+        let v = g.add(0xc8);
+        rc = [0, 0, 0x280, 0x1a9];
+        let f14: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(v, 0x14));
+        f14(v, 0, 4, rc.as_mut_ptr(), 0);
+        orig::thiscall0(0x0041_ee10, op);
+    }
+    1
+}
+
+/// The cheat word a map key is matched against (DHBAMBI, DHSTEALTH, DHDOEINHEAT).
+unsafe fn cheat_word(n: u32) -> &'static [u8] {
+    unsafe {
+        match n {
+            0 => core::slice::from_raw_parts(0x0044_b2e8usize as *const u8, 8),
+            1 => core::slice::from_raw_parts(0x0044_b2dcusize as *const u8, 10),
+            _ => core::slice::from_raw_parts(0x0044_b29cusize as *const u8, 12),
+        }
+    }
+}
+
+/// 0x00410020 (thiscall, ret 12): the map screen's window procedure. Before the screen
+/// is up (field_3c) everything goes to the default handler. Enter walks to the cursor
+/// (or starts the hunt), Esc backs out of the walk (or leaves the map), F10 saves a
+/// screenshot, the bottom bar's buttons notify via WM_NOTIFY (ids 0xe hunt, 0x12 leave,
+/// 0x18 the trophy room), the mouse drives the hunter marker, and typed letters are
+/// matched against the three cheat words (DHBAMBI toggles the trophy deer flag,
+/// DHSTEALTH and DHDOEINHEAT the hunter's options), each toggle marking the game dirty.
+pub unsafe extern "thiscall" fn map_wndproc(this: *mut u8, msg: u32, w: u32, l: u32) -> u32 {
+    unsafe {
+        let def = |this: *mut u8, msg: u32, w: u32, l: u32| -> u32 {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(this, 0xa8));
+            f(this, msg, w, l)
+        };
+        if rd::<u32>(this, 0x3c) == 0 {
+            return def(this, msg, w, l);
+        }
+        let up = |c: u32| orig::cdecl1(0x0042_2a20, (c as u8 as i8) as i32 as u32);
+        let walking = rd::<u32>(this, 0x68) != 0;
+        match msg {
+            0xf => {
+                let mut rc = [0i32; 4];
+                let get: unsafe extern "system" fn(u32, *mut i32, i32) -> i32 = transmute(orig::import(0x0045_3a34));
+                if get(rd(this, 0x1c), rc.as_mut_ptr(), 0) != 0 {
+                    let val: unsafe extern "system" fn(u32, *const i32) -> i32 = transmute(orig::import(0x0045_3a38));
+                    val(rd(this, 0x1c), rc.as_ptr());
+                }
+                return 0;
+            }
+            0x14 => return 1,
+            0x1c => {
+                let send: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a50));
+                let p: *const u8 = rd(this, 0x44);
+                send(rd(p, 0x1c), 0x1c, w, l);
+                return 0;
+            }
+            0x4e => {
+                if l != 0 && rd::<i32>(l as *const u8, 8) == -2 {
+                    match w {
+                        0xe => {
+                            orig::thiscall1(0x0040_6b50, rd(this, 0x40), 0xb);
+                        }
+                        0x12 => {
+                            orig::thiscall1(0x0040_6b50, rd(this, 0x40), 4);
+                        }
+                        0x18 => {
+                            orig::thiscall0(0x0040_a620, rd(this, 0x40));
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            0x100 => {
+                if w == 0xd {
+                    if walking {
+                        let mut pt = [0i32; 2];
+                        let cur: unsafe extern "system" fn(*mut i32) -> i32 = transmute(orig::import(0x0045_3a14));
+                        cur(pt.as_mut_ptr());
+                        walk_to_map_point(this, pt[0], pt[1]);
+                    } else {
+                        orig::thiscall1(0x0040_6b50, rd(this, 0x40), 0xb);
+                    }
+                } else if w == 0x1b {
+                    if walking {
+                        orig::thiscall0(0x0040_ff10, this);
+                    } else {
+                        orig::thiscall1(0x0040_6b50, rd(this, 0x40), 4);
+                    }
+                }
+            }
+            0x102 => {
+                let c = up(w);
+                if rd::<u32>(this, 0x80) == 2 {
+                    if c == cheat_word(0)[2] as i8 as i32 as u32 {
+                        wr(this, 0x84, 0u32);
+                    } else if up(w) == cheat_word(1)[2] as i8 as i32 as u32 {
+                        wr(this, 0x84, 1u32);
+                    } else if up(w) == cheat_word(2)[2] as i8 as i32 as u32 {
+                        wr(this, 0x84, 2u32);
+                    } else {
+                        wr(this, 0x84, 0u32);
+                        wr(this, 0x80, 0u32);
+                        return def(this, msg, w, l);
+                    }
+                }
+                let which: u32 = rd(this, 0x84);
+                if which <= 2 {
+                    let idx: u32 = rd(this, 0x80);
+                    let word = cheat_word(which);
+                    let len = [7u32, 9, 0xb][which as usize];
+                    if up(w) != *word.as_ptr().add(idx as usize) as i8 as i32 as u32 {
+                        wr(this, 0x80, 0u32);
+                    } else {
+                        wr(this, 0x80, idx + 1);
+                        if idx + 1 >= len {
+                            wr(this, 0x80, 0u32);
+                            let g: *const u8 = rd(this, 0x40);
+                            let (obj, off): (*mut u8, usize) = match which {
+                                0 => (rd(g, 4), 0xdc),
+                                1 => (rd(g, 8), 0xc4),
+                                _ => (rd(g, 8), 0xc0),
+                            };
+                            wr(obj, off, (rd::<u32>(obj, off) == 0) as u32);
+                            wr(rd::<*mut u8>(this, 0x40), 0x1ac, 1u32);
+                        }
+                    }
+                }
+            }
+            0x104 => {
+                if w == 0x79 {
+                    orig::thiscall4(0x0040_6410, rd(this, 0x40), rd(this, 0x1c), 0x104, 0x79, l);
+                }
+            }
+            0x200 => {
+                if walking {
+                    orig::thiscall2(0x0040_fb40, this, l & 0xffff, l >> 16);
+                }
+            }
+            0x201 => {
+                if rd::<u32>(this, 0x40) != 0 {
+                    if walking {
+                        walk_to_map_point(this, (l & 0xffff) as i32, (l >> 16) as i32);
+                    } else {
+                        orig::thiscall2(0x0040_fa00, this, l & 0xffff, l >> 16);
+                    }
+                }
+            }
+            0x204 => {
+                if walking {
+                    orig::thiscall0(0x0040_ff10, this);
+                }
+            }
+            _ => {}
+        }
+        def(this, msg, w, l)
+    }
+}
