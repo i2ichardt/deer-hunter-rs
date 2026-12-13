@@ -29,7 +29,7 @@ address,size,status,name,notes
 0x00401cf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441158 (MFC GetRuntimeClass).
 0x00401d00,916,todo,,
 0x004020a0,30,ported,sdd_004020a0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4021e0,"
-0x004020c0,284,todo,,
+0x004020c0,284,ported,ctor_panel_4020c0,"(thiscall, ret 20): 445 x 458 panel constructor: screen base (0x41a410),"
 0x004021e0,193,ported,dtor_4021e0,"(thiscall): panel destructor: vtable 0x441170, deletes the children at"
 0x004022b0,503,todo,,
 0x004024b0,13,ported,disable_window,"(thiscall): `EnableWindow(this->m_hWnd, FALSE)`."
@@ -164,7 +164,7 @@ address,size,status,name,notes
 0x0040b120,72,ported,start_move_40b120,"(thiscall, ret 16): starts a move: field_88 = 10.0 (double), field_a8 += 100,"
 0x0040b170,163,ported,step_toward,(thiscall): steps this animal toward its target (+0x78/+0x80) when it is
 0x0040b220,375,todo,,
-0x0040b3a0,285,todo,,
+0x0040b3a0,285,ported,make_scene,(thiscall): replaces the hunt's terrain scene (field_90) with the one for
 0x0040b4c0,32,ported,delete_90,(thiscall): `delete field_90; field_90 = 0`.
 0x0040b4e0,41,ported,child90_v2c,(thiscall): `if (!field_90) return 0; field_b0 += 50; field_90->vfunc_2c(); return 1`.
 0x0040b510,24,ported,child90_v28,(thiscall): `if (!this->field_90) return 0; this->field_90->vfunc_28(); return 1`.
@@ -708,7 +708,7 @@ address,size,status,name,notes
 0x00421030,30,ported,sdd_00421030,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x421050,"
 0x00421050,79,ported,dtor_421050,"(thiscall): destructor: vtable 0x443138, frees its memory (0x421480), base 0x420ef0."
 0x004210a0,104,ported,load_wave_resource,"(thiscall, ret 8): loads WAVE resource `id` from module `module`: frees the old"
-0x00421110,282,todo,,
+0x00421110,282,ported,wave_format,"(thiscall, ret 4): reads the 18-byte WAVEFORMATEX of the in-memory WAVE file"
 0x00421230,259,ported,wave_data_size,"(thiscall): size of the ""data"" chunk of the in-memory WAVE file (bytes at"
 0x00421340,310,todo,,
 0x00421480,72,ported,free_global_421480,"(thiscall): frees the global memory block behind field_10 (GlobalHandle, then"

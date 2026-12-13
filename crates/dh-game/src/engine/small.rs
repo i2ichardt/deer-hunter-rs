@@ -6318,3 +6318,98 @@ pub unsafe extern "thiscall" fn fall_sign_step(this: *mut u8) -> u32 {
         0
     }
 }
+
+// --- batch 45 --------------------------------------------------------------------------
+
+/// 0x00421110 (thiscall, ret 4): reads the 18-byte WAVEFORMATEX of the in-memory WAVE file
+/// (field_10, length field_14) into `fmt` through the mmio reader; 1, or 0 without data.
+/// Same shipped frame layout (and odd parent pointer) as `wave_data_size`.
+pub unsafe extern "thiscall" fn wave_format(this: *mut u8, fmt: u32) -> u32 {
+    unsafe {
+        let data: u32 = rd(this, 0x10);
+        if data == 0 {
+            return 0;
+        }
+        let mut f = [0u32; 30];
+        let b = f.as_mut_ptr() as *mut u8;
+        let mi = b.add(0x30);
+        wr(mi, 4, 0x204d_454du32);
+        wr(mi, 0x18, data);
+        wr(mi, 0x14, rd::<u32>(this, 0x14));
+        wr(mi, 0x30, 0u32);
+        orig::thiscall0(0x0041_e140, b);
+        wr(b, 0, 0x0044_3198u32);
+        orig::thiscall1(0x0042_1500, b, mi as u32);
+        let descend: unsafe extern "system" fn(u32, *mut u8, *mut u8, u32) -> u32 = transmute(orig::import(0x0045_3aa8));
+        wr(b, 0x10, 0x4556_4157u32);
+        descend(rd(b, 4), b.add(8), core::ptr::null_mut(), 0x20);
+        wr(b, 0x1c, 0x2074_6d66u32);
+        descend(rd(b, 4), b.add(0x1c), b.add(4), 0x10);
+        let read: unsafe extern "system" fn(u32, u32, i32) -> i32 = transmute(orig::import(0x0045_3ab4));
+        read(rd(b, 4), fmt, 0x12);
+        let ascend: unsafe extern "system" fn(u32, *mut u8, u32) -> u32 = transmute(orig::import(0x0045_3aa4));
+        ascend(rd(b, 4), b.add(0x1c), 0);
+        orig::thiscall0(0x0042_0f30, b);
+    }
+    1
+}
+
+/// 0x004020c0 (thiscall, ret 20): 445 x 458 panel constructor: screen base (0x41a410),
+/// vtable 0x441170, created by 0x41a540(a, c, rect, d, 0), shown with 0x4358f5(0); loads
+/// bitmap resource 0x8e into a new image (0x41c750) at field_a0 and, when that works, a
+/// background sprite over it (0x41bf00(a, image, 1)) at field_a4 / field_4c; then the
+/// panel setup 0x401d00(a, b, e).
+pub unsafe extern "thiscall" fn ctor_panel_4020c0(this: *mut u8, a: u32, b: u32, c: u32, d: u32, e: u32) -> *mut u8 {
+    unsafe {
+        ctor_41a410(this);
+        let rc: [i32; 4] = [0, 0, 0x1bd, 0x1ca];
+        wr(this, 0, 0x0044_1170u32);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, *const i32, u32, u32) -> u32 = transmute(0x0041_a540usize);
+        create(this, a, c, rc.as_ptr(), d, 0);
+        orig::thiscall1(0x0043_58f5, this, 0);
+        let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+        let img = if m.is_null() { 0 } else { orig::thiscall0(0x0041_c750, m) };
+        wr(this, 0xa0, img);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let ms = state();
+        if load_bitmap_res(img as *mut u8, 0x8e, rd(ms, 8)) != 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+            let s = if m.is_null() { 0 } else { orig::thiscall3(0x0041_bf00, m, a, rd(this, 0xa0), 1) };
+            wr(this, 0xa4, s);
+            if s != 0 {
+                wr(this, 0x4c, s);
+            }
+        }
+        orig::thiscall3(0x0040_1d00, this, a, b, e);
+    }
+    this
+}
+
+/// 0x0040b3a0 (thiscall): replaces the hunt's terrain scene (field_90) with the one for
+/// the game's current area (game field_98 -> +0x1a8: 7 ??? 0x401290, 0x15 ??? 0x4106c0,
+/// 0x16 ??? 0x411860), each built from (game, view field_9c, game +0x128); other areas
+/// leave field_90 as it was (as shipped). Returns 1.
+pub unsafe extern "thiscall" fn make_scene(this: *mut u8) -> u32 {
+    unsafe {
+        let old: *mut u8 = rd(this, 0x90);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let g: *const u8 = rd(this, 0x98);
+        let (size, ctor) = match rd::<u32>(g, 0x1a8) {
+            7 => (0xa4, 0x0040_1290),
+            0x15 => (0xa4, 0x0041_06c0),
+            0x16 => (0xa8, 0x0041_1860),
+            _ => return 1,
+        };
+        let m = orig::cdecl1(0x0043_31a5, size) as *mut u8;
+        let s = if m.is_null() {
+            0
+        } else {
+            let g: *const u8 = rd(this, 0x98);
+            orig::thiscall3(ctor, m, g as u32, rd(this, 0x9c), rd(g, 0x128))
+        };
+        wr(this, 0x90, s);
+    }
+    1
+}
