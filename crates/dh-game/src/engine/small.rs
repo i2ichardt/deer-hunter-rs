@@ -9541,3 +9541,220 @@ pub unsafe extern "thiscall" fn sign_animal_step(this: *mut u8) {
         show_frame(rd(this, 4), f);
     }
 }
+
+// --- batch 67 --------------------------------------------------------------------------
+
+/// x87 `fpatan`: atan2(y, x) computed by the FPU as the original does, so results match
+/// to the last bit (the CRT's atan2 need not).
+pub fn x87_atan2(y: f64, x: f64) -> f64 {
+    let mut r = 0f64;
+    unsafe {
+        core::arch::asm!(
+            "fld qword ptr [{y}]",
+            "fld qword ptr [{x}]",
+            "fpatan",
+            "fstp qword ptr [{r}]",
+            y = in(reg) &y,
+            x = in(reg) &x,
+            r = in(reg) &mut r,
+            out("st(0)") _, out("st(1)") _, out("st(2)") _, out("st(3)") _,
+            out("st(4)") _, out("st(5)") _, out("st(6)") _, out("st(7)") _,
+        );
+    }
+    r
+}
+
+/// 0x004041f0 (thiscall): places this deer on screen: within 1000 of the hunter it is
+/// visible (field_90); in the hunt view (game state 8) its sprite (field_5c, after
+/// 0x405540) is projected through the camera (0x411770 on game +0x0c, from the bearing
+/// and distance to the hunter's camera) at 0.9 times the returned scale, animated one
+/// frame per 100 ms (looping, or holding the last frame in mode 4), anchored at its
+/// bottom centre and given a depth of distance * 100. Out of range, or outside the hunt
+/// view, the sprite is hidden (0x405790).
+pub unsafe extern "thiscall" fn place_deer_sprite(this: *mut u8) {
+    unsafe {
+        let dist: unsafe extern "thiscall" fn(*mut u8) -> f64 = transmute(0x0040_4da0usize);
+        let app = || *(0x0044_f6ecusize as *const *const u8);
+        let d = dist(this);
+        if !(d < *(0x0044_1410usize as *const f64)) {
+            wr(this, 0x90, 0u32);
+            if rd::<u32>(app(), 0x18) == 8 && rd::<u32>(this, 0x5c) != 0 {
+                orig::thiscall0(0x0040_5790, this);
+            }
+            return;
+        }
+        wr(this, 0x90, 1u32);
+        if rd::<u32>(app(), 0x18) != 8 {
+            if rd::<u32>(this, 0x5c) != 0 {
+                orig::thiscall0(0x0040_5790, this);
+            }
+            return;
+        }
+        orig::thiscall0(0x0040_5540, this);
+        if rd::<u32>(this, 0x5c) == 0 {
+            return;
+        }
+        let h: *const u8 = rd(this, 0x58);
+        let c: *const u8 = rd(h, 0x9c);
+        let dy = rd::<f64>(this, 0x18) - rd::<f64>(c, 0x18);
+        let dx = rd::<f64>(this, 0x10) - rd::<f64>(c, 0x10);
+        let bearing = x87_atan2(dy, dx);
+        let mut scale = 0f64;
+        let mut pt = [0i32; 2];
+        let d2 = dist(this);
+        let project: unsafe extern "thiscall" fn(*const u8, f64, f64, *mut f64, *mut i32) -> u32 = transmute(0x0041_1770usize);
+        project(rd(app(), 0xc), bearing, d2, &mut scale, pt.as_mut_ptr());
+        scale *= *(0x0044_1448usize as *const f64);
+        let s: *mut u8 = rd(this, 0x5c);
+        let n: i32 = rd(s, 0x64);
+        if rd::<i32>(this, 0x6c) >= n {
+            wr(this, 0x6c, if rd::<u32>(this, 0x74) == 4 { n - 1 } else { 0 });
+        }
+        show_frame(s, rd(this, 0x6c));
+        let now: u32 = rd(this, 0xe8);
+        if now.wrapping_sub(rd(this, 0x70)) > 100 {
+            wr(this, 0x70, now);
+            wr(this, 0x6c, rd::<i32>(this, 0x6c) + 1);
+        }
+        let s: *mut u8 = rd(this, 0x5c);
+        let fr: *const i32 = rd(s, 0x74);
+        let w = if fr.is_null() { 0 } else { *fr.add(3) - *fr.add(1) };
+        pt[0] = pt[0].wrapping_add(((w as f64 * scale - *(0x0044_1450usize as *const f64)) * *(0x0044_1458usize as *const f64)) as i32);
+        let fr: *const i32 = rd(s, 0x74);
+        let hgt = if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) };
+        pt[1] = pt[1].wrapping_sub((hgt as f64 * scale) as i32);
+        orig::thiscall2(0x0041_73b0, s, pt[0] as u32, pt[1] as u32);
+        set_scale(rd(this, 0x5c), scale);
+        let d3 = dist(this);
+        orig::thiscall1(0x0041_80a0, rd(this, 0x5c), (d3 * *(0x0044_1460usize as *const f64)) as i32 as u32);
+    }
+}
+
+/// 0x00405e30 (thiscall): game constructor: base 0x41e910, the two scene lists (+0xac,
+/// +0xd4), the pointer list at +0xfc (vtable 0x4415a8), +0x150 (0x41e970), the name
+/// string (+0x198), vtable 0x441590; seeds rand with the time, keeps the start tick
+/// (+0x188), makes the image bank (+0x120, 0x41e160), sets the defaults and loads the
+/// saved settings (0x40a3d0).
+pub unsafe extern "thiscall" fn ctor_game(this: *mut u8) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_e910, this);
+        orig::thiscall0(0x0041_6dc0, this.add(0xac));
+        orig::thiscall0(0x0041_6dc0, this.add(0xd4));
+        orig::thiscall1(0x0043_17d3, this.add(0xfc), 10);
+        wr(this, 0xfc, 0x0044_15a8u32);
+        orig::thiscall0(0x0041_e970, this.add(0x150));
+        orig::thiscall0(0x0043_6087, this.add(0x198));
+        wr(this, 0, 0x0044_1590u32);
+        let t = orig::cdecl1(0x0042_27b0, 0);
+        orig::cdecl1(0x0042_2770, t);
+        let tick: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3864));
+        wr(this, 0x188, tick());
+        wr(this, 0x18, 0u32);
+        wr(this, 0x20, -2i32);
+        wr(this, 0x24, -1i32);
+        wr(this, 0x6c, 0u32);
+        wr(this, 0x28, 1u32);
+        for o in [0x2c, 0x30, 0x80, 0x84, 0x128, 0x12c, 0x130] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x180, 0x24u32);
+        for o in [
+            0x8c, 0x90, 0x94, 0x98, 0x9c, 0xa4, 0xa8, 0xa0, 0x88, 0x118, 0x11c, 0x60, 0x64, 0x68, 0x70, 0x74, 0x78, 0x7c,
+            0x18c, 0x194, 0x190, 4, 8, 0x14, 0xc,
+        ] {
+            wr(this, o, 0u32);
+        }
+        let m = orig::cdecl1(0x0043_31a5, 0x54) as *mut u8;
+        let bank = if m.is_null() { 0 } else { orig::thiscall0(0x0041_e160, m) };
+        wr(this, 0x120, bank);
+        for o in [0x124, 0x38, 0x3c, 0x40, 0x4c, 0x44, 0x48, 0x50] {
+            wr(this, o, 0u32);
+        }
+        wr(this, 0x1c, 0xfu32);
+        wr(this, 0x5c, 0u32);
+        wr(this, 0x34, 0u32);
+        wr(this, 0x58, 1u32);
+        for o in [0x134, 0x138, 0x13c, 0x140, 0x144, 0x148] {
+            wr(this, o, 0u32);
+        }
+        orig::thiscall0(0x0040_a3d0, this);
+        wr(this, 0x1ac, 0u32);
+    }
+    this
+}
+
+/// Tells the edit's owner about a focus change: WM_NOTIFY with the header at +0x40
+/// (this window, its control id, `code`).
+unsafe fn notify_focus(this: *mut u8, code: i32) {
+    unsafe {
+        let id: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(0x0043_5cffusize);
+        wr(this, 0x40, if this.is_null() { 0 } else { rd::<u32>(this, 0x1c) });
+        wr(this, 0x44, id(this));
+        wr(this, 0x48, code);
+        let mut h: u32 = rd(this, 0x20);
+        if h == 0 {
+            let parent: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a4c));
+            h = parent(rd(this, 0x1c));
+        }
+        let from: unsafe extern "system" fn(u32) -> *const u8 = transmute(0x0043_364busize);
+        let w = from(h);
+        let send: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3a50));
+        send(rd(w, 0x1c), 0x4e, id(this), this.add(0x40) as u32);
+    }
+}
+
+/// 0x0041fcc0 (thiscall, ret 12): window procedure of the name edit box: gaining focus
+/// selects all and tells the owner (code -7), losing it clears the selection (-8);
+/// it wants all keys; Tab, Enter, Shift and Esc are posted to the owner and key 2 is
+/// eaten; mouse moves without focus go to Default; right clicks are ignored. Everything
+/// else goes to CWnd 0x434576.
+pub unsafe extern "thiscall" fn name_edit_wndproc(this: *mut u8, msg: u32, wp: u32, lp: u32) -> u32 {
+    unsafe {
+        let send: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3a50));
+        let post: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a10));
+        match msg {
+            8 => {
+                wr(this, 0x4c, 0u32);
+                send(rd(this, 0x1c), 0xb1, u32::MAX, u32::MAX);
+                send(rd(this, 0x1c), 0xb7, 0, 0);
+                notify_focus(this, -8);
+            }
+            7 => {
+                wr(this, 0x4c, 1u32);
+                send(rd(this, 0x1c), 0xb1, 0, u32::MAX);
+                send(rd(this, 0x1c), 0xb7, 0, 0);
+                post(rd(this, 0x1c), 0xb7, 0, 0);
+                notify_focus(this, -7);
+            }
+            0x87 => return 6,
+            0x100..=0x102 => match wp {
+                2 => return 0,
+                9 | 0xd | 0x10 | 0x1b => {
+                    let mut h: u32 = rd(this, 0x20);
+                    if h == 0 {
+                        let parent: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a4c));
+                        h = parent(rd(this, 0x1c));
+                    }
+                    let from: unsafe extern "system" fn(u32) -> *const u8 = transmute(0x0043_364busize);
+                    let w = from(h);
+                    post(rd(w, 0x1c), msg, wp, lp);
+                    return 0;
+                }
+                _ => {}
+            },
+            0x200 => {
+                let focused = rd::<u32>(this, 0x4c) != 0 && {
+                    let focus: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_39c8));
+                    let from: unsafe extern "system" fn(u32) -> *mut u8 = transmute(0x0043_364busize);
+                    from(focus()) == this
+                };
+                if !focused {
+                    orig::thiscall0(0x0043_5e13, this);
+                }
+            }
+            0x204 => return 0,
+            _ => {}
+        }
+        orig::thiscall3(0x0043_4576, this, msg, wp, lp)
+    }
+}

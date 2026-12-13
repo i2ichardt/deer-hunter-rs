@@ -76,7 +76,7 @@ address,size,status,name,notes
 0x00404075,4,junk,,not a function start (analysis leftover)
 0x00404079,10,junk,,not a function start (analysis leftover)
 0x004041a0,71,ported,turn_step,"(thiscall): turns the facing (field_7c, 0..7) one step toward the wanted facing"
-0x004041f0,509,todo,,
+0x004041f0,509,ported,place_deer_sprite,(thiscall): places this deer on screen: within 1000 of the hunter it is
 0x004043f0,238,ported,pick_flee_spot,"(thiscall): picks a spot for this deer to run to, 1000..1999 units away"
 0x004044e0,62,ported,SDeer::RandomTimerElapsed,class guessed from AI state machine caller 0x4038d0
 0x00404520,111,ported,random_spot,(thiscall): puts this deer at a random spot: y (double +0x18) from the first
@@ -100,7 +100,7 @@ address,size,status,name,notes
 0x00405cc0,296,ported,load_deer_art,"(cdecl): loads the deer art: remembers the app (global 0x44f6ec), makes the"
 0x00405df0,35,ported,delete_globals_405df0,(cdecl): deletes the two global objects at 0x44f6f4 and 0x44f6f0.
 0x00405e20,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441578 (MFC GetRuntimeClass).
-0x00405e30,522,todo,,
+0x00405e30,522,ported,ctor_game,"(thiscall): game constructor: base 0x41e910, the two scene lists (+0xac,"
 0x00406040,30,ported,sdd_00406040,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x406060,"
 0x00406060,188,ported,dtor_app,"(thiscall): application destructor: vtable 0x441590, deletes the sound bank"
 0x00406120,409,ported,free_hunt,"(thiscall): frees the hunt (when field_84 is set): stops it (0x405df0),"
@@ -642,7 +642,7 @@ address,size,status,name,notes
 0x0041fb90,102,ported,ctor_41fb90,"(thiscall, ret 16): button constructor: CButton base 0x4332fa, vtable 0x442de0,"
 0x0041fc00,97,ported,dtor_41fc00,"(thiscall): button destructor: vtable 0x442de0, frees the rect copy at"
 0x0041fc70,71,ported,create_41fc70,"(thiscall, ret 16): creates this child window (0x439f58 with style"
-0x0041fcc0,532,todo,,
+0x0041fcc0,532,ported,name_edit_wndproc,"(thiscall, ret 12): window procedure of the name edit box: gaining focus"
 0x0041fed5,27,junk,,not a function start (analysis leftover)
 0x0041fef0,26,ported,ctor_41fef0,"(thiscall): constructor: base 0x41e140, vtable 0x442ea0, `field_04 = field_08 = 0`."
 0x0041ff10,30,ported,sdd_0041ff10,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41ff30,"
