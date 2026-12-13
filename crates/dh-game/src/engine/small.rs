@@ -10594,3 +10594,296 @@ pub unsafe extern "thiscall" fn load_area_art(this: *mut u8) -> u32 {
     }
     1
 }
+
+// --- batch 72 --------------------------------------------------------------------------
+
+/// 0x004057e0 (thiscall, ret 12): whether a shot at screen (x, y) on sprite `spr` hits
+/// this deer (its sprite, field_5c, and not already down): the point, in image pixels
+/// (scale +0xf8, mirrored for flipped sprites), is tested against the vital box for its
+/// pose (mode field_74, side field_7c, walk anim field_84). A hit wants it down
+/// (field_78 = 4) and tells the hunt (0x407e30(3, 100), with this deer at +0x14); a miss
+/// tells the hunt (0x407e30(2, 100)) and sends the deer fleeing (field_78 = 3).
+pub unsafe extern "thiscall" fn deer_shot_hit(this: *mut u8, spr: *mut u8, x: i32, y: i32) -> u32 {
+    unsafe {
+        let s: *mut u8 = rd(this, 0x5c);
+        if spr != s || s.is_null() || rd::<u32>(this, 0x74) == 4 {
+            return 0;
+        }
+        let mut rc = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+        get(s, rc.as_mut_ptr());
+        let s: *const u8 = rd(this, 0x5c);
+        let k: f64 = rd(s, 0xf8);
+        let half = *(0x0044_1458usize as *const f64);
+        let lx = ftol((x - rc[0]) as f64 / k - half);
+        let ly = ftol((y - rc[1]) as f64 / k - half);
+        let px = if rd::<u32>(s, 0x7c) != 0 { ftol((rc[2] - rc[0]) as f64 / k - half) - lx } else { lx };
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        set(rc.as_mut_ptr(), 0, 0, 0, 0);
+        let side: u32 = rd(this, 0x7c);
+        let b: Option<(i32, i32, i32, i32)> = match rd::<u32>(this, 0x74) {
+            0 => Some((0x5f, 0x3d, 0xb5, 0x76)),
+            1 => match rd::<u32>(this, 0x84) {
+                1 => Some((0x63, 0x3b, 0xba, 0x82)),
+                4 => Some((0x5c, 0x38, 0xb6, 0x80)),
+                _ => None,
+            },
+            2 => match side {
+                0 | 4 => Some((0x70, 0x33, 0xc9, 0x6e)),
+                1 | 3 => Some((0x61, 0x50, 0xb9, 0x7e)),
+                2 => Some((0x0e, 0x26, 0x3d, 0x62)),
+                5 | 7 => Some((0x78, 0x39, 0xbb, 0x70)),
+                6 => Some((0x25, 0x22, 0x5a, 0x5a)),
+                _ => None,
+            },
+            3 => {
+                if side == 6 {
+                    Some((0x10, 0x2e, 0x55, 0x63))
+                } else {
+                    Some((0x53, 0x15, 0x8b, 0x52))
+                }
+            }
+            _ => None,
+        };
+        if let Some((l, t, r, bt)) = b {
+            set(rc.as_mut_ptr(), l, t, r, bt);
+        }
+        let inside: unsafe extern "system" fn(*const i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a40));
+        let hunt = || *(0x0044_f6ecusize as *const *mut u8);
+        if inside(rc.as_ptr(), px, ly) != 0 {
+            wr(this, 0x78, 4u32);
+            wr(this, 0x88, rd::<u32>(this, 0xe8));
+            wr(hunt(), 0x14, this as u32);
+            orig::thiscall2(0x0040_7e30, hunt(), 3, 0x64);
+            return 1;
+        }
+        orig::thiscall2(0x0040_7e30, hunt(), 2, 0x64);
+        pick_flee_spot(this);
+        wr(this, 0x78, 3u32);
+        wr(this, 0x88, rd::<u32>(this, 0xe8));
+    }
+    0
+}
+
+/// 0x00403dd0 (thiscall): the deer's decision step (after 0x404f70, and only once its
+/// next-decision time field_88 has come, field_e8 being now): moves its mode (field_74:
+/// 0 standing, 1 walking, 2 alert, 3 running, 4 down) toward the one it wants
+/// (field_78), turning first (0x4041a0) until it faces the wanted side (field_80 =
+/// field_7c), setting its speed (field_e0: 0, 10 or 50) and the next decision time.
+pub unsafe extern "thiscall" fn deer_decide(this: *mut u8) {
+    unsafe {
+        orig::thiscall0(0x0040_4f70, this);
+        let now: u32 = rd(this, 0xe8);
+        if rd::<u32>(this, 0x88) > now {
+            return;
+        }
+        let facing = || rd::<u32>(this, 0x80) == rd::<u32>(this, 0x7c);
+        let speed = |v: f64| wr(this, 0xe0, v);
+        let turn = || {
+            orig::thiscall0(0x0040_41a0, this);
+        };
+        let wait = |ms: u32| wr(this, 0x88, rd::<u32>(this, 0xe8).wrapping_add(ms));
+        let mode = |m: u32| wr(this, 0x74, m);
+        let turn_wait = |ms: u32| {
+            turn();
+            wait(ms);
+        };
+        let go_down = || {
+            wr(this, 0x88, now.wrapping_add(5000));
+            speed(0.0);
+            mode(4);
+        };
+        let wanted: u32 = rd(this, 0x78);
+        match rd::<u32>(this, 0x74) {
+            0 => match wanted {
+                0 => {
+                    speed(0.0);
+                    if !facing() {
+                        turn_wait(300);
+                    }
+                }
+                1 => {
+                    let side: u32 = rd(this, 0x7c);
+                    match side {
+                        0 | 1 | 6 | 7 => wr(this, 0x80, 0u32),
+                        2..=5 => wr(this, 0x80, 4u32),
+                        _ => {}
+                    }
+                    if !facing() {
+                        turn_wait(300);
+                    } else {
+                        speed(0.0);
+                        mode(1);
+                        wr(this, 0x88, now.wrapping_add(5000));
+                    }
+                }
+                2 => {
+                    if !facing() {
+                        turn_wait(500);
+                    } else {
+                        speed(10.0);
+                        mode(2);
+                    }
+                }
+                3 => {
+                    if !facing() {
+                        turn();
+                    } else {
+                        speed(50.0);
+                        mode(3);
+                    }
+                }
+                4 => go_down(),
+                _ => {}
+            },
+            1 => match wanted {
+                0 => {
+                    speed(0.0);
+                    mode(0);
+                    wr(this, 0x88, now.wrapping_add(5000));
+                }
+                1 => {
+                    speed(0.0);
+                    if !facing() {
+                        turn_wait(300);
+                    }
+                }
+                2 => {
+                    if !facing() {
+                        turn_wait(500);
+                    } else {
+                        speed(10.0);
+                        wr(this, 0x88, now.wrapping_add(100));
+                        mode(0);
+                    }
+                }
+                3 => {
+                    if facing() {
+                        speed(50.0);
+                        mode(3);
+                    } else {
+                        turn();
+                    }
+                }
+                4 => go_down(),
+                _ => {}
+            },
+            2 => match wanted {
+                0 => {
+                    speed(0.0);
+                    if !facing() {
+                        turn_wait(300);
+                    } else {
+                        mode(0);
+                        wr(this, 0x88, now.wrapping_add(5000));
+                    }
+                }
+                1 => {
+                    speed(0.0);
+                    if facing() {
+                        mode(0);
+                        wr(this, 0x88, now.wrapping_add(100));
+                    } else {
+                        turn_wait(300);
+                    }
+                }
+                2 => {
+                    speed(10.0);
+                    if !facing() {
+                        turn_wait(500);
+                    }
+                }
+                3 => {
+                    if !facing() {
+                        turn_wait(100);
+                    } else {
+                        speed(50.0);
+                        mode(3);
+                    }
+                }
+                4 => go_down(),
+                _ => {}
+            },
+            3 => match wanted {
+                3 => {
+                    speed(50.0);
+                    if !facing() {
+                        turn();
+                    }
+                }
+                4 => go_down(),
+                _ => {
+                    speed(10.0);
+                    mode(2);
+                }
+            },
+            4 => {
+                if wanted == 4 {
+                    speed(0.0);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Copies `src`'s surface (clipped to the target's size) to the screen surface `dst`
+/// with BltFast, restoring a lost source once, falling back to Blt; false after
+/// reporting an error.
+unsafe fn copy_to_screen(this: *mut u8, dst: *const u8, src: *mut u8) -> bool {
+    unsafe {
+        let set: unsafe extern "system" fn(*mut i32, i32, i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a3c));
+        let mut srect = [0i32; 4];
+        set(srect.as_mut_ptr(), 0, 0, rd(src, 0x14), rd(src, 0x18));
+        let mut trc = [0i32; 4];
+        set(trc.as_mut_ptr(), 0, 0, rd(dst, 0x14), rd(dst, 0x18));
+        let meet: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
+        let t = trc;
+        meet(trc.as_mut_ptr(), t.as_ptr(), srect.as_ptr());
+        let fast = || {
+            let dds: *mut u8 = rd(dst, 8);
+            let f: unsafe extern "system" fn(*mut u8, u32, u32, u32, *const i32, u32) -> i32 = transmute(vfn(dds, 0x1c));
+            f(dds, 0, 0, rd(src, 8), trc.as_ptr(), 0x10)
+        };
+        let mut hr = fast();
+        if hr as u32 == 0x8876_01c2 {
+            let r = orig::thiscall0(0x0041_c6e0, src) as i32;
+            if r != 0 {
+                dd_error(this, r);
+                return false;
+            }
+            hr = fast();
+        }
+        if hr != 0 {
+            let drc = [0i32, 0, trc[2] - trc[0], trc[3] - trc[1]];
+            let mut fx = [0u32; 25];
+            fx[0] = 0x64;
+            let dds: *mut u8 = rd(dst, 8);
+            let blt: unsafe extern "system" fn(*mut u8, *const i32, u32, *const i32, u32, *mut u32) -> i32 = transmute(vfn(dds, 0x14));
+            let hr = blt(dds, drc.as_ptr(), rd(src, 8), trc.as_ptr(), 0x0100_0000, fx.as_mut_ptr());
+            if hr != 0 {
+                dd_error(this, hr);
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// 0x0041d6c0 (thiscall, ret 8): copies surface `src` to the front (`which` bit 0,
+/// +0x2e4) and/or back (bit 1, +0x2e8) screen surface. 0 when `src` or `which` is 0 or
+/// a copy fails.
+pub unsafe extern "thiscall" fn copy_to_screens(this: *mut u8, src: *mut u8, which: u32) -> u32 {
+    unsafe {
+        if which == 0 || src.is_null() {
+            return 0;
+        }
+        if which & 1 != 0 && !copy_to_screen(this, rd(this, 0x2e4), src) {
+            return 0;
+        }
+        if which & 2 != 0 && !copy_to_screen(this, rd(this, 0x2e8), src) {
+            return 0;
+        }
+    }
+    1
+}

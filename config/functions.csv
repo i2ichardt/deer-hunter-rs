@@ -63,7 +63,7 @@ address,size,status,name,notes
 0x00403890,62,ported,deer_tick,(thiscall): per-frame deer update: stamps the time (timeGetTime) in field_e8;
 0x004038d0,728,todo,,
 0x00403bb0,533,ported,deer_senses_step,"(thiscall): the deer's senses, once a second while within range (the double"
-0x00403dd0,627,todo,,
+0x00403dd0,627,ported,deer_decide,"(thiscall): the deer's decision step (after 0x404f70, and only once its"
 0x00404043,1,junk,,not a function start (analysis leftover)
 0x00404044,1,junk,,not a function start (analysis leftover)
 0x00404045,9,junk,,not a function start (tail of the preceding function)
@@ -94,7 +94,7 @@ address,size,status,name,notes
 0x004053a0,401,ported,deer_in_view,(thiscall): 1 when the deer is in front of the hunter (field_58): the angle
 0x00405540,580,ported,pick_deer_anim,(thiscall): picks the deer's animation (0x404de0) from its mode (field_74
 0x00405790,73,ported,drop_sprite_405790,(thiscall): removes this object's sprite (field_5c) from the scene list
-0x004057e0,624,todo,,
+0x004057e0,624,ported,deer_shot_hit,"(thiscall, ret 12): whether a shot at screen (x, y) on sprite `spr` hits"
 0x00405a50,556,ported,facing_cosine,(thiscall): how squarely the hunter faces this deer: the cosine between the
 0x00405c80,54,ported,anim_done_405c80,"(thiscall): true when state field_74 is 4, the animation at field_5c is on its"
 0x00405cc0,296,ported,load_deer_art,"(cdecl): loads the deer art: remembers the app (global 0x44f6ec), makes the"
@@ -549,7 +549,7 @@ address,size,status,name,notes
 0x0041d260,683,todo,,
 0x0041d510,86,ported,shutdown_41d510,(thiscall): shuts the scene down: field_380 = 0 (the original spins forever
 0x0041d570,324,ported,restore_display,(thiscall): brings the display back after losing it (e.g. task switch)
-0x0041d6c0,642,todo,,
+0x0041d6c0,642,ported,copy_to_screens,"(thiscall, ret 8): copies surface `src` to the front (`which` bit 0,"
 0x0041d950,23,ported,sys_colors_360,"(thiscall): `SetSysColors(4, this->elements_370, this->colors_360)`"
 0x0041d970,23,ported,sys_colors_350,"(thiscall): `SetSysColors(4, this->elements_370, this->colors_350)`."
 0x0041d990,181,ported,dd_error,"(thiscall, ret 4): DirectDraw error hook left from a stripped switch: hands"
