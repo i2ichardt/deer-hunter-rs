@@ -11472,3 +11472,147 @@ pub unsafe extern "thiscall" fn hunt_panel_tick(this: *mut u8) {
         wr(gun, 8, 0u32);
     }
 }
+
+// --- batch 75 --------------------------------------------------------------------------
+
+/// 0x0040a0c0 (thiscall): F10 screenshot: reads the front surface's palette, builds a
+/// 640x480 8-bit BMP (file header, info header, 256 RGBQUADs, rows bottom-up from the
+/// locked front surface) and writes it with MFC's CFile to the first free name of
+/// scnshot.bmp, scnshot1.bmp, scnshot2.bmp, ...
+pub unsafe extern "thiscall" fn save_screenshot(this: *mut u8) {
+    unsafe {
+        const SIZE: usize = 0x4b436;
+        let front = || {
+            let d: *const u8 = rd(this, 0x80);
+            let f: *const u8 = rd(d, 0x2e4);
+            rd::<*mut u8>(f, 8)
+        };
+        let dds = front();
+        let mut pal: *mut u8 = core::ptr::null_mut();
+        let getpal: unsafe extern "system" fn(*mut u8, *mut *mut u8) -> i32 = transmute(vfn(dds, 0x50));
+        getpal(dds, &mut pal);
+        let mut ent = [0u8; 0x400];
+        let entries: unsafe extern "system" fn(*mut u8, u32, u32, u32, *mut u8) -> i32 = transmute(vfn(pal, 0x10));
+        entries(pal, 0, 0, 0x100, ent.as_mut_ptr());
+        let mut quad = [0u8; 0x400];
+        for i in 0..0x100 {
+            quad[i * 4] = ent[i * 4 + 2];
+            quad[i * 4 + 1] = ent[i * 4 + 1];
+            quad[i * 4 + 2] = ent[i * 4];
+            quad[i * 4 + 3] = 0;
+        }
+        let mut head = [0u8; 14];
+        head[0] = b'B';
+        head[1] = b'M';
+        head[2..6].copy_from_slice(&(SIZE as u32).to_le_bytes());
+        head[10..14].copy_from_slice(&0x436u32.to_le_bytes());
+        let mut info = [0u32; 10];
+        info[0] = 0x28;
+        info[1] = 0x280;
+        info[2] = 0x1e0;
+        info[3] = 1 | (8 << 16);
+        let buf = orig::cdecl1(0x0042_2950, SIZE as u32) as *mut u8;
+        core::ptr::copy_nonoverlapping(head.as_ptr(), buf, 14);
+        core::ptr::copy_nonoverlapping(info.as_ptr() as *const u8, buf.add(14), 0x28);
+        core::ptr::copy_nonoverlapping(quad.as_ptr(), buf.add(0x36), 0x400);
+        let mut desc = [0u32; 0x1b];
+        desc[0] = 0x6c;
+        let dds = front();
+        let lock: unsafe extern "system" fn(*mut u8, *const i32, *mut u32, u32, u32) -> i32 = transmute(vfn(dds, 0x64));
+        lock(dds, core::ptr::null(), desc.as_mut_ptr(), 0x11, 0);
+        let pitch = desc[4] as i32;
+        let bits = desc[9] as *const u8;
+        let mut row = bits.offset((pitch * 479) as isize);
+        let mut out = buf.add(0x436);
+        for _ in 0..0x1e0 {
+            core::ptr::copy_nonoverlapping(row, out, 0x280);
+            out = out.add(0x280);
+            row = row.offset(-(pitch as isize));
+        }
+        let dds = front();
+        let unlock: unsafe extern "system" fn(*mut u8, u32) -> i32 = transmute(vfn(dds, 0x80));
+        unlock(dds, desc[9]);
+        let mut name = [0u32; 1];
+        let np = name.as_mut_ptr() as *mut u8;
+        orig::thiscall1(0x0043_61fb, np, 0x0044_b1f0);
+        let mut find = [0u32; 16];
+        let fp = find.as_mut_ptr() as *mut u8;
+        orig::thiscall0(0x0042_1769, fp);
+        let mut n = 1i32;
+        let format: unsafe extern "C" fn(*mut u8, *const u8, i32) -> u32 = transmute(0x0043_15d6usize);
+        while orig::thiscall2(0x0042_1859, fp, name[0], 0) != 0 {
+            format(np, 0x0044_b1e0usize as *const u8, n);
+            n += 1;
+        }
+        let mut file = [0u32; 8];
+        let filep = file.as_mut_ptr() as *mut u8;
+        orig::thiscall2(0x0043_66b9, filep, name[0], 0x1001);
+        orig::thiscall2(0x0043_69a4, filep, buf as u32, SIZE as u32);
+        orig::cdecl1(0x0042_28e0, buf as u32);
+        orig::thiscall0(0x0043_6763, filep);
+        orig::thiscall0(0x0042_17cd, fp);
+        orig::thiscall0(0x0043_61d2, np);
+    }
+}
+
+/// One map-bar picture sprite: image `img` of bank `bank` at (x, 2) on the display's
+/// front layer, owned by this panel's list (+0x50).
+unsafe fn bar_sprite(this: *mut u8, d: *mut u8, bank: *mut u8, x: u32, img: u32) -> *mut u8 {
+    unsafe {
+        let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+        let s = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, *mut u8, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+            f(m, x, 2, 0, bank, img, rd(bank, 0x10))
+        };
+        orig::thiscall2(0x0041_7c60, s, rd(d, 0x2e4), rd(this, 0x50));
+        s
+    }
+}
+
+/// A map-bar button with id `id` over picture `s`, click sounds 0x8d / 0x8c, kept at
+/// `field` and added to this panel (0x41b200).
+unsafe fn bar_button(this: *mut u8, d: *mut u8, s: *mut u8, id: u32, snd: u32, field: usize) {
+    unsafe {
+        let m = orig::cdecl1(0x0043_31a5, 0x7c) as *mut u8;
+        let b = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut u8, *mut u8, u32, u32, u32) -> *mut u8 = transmute(0x0041_b300usize);
+            f(m, d, 6, s, this, id, snd, 0)
+        };
+        wr(this, field, b as u32);
+        orig::thiscall2(0x0041_b4e0, b, 8, 0x8d);
+        orig::thiscall2(0x0041_b4e0, rd(this, field), 4, 0x8c);
+        let b: *mut u8 = rd(this, field);
+        wr(b, 0x58, 0u32);
+        orig::thiscall1(0x0041_b200, this, rd(this, field));
+    }
+}
+
+/// 0x0040f010 (thiscall, ret 12): builds the map screen's bottom bar on display `d`
+/// from bank `bank`: the hunt button (image 0xe at x 3, field_94), the wind indicator
+/// (image 0x26 at x 75, a 0x4c-byte 0x415b40 control in field_a0), help (0x18 at 496,
+/// field_98) and quit (0x12 at 555, field_9c). Returns 1.
+pub unsafe extern "thiscall" fn build_map_bar(this: *mut u8, d: *mut u8, bank: *mut u8, snd: u32) -> u32 {
+    unsafe {
+        let s = bar_sprite(this, d, bank, 3, 0xe);
+        bar_button(this, d, s, 0xe, snd, 0x94);
+        let s = bar_sprite(this, d, bank, 0x4b, 0x26);
+        let m = orig::cdecl1(0x0043_31a5, 0x4c) as *mut u8;
+        let w = if m.is_null() {
+            0
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, *mut u8, *mut u8, u32) -> u32 = transmute(0x0041_5b40usize);
+            f(m, d, s, this, 0x26)
+        };
+        wr(this, 0xa0, w);
+        orig::thiscall1(0x0041_b200, this, w);
+        let s = bar_sprite(this, d, bank, 0x1f0, 0x18);
+        bar_button(this, d, s, 0x18, snd, 0x98);
+        let s = bar_sprite(this, d, bank, 0x22b, 0x12);
+        bar_button(this, d, s, 0x12, snd, 0x9c);
+    }
+    1
+}

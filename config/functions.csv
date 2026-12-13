@@ -133,7 +133,7 @@ address,size,status,name,notes
 0x00409ef0,253,ported,run_panel_409ef0,(thiscall): runs the shot-placement panel: leaves the current screen
 0x00409ff0,152,ported,open_409ff0,(thiscall): leaves the current screen (0x40c920) and opens the panel at
 0x0040a090,36,ported,destroy_7c,(thiscall): `field_7c->fn_435daa(0); delete field_7c; field_7c = 0`
-0x0040a0c0,783,todo,,
+0x0040a0c0,783,ported,save_screenshot,"(thiscall): F10 screenshot: reads the front surface's palette, builds a"
 0x0040a3d0,357,ported,load_settings,"(thiscall): loads the saved settings from the ""Settings"" profile section"
 0x0040a540,209,ported,save_settings,"(thiscall): saves the hunt options to the registry section ""Settings"""
 0x0040a620,93,ported,open_help,(thiscall): opens the help file: restores the saved state (field_1c =
@@ -243,7 +243,7 @@ address,size,status,name,notes
 0x0040ece0,176,ported,dtor_40ece0,"(thiscall): panel destructor: vtable 0x441b40, deletes the children at"
 0x0040ed90,384,ported,panel_wndproc,"(thiscall, ret 12): window procedure of the full-screen panels: WM_ERASEBKGND"
 0x0040ef11,255,junk,,not a function start (analysis leftover)
-0x0040f010,819,todo,,
+0x0040f010,819,ported,build_map_bar,"(thiscall, ret 12): builds the map screen's bottom bar on display `d`"
 0x0040f350,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441c10 (MFC GetRuntimeClass).
 0x0040f360,71,ported,ctor_0040f360,"(thiscall): constructor: base 0x41bd50, vtable 0x441c38, `field_44 = 0`, `field_40 = 0`, `field_48 = 0`, `field_4c = 0`, `field_50 = 0`, `field_58 = 0`, `field_54 = 0`, `field_60 = 0`, `field_5c = 0`,"
 0x0040f3b0,30,ported,sdd_0040f3b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40f3d0,"
