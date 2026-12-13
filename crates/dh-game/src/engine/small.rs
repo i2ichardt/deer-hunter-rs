@@ -11616,3 +11616,141 @@ pub unsafe extern "thiscall" fn build_map_bar(this: *mut u8, d: *mut u8, bank: *
     }
     1
 }
+
+// --- batch 76 --------------------------------------------------------------------------
+
+/// The 62 sound ids the game loads at startup (0x4075d0), in its order.
+const GAME_SOUNDS: [u32; 62] = [
+    0x88, 0x8c, 0x8d, 0x99, 0xa4, 0xa5, 0xa7, 0xb7, 0xba, 0xeb, 0xb8, 0xb9, 0xa8, 0xa9, 0xf2, 0x9a, 0xab, 0xad, 0xaf,
+    0xae, 0xac, 0xb0, 0xb1, 0xb2, 0xb3, 0xb4, 0xb5, 0xbe, 0xbf, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8,
+    0xc9, 0xca, 0xcb, 0xcc, 0xcd, 0xce, 0xcf, 0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xdb,
+    0xdc, 0xdd, 0xde, 0xdf, 0xf1,
+];
+
+/// 0x004075d0 (thiscall): (re)loads the game's sounds: stops PlaySound, runs 0x40c920,
+/// replaces the sound bank (field_128, 0x418cc0) with the 62 sounds above (0x418ea0,
+/// resource type 0xe2 of the module) and enables it (0x419190(1)). 0 when loading fails.
+pub unsafe extern "thiscall" fn load_game_sounds(this: *mut u8) -> u32 {
+    unsafe {
+        let play: unsafe extern "system" fn(u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3aac));
+        play(0, 0, 0x40);
+        orig::thiscall0(0x0040_c920, this);
+        let old: *mut u8 = rd(this, 0x128);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let ids = GAME_SOUNDS;
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        let b = if m.is_null() { 0 } else { orig::thiscall0(0x0041_8cc0, m) };
+        wr(this, 0x128, b);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let module: u32 = rd(state(), 8);
+        let load: unsafe extern "thiscall" fn(*mut u8, *const u32, u32, u32, u32, u32, u32) -> u32 = transmute(0x0041_8ea0usize);
+        if load(rd(this, 0x128), ids.as_ptr(), 0x3e, module, 0xe2, 0, 0) == 0 {
+            return 0;
+        }
+        orig::thiscall1(0x0041_9190, rd(this, 0x128), 1);
+    }
+    1
+}
+
+/// Loads image bank `id` of `module` into a new bank at `field` (0x41c750 / 0x41c7f0)
+/// and readies it (0x41c9e0(1)); false when loading fails.
+unsafe fn load_bank_field(this: *mut u8, field: usize, id: u32, module: u32) -> bool {
+    unsafe {
+        let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+        let b = if m.is_null() { 0 } else { orig::thiscall0(0x0041_c750, m) };
+        wr(this, field, b);
+        if orig::thiscall2(0x0041_c7f0, b as *mut u8, id, module) == 0 {
+            return false;
+        }
+        orig::thiscall1(0x0041_c9e0, rd(this, field), 1);
+        true
+    }
+}
+
+/// Makes a surface from the bank at `bank` into `field` (0x41be20 / 0x41c260); false
+/// when it fails.
+unsafe fn bank_surface_field(this: *mut u8, field: usize, bank: usize) -> bool {
+    unsafe {
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        let s = if m.is_null() { 0 } else { orig::thiscall0(0x0041_be20, m) };
+        wr(this, field, s);
+        let g: *const u8 = rd(this, 0x40);
+        orig::thiscall3(0x0041_c260, s as *mut u8, rd(g, 0x80), rd(this, bank), 1) != 0
+    }
+}
+
+/// 0x0040f670 (thiscall): shows the map screen: loads the frame art (bank 0x90 of the
+/// game, field_5c, surface field_54) and the area map (bank 0x98 of the area's DLL,
+/// field_60, surface field_58) when missing, sets the map as the view's 300x300 image
+/// at (50, 50) (0x419af0), draws its points (0x40bc20) and places the hunter marker,
+/// applies the map palette (0x41ee70 / 0x407590 / 0x41d200), copies the frame to both
+/// screens, draws the view, markers, marker and markings panel (0x40f9d0) and flips.
+/// 0 when loading fails. (Areas other than 1-3 left the module handle unset in the
+/// original; here they fail.)
+pub unsafe extern "thiscall" fn show_map_screen(this: *mut u8) -> u32 {
+    unsafe {
+        let g = || rd::<*mut u8>(this, 0x40);
+        if rd::<u32>(this, 0x5c) == 0 {
+            let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+            if !load_bank_field(this, 0x5c, 0x90, rd(state(), 8)) {
+                return 0;
+            }
+        }
+        if rd::<u32>(this, 0x54) == 0 && !bank_surface_field(this, 0x54, 0x5c) {
+            return 0;
+        }
+        if rd::<u32>(this, 0x60) == 0 {
+            let dll: &[u8] = match rd::<u32>(g(), 0x20) {
+                0x8d => b"map2.dll\0",
+                0xaa => b"map1.dll\0",
+                0xab => b"map3.dll\0",
+                _ => b"",
+            };
+            if dll.is_empty() {
+                return 0;
+            }
+            let load: unsafe extern "system" fn(*const u8) -> u32 = transmute(orig::import(0x0045_386c));
+            let h = load(dll.as_ptr());
+            if h == 0 {
+                return 0;
+            }
+            if !load_bank_field(this, 0x60, 0x98, h) {
+                return 0;
+            }
+        }
+        if rd::<u32>(this, 0x58) == 0 && !bank_surface_field(this, 0x58, 0x60) {
+            return 0;
+        }
+        let v: *mut u8 = rd(g(), 0x118);
+        wr(v, 0x5c, 0u32);
+        let mut rc: [i32; 4] = [0x32, 0x32, 0x15e, 0x15e];
+        let d: *const u8 = rd(g(), 0x80);
+        let set_back: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32, u32) -> u32 = transmute(0x0041_9af0usize);
+        set_back(rd(g(), 0x118), rd(this, 0x58), rd(d, 0x2e8), rc.as_mut_ptr(), 0, 0);
+        draw_map_points(rd(g(), 4), rd(g(), 0xa4), rd(this, 0x58));
+        let h: *const u8 = rd(g(), 8);
+        let k = *(0x0044_1c28usize as *const f64);
+        let y = ftol(rd::<f64>(h, 0x18) * k);
+        let x = ftol(rd::<f64>(h, 0x10) * k);
+        move_sprite_to(rd(this, 0x4c), x, 300 - y);
+        let mut pal = [0u32; 8];
+        let pp = pal.as_mut_ptr() as *mut u8;
+        orig::thiscall0(0x0041_eda0, pp);
+        orig::thiscall1(0x0041_ee70, pp, rd(this, 0x60));
+        orig::thiscall0(0x0040_7590, g());
+        orig::thiscall1(0x0041_d200, rd(g(), 0x80), pp as u32);
+        copy_to_screens(rd(g(), 0x80), rd(this, 0x54), 3);
+        draw_view(rd(g(), 0x118));
+        draw_map_markers(rd(g(), 4));
+        let m: *mut u8 = rd(this, 0x4c);
+        let f84: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(m, 0x84));
+        f84(m);
+        orig::thiscall0(0x0040_f9d0, this);
+        let d: *const u8 = rd(g(), 0x80);
+        orig::thiscall0(0x0041_c5b0, rd(d, 0x2e4));
+        orig::thiscall0(0x0041_ee10, pp);
+    }
+    1
+}
