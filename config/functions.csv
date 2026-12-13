@@ -228,7 +228,7 @@ address,size,status,name,notes
 0x0040d780,94,ported,delete_parts_40d780,"(thiscall): deletes the objects at fields 3c, 54, 50, 58, 5c."
 0x0040d7e0,413,ported,open_hunting_popup,"(thiscall, ret 8): opens the ""Hunting"" pop-up for owner `parent` (field_4c)"
 0x0040d980,694,ported,show_area_backdrop,(thiscall): shows the hunting area's backdrop: loads image bank 0x96 of the
-0x0040dc40,2340,todo,,
+0x0040dc40,2340,ported,hunt_wndproc,"(thiscall, ret 12): the hunt view's window procedure. Bar buttons (when"
 0x0040e565,107,junk,,not a function start (analysis leftover)
 0x0040e5d0,207,ported,open_compass,(thiscall): opens the compass panel at field_3c (created with 0x4027d0 from
 0x0040e6a0,11,ported,child3c_435daa,(thiscall): `this->field_3c->fn_435daa(0)` (MFC call on a child window).
