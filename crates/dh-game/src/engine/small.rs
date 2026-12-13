@@ -5123,3 +5123,134 @@ pub unsafe extern "thiscall" fn fall_step(this: *mut u8) -> u32 {
         orig::thiscall2(0x0041_97d0, rd(p, 0x8c), rc.as_mut_ptr() as u32, 0)
     }
 }
+
+// --- batch 35 --------------------------------------------------------------------------
+
+/// 0x00416ec0 (thiscall, ret 4): adds `sprite` to this depth-sorted sprite list: tells it
+/// the list's screen (vfunc_80(+0x1c)) and inserts it before the first sprite with a depth
+/// (vfunc_90) at least its own; appended at the end it is also drawn (dirty rect and the
+/// listener's vfunc_14(sprite, 4, rect, 0)) when it has a frame and a listener; 1, or 0
+/// for a null sprite.
+pub unsafe extern "thiscall" fn add_sprite_sorted(this: *mut u8, sprite: *mut u8) -> u32 {
+    unsafe {
+        if sprite.is_null() {
+            return 0;
+        }
+        let f80: unsafe extern "thiscall" fn(*mut u8, *mut u8) -> u32 = transmute(vfn(sprite, 0x80));
+        f80(sprite, this.add(0x1c));
+        let depth = |s: *mut u8| {
+            let f: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x90));
+            f(s)
+        };
+        let mut node: *mut u8 = rd(this, 4);
+        while !node.is_null() {
+            let next: *mut u8 = rd(node, 0);
+            if depth(rd(node, 8)) >= depth(sprite) {
+                orig::thiscall2(0x0043_18d1, this, node as u32, sprite as u32);
+                return 1;
+            }
+            node = next;
+        }
+        orig::thiscall1(0x0043_18a8, this, sprite as u32);
+        if rd::<u32>(sprite, 0x74) != 0 && rd::<u32>(sprite, 0x18) != 0 {
+            let mut rc = [0i32; 4];
+            let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(sprite, 0x30));
+            get(sprite, rc.as_mut_ptr());
+            let scr: *mut u8 = rd(sprite, 0x8c);
+            if !scr.is_null() {
+                mark_dirty(scr, rc.as_mut_ptr(), 0);
+            }
+            let l: *mut u8 = rd(sprite, 0x18);
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+            f(l, sprite, 4, rc.as_mut_ptr(), 0);
+        }
+    }
+    1
+}
+
+/// 0x00401140 (thiscall): CWinApp::InitInstance: registry key "Sunstorm Interactive",
+/// creates the main window (0x40a690 + 0x40a6e0) as m_pMainWnd (field_1c / field_c0) and
+/// the game (0x405e30, field_c4), links them and shows the window; returns 1.
+pub unsafe extern "thiscall" fn init_instance(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall1(0x0043_c6ed, this, 0x0044_b0a0);
+        let p = orig::cdecl1(0x0043_31a5, 0x40) as *mut u8;
+        let w = if p.is_null() { 0 } else { orig::thiscall0(0x0040_a690, p) };
+        wr(this, 0xc0, w);
+        create_main_window(w as *mut u8);
+        wr(this, 0x1c, rd::<u32>(this, 0xc0));
+        let p = orig::cdecl1(0x0043_31a5, 0x1b0) as *mut u8;
+        let g = if p.is_null() { 0 } else { orig::thiscall0(0x0040_5e30, p) };
+        wr(this, 0xc4, g);
+        wr(g as *mut u8, 0x6c, rd::<u32>(this, 0xc0));
+        let w: *mut u8 = rd(this, 0xc0);
+        wr(w, 0x3c, rd::<u32>(this, 0xc4));
+        orig::thiscall1(0x0043_5daa, rd(this, 0x1c), 1);
+    }
+    1
+}
+
+/// 0x0040bfc0 (thiscall): kind (+0x28, 21..24) of the nearest such object (iterated with
+/// 0x40b970 / 0x40b990) within 250 of the hunter view field_9c; 25 when there is none.
+pub unsafe extern "thiscall" fn nearest_sign(this: *mut u8) -> i32 {
+    unsafe {
+        let mut kind = 0x19;
+        let mut best: *const u8 = core::ptr::null();
+        let mut o = orig::thiscall0(0x0040_b970, this) as *const u8;
+        while !o.is_null() {
+            let k: i32 = rd(o, 0x28);
+            if (0x15..=0x18).contains(&k) {
+                let v: *const u8 = rd(this, 0x9c);
+                let dist = |p: *const u8| {
+                    let dx = rd::<f64>(v, 0x10) - rd::<f64>(p, 0x10);
+                    let dy = rd::<f64>(v, 0x18) - rd::<f64>(p, 0x18);
+                    (dx * dx + dy * dy).sqrt()
+                };
+                let d = dist(o);
+                if !(d >= 250.0) {
+                    let take = if best.is_null() {
+                        true
+                    } else {
+                        let db = dist(best);
+                        !(d >= db)
+                    };
+                    if take {
+                        best = o;
+                        kind = k;
+                    }
+                }
+            }
+            o = orig::thiscall0(0x0040_b990, this) as *const u8;
+        }
+        kind
+    }
+}
+
+/// 0x00411770 (thiscall, ret 24): projects a bearing onto the panorama: wraps `angle` into
+/// [0, 2pi], sets x = width - width * angle / 2pi (field_48, wrapped when negative), the
+/// scale 80 / `dist` (1.0 when above 1.0) into *scale and y = top (field_50) + (field_98 -
+/// top) * scale into out[1].
+pub unsafe extern "thiscall" fn project_bearing(this: *mut u8, angle: f64, dist: f64, scale: *mut f64, out: *mut i32) {
+    unsafe {
+        const TAU: f64 = 6.283185307;
+        let mut a = angle;
+        while a > TAU {
+            a -= TAU;
+        }
+        while a < 0.0 || a.is_nan() {
+            a -= -TAU;
+            if a.is_nan() {
+                break;
+            }
+        }
+        let w: u32 = rd(this, 0x48);
+        let t = ((w as f64) * 0.15915494309644432 * a) as i32;
+        let x = (w as i32).wrapping_sub(t);
+        *out = if x < 0 { rd::<i32>(this, 0x48).wrapping_add(x) } else { x };
+        let s = 80.0 / dist;
+        *scale = if s > 1.0 { 1.0 } else { s };
+        let top: i32 = rd(this, 0x50);
+        let span = rd::<i32>(this, 0x98).wrapping_sub(top) as u32;
+        *out.add(1) = ((span as f64 * *scale) as i32).wrapping_add(top);
+    }
+}

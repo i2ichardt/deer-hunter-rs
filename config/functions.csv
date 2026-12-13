@@ -8,7 +8,7 @@ address,size,status,name,notes
 0x00401100,16,ported,static_init_401100,"(static initializer): calls 0x401110, then 0x401120."
 0x00401110,10,ported,init_global_401110,"(thiscall, this unused): constructs the global object at 0x44f620 with the"
 0x00401130,10,ported,global_401130,"(thiscall, this unused): runs 0x401080 on the global object at 0x44f620."
-0x00401140,211,todo,,
+0x00401140,211,ported,init_instance,"(thiscall): CWinApp::InitInstance: registry key ""Sunstorm Interactive"","
 0x00401220,16,ported,delete_401220,"(stdcall, ret 4): `operator delete(p)` (0x4331e1)."
 0x00401230,5,thunk,,jmp 0x43c3e5
 0x00401240,16,todo,,
@@ -194,7 +194,7 @@ address,size,status,name,notes
 0x0040bc00,20,ported,member14_reset,(thiscall): runs 0x42fb50 then 0x42f9c0 on the member at +0x14.
 0x0040bc20,564,todo,,
 0x0040be60,339,todo,,
-0x0040bfc0,213,todo,,
+0x0040bfc0,213,ported,nearest_sign,"(thiscall): kind (+0x28, 21..24) of the nearest such object (iterated with"
 0x0040c0a0,309,todo,,
 0x0040c1e0,58,ported,move_types_40c1e0,(thiscall): moves every object whose type (field_28) is 18..20 from the list
 0x0040c220,39,ported,relative_dir,"(thiscall): the wind direction relative to the hunter's facing, 0..7"
@@ -279,7 +279,7 @@ address,size,status,name,notes
 0x004112c0,115,ported,dtor_4112c0,"(thiscall): destructor: vtable 0x441db8, deletes fields 1c and 18, destroys the"
 0x00411340,68,ported,set_54_411340,"(thiscall, ret 4): field_54 = a; picks field_50 for it"
 0x00411390,980,todo,,
-0x00411770,213,todo,,
+0x00411770,213,ported,project_bearing,"(thiscall, ret 24): projects a bearing onto the panorama: wraps `angle` into"
 0x00411850,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e18 (MFC GetRuntimeClass).
 0x00411860,192,ported,ctor_411860,"(thiscall, ret 12): constructor: `ctor_40c6e0(a, b, c)`, vtable 0x441e38,"
 0x00411920,30,ported,sdd_00411920,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x411940,"
@@ -359,7 +359,7 @@ address,size,status,name,notes
 0x00416e30,77,ported,dtor_416e30,"(thiscall): destructor: vtable 0x4422a0, member +0x1c (0x41ff30), base 0x431832."
 0x00416e80,13,ported,fwd_43198c,"(thiscall, ret 4): forwards to 0x43198c with the same `this` and argument."
 0x00416e90,43,ported,delete_all_self,(thiscall): deletes every object in this list and empties it.
-0x00416ec0,210,todo,,
+0x00416ec0,210,ported,add_sprite_sorted,"(thiscall, ret 4): adds `sprite` to this depth-sorted sprite list: tells it"
 0x00416fa0,115,ported,remove_sprite,"(thiscall, ret 4): removes `sprite` from this sprite list; if it was shown"
 0x00417020,31,ported,check_then_416ec0,"(thiscall, ret 4): `if (this->fn_416fa0(a)) this->fn_416ec0(a)`."
 0x00417040,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4422b8 (MFC GetRuntimeClass).
