@@ -16,7 +16,10 @@ unsafe extern "system" fn win_help(_hwnd: usize, _file: *const u8, cmd: u32, _da
     if cmd == HELP_QUIT {
         return 1;
     }
-    let Some(page) = std::env::var_os("DH_HELP").filter(|p| std::path::Path::new(p).exists()) else {
+    // DH_HELP, or else help\index.html next to DEERHUNT.EXE (an installed copy).
+    let page = std::env::var_os("DH_HELP")
+        .unwrap_or_else(|| crate::art::game_dir().join("help").join("index.html").into_os_string());
+    let Some(page) = Some(page).filter(|p| std::path::Path::new(p).exists()) else {
         log::line("help: no offline help page (DH_HELP); run tools/archive_site.py");
         return 1;
     };

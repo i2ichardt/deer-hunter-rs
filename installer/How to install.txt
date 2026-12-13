@@ -1,0 +1,41 @@
+DEER HUNTER HD
+==============
+
+You need your own Deer Hunter CD (the original 1997 game), or a copy of it
+(a .bin, .cue or .iso disc image file).
+
+
+INSTALL
+-------
+
+1. Unzip this download (right-click it, "Extract All...").
+
+2. Do ONE of these:
+   - Put the Deer Hunter CD in the drive, then double-click
+     "Install Deer Hunter HD".
+   - Or drag your disc image file (.bin, .cue or .iso) onto
+     "Install Deer Hunter HD" and let go.
+   - Or double-click "Install Deer Hunter HD" and pick the disc image
+     (or DEERHUNT.EXE) in the window that opens.
+
+   If Windows says "Windows protected your PC", click "More info", then
+   "Run anyway".
+
+3. When it says it's done, click Yes to play.
+
+From then on, start the game with the "Deer Hunter HD" icon on your desktop
+or in the Start menu.
+
+
+WHILE PLAYING
+-------------
+
+F9               Settings: window size, full screen, art pack, scroll speed
+Ctrl+Shift+F12   Closes the game at any time
+
+
+UNINSTALL
+---------
+
+Delete the "Deer Hunter HD" folder in your user folder
+(C:\Users\<your name>\Deer Hunter HD) and the "Deer Hunter HD" icons.

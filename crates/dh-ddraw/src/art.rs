@@ -133,8 +133,15 @@ pub fn pack_dir() -> Option<PathBuf> {
     .clone()
 }
 
+/// DH_MODS, or else the `mods` folder next to DEERHUNT.EXE (an installed copy started
+/// from a shortcut).
 pub fn mods_dir() -> PathBuf {
-    std::env::var_os("DH_MODS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("mods"))
+    std::env::var_os("DH_MODS").map(PathBuf::from).unwrap_or_else(|| game_dir().join("mods"))
+}
+
+/// The folder DEERHUNT.EXE is in.
+pub fn game_dir() -> PathBuf {
+    std::env::current_exe().ok().and_then(|e| e.parent().map(PathBuf::from)).unwrap_or_else(|| PathBuf::from("."))
 }
 
 fn u32le(d: &[u8], o: usize) -> u32 {

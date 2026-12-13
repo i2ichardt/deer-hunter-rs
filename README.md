@@ -37,7 +37,25 @@ made from it.
 | ![The hunt view](docs/images/hunt-view.jpg) | ![Looking through binoculars](docs/images/binoculars.jpg) |
 | The hunt view | Looking through the binoculars |
 
-## Install
+## Easy install (no programming tools)
+
+1. Download **DeerHunterHD.zip** from the
+   [Releases page](https://github.com/i2ichardt/deer-hunter-rs/releases) and unzip it
+   (right-click, *Extract All...*).
+2. Put your Deer Hunter CD in the drive and double-click **Install Deer Hunter HD**. Or
+   drag your disc image (`.bin`, `.cue` or `.iso`) onto it. Or double-click it and pick
+   the image or `DEERHUNT.EXE`.
+3. Click **Yes** to play. From then on, use the **Deer Hunter HD** icon on the desktop or
+   in the Start menu.
+
+The installer copies the game to `C:\Users\<you>\Deer Hunter HD`, adds the mod and the
+Grok art pack, and makes the icons. It checks that your copy is the 1997 US release the
+mod is made for. If Windows says "Windows protected your PC", click *More info*, then
+*Run anyway*. To uninstall, delete that folder and the icons.
+
+`tools\package.ps1` builds this zip (in `dist/`).
+
+## Install (to build the mod yourself)
 
 You need:
 

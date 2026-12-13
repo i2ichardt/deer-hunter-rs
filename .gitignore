@@ -12,3 +12,4 @@
 !/mods/packs/
 /mods/packs/*
 !/mods/packs/Grok/
+/dist/
