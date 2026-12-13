@@ -6599,6 +6599,11 @@ pub unsafe extern "C" fn load_deer_art(app: *mut u8) {
 /// the owner (field_40) has neither +0x190 nor +0x194 set, else the wider `shaky` box, in
 /// which the new position is also kept in field_1c/20. Boxes are (x0, x1, y0, y1).
 unsafe fn jiggle_step(this: *mut u8, period: u32, calm: [i32; 4], shaky: [i32; 4]) {
+    unsafe { jiggle_with(this, || (period, calm, shaky)) }
+}
+
+/// `jiggle_step` with the period and boxes chosen at step time by `pick`.
+unsafe fn jiggle_with(this: *mut u8, pick: impl Fn() -> (u32, [i32; 4], [i32; 4])) {
     unsafe {
         let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
         f30(this);
@@ -6607,7 +6612,6 @@ unsafe fn jiggle_step(this: *mut u8, period: u32, calm: [i32; 4], shaky: [i32; 4
         if t > 0 {
             return;
         }
-        wr(this, 0x14, period);
         let s: *mut u8 = rd(this, 4);
         let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
         let mut x = gx(s).wrapping_add(rd(this, 0x24));
@@ -6616,6 +6620,8 @@ unsafe fn jiggle_step(this: *mut u8, period: u32, calm: [i32; 4], shaky: [i32; 4
         let mut y = gy(s).wrapping_add(rd(this, 0x28));
         let o: *const u8 = rd(this, 0x40);
         let shake = rd::<u32>(o, 0x190) != 0 || rd::<u32>(o, 0x194) != 0;
+        let (period, calm, shaky) = pick();
+        wr(this, 0x14, period);
         let b = if shake { shaky } else { calm };
         if x < b[0] {
             x = b[0];
@@ -8184,5 +8190,132 @@ pub unsafe extern "thiscall" fn panel_wndproc(this: *mut u8, msg: u32, wp: u32, 
             _ => {}
         }
         orig::thiscall3(0x0041_aad0, this, msg, wp, lp)
+    }
+}
+
+// --- batch 59 --------------------------------------------------------------------------
+
+/// 0x004017b0 (thiscall): scope jiggle step that grows with time aimed (GetTickCount since
+/// field_10): every 6 ticks for the first 30 s, then every 3 ticks with the box 2 px
+/// wider each way, and after 60 s every 2 ticks with it 4 px wider.
+pub unsafe extern "thiscall" fn jiggle_timed(this: *mut u8) {
+    unsafe {
+        jiggle_with(this, || {
+            let tick: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3864));
+            let since = |s: *mut u8| tick().wrapping_sub(rd::<u32>(s, 0x10));
+            let (period, e) = if since(this) > 30000 && since(this) < 60000 {
+                (3, 2)
+            } else if since(this) > 60000 {
+                (2, 4)
+            } else {
+                (6, 0)
+            };
+            (period, [0x13f - e, 0x141 + e, 0x1b3 - e, 0x1b6 + e], [0x13d - e, 0x143 + e, 0x1af - e, 0x1ba + e])
+        })
+    }
+}
+
+/// 0x00408750 (thiscall): loads the control art: leaves the current screen (0x40c920),
+/// reads image bank resource 0x81 of "ctrls.dll" into a new bank (field_124), then builds
+/// its surface (field_a8, made once with 0x41be20) on the display (field_80) and finishes
+/// with 0x4088e0; 0 (with the new objects deleted) when any step fails. The DLL stays
+/// loaded when the bank fails, as shipped.
+pub unsafe extern "thiscall" fn load_ctrl_art(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall0(0x0040_c920, this);
+        let load: unsafe extern "system" fn(*const u8) -> u32 = transmute(orig::import(0x0045_386c));
+        let h = load(0x0044_b1a4 as *const u8);
+        if h == 0 {
+            return 0;
+        }
+        let drop_field = |off: usize| {
+            let p: *mut u8 = rd(this, off);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            wr(this, off, 0u32);
+        };
+        let old: *mut u8 = rd(this, 0x124);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let m = orig::cdecl1(0x0043_31a5, 0x54) as *mut u8;
+        let bank = if m.is_null() { 0 } else { orig::thiscall0(0x0041_e160, m) };
+        wr(this, 0x124, bank);
+        if load_image_bank(bank as *mut u8, 0x81, h) == 0 {
+            drop_field(0x124);
+            return 0;
+        }
+        let free: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_3868));
+        free(h);
+        if rd::<u32>(this, 0xa8) == 0 {
+            let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+            let s = if m.is_null() { 0 } else { orig::thiscall0(0x0041_be20, m) };
+            wr(this, 0xa8, s);
+        }
+        if create_from_bitmap(rd(this, 0xa8), rd(this, 0x80), rd(this, 0x124)) == 0 {
+            drop_field(0x124);
+            drop_field(0xa8);
+            return 0;
+        }
+        orig::thiscall0(0x0040_88e0, this);
+    }
+    1
+}
+
+/// 0x00404de0 (thiscall, ret 8): switches this deer to animation `anim` (looping when
+/// `looped`): ignored without art (field_90), when already playing it, or between 1 and 4
+/// directly; otherwise the old sprite (field_5c) is dropped from the scene, keeping its
+/// position and depth (or, without one, the deer is placed, 0x404f70, at 10000), and a new
+/// 0x100-byte deer sprite (0x4170e0 from the deer art globals) takes its place.
+pub unsafe extern "thiscall" fn set_deer_anim(this: *mut u8, anim: u32, looped: u32) {
+    unsafe {
+        if rd::<u32>(this, 0x90) == 0 {
+            return;
+        }
+        let old: u32 = rd(this, 0x84);
+        if anim == old && rd::<u32>(this, 0x5c) != 0 {
+            return;
+        }
+        if (old == 4 && anim == 1) || (old == 1 && anim == 4) {
+            return;
+        }
+        wr(this, 0x84, anim);
+        let (mut x, mut y, mut z) = (0i32, 0i32, 0x2710i32);
+        let app = || *(0x0044_f6ecusize as *const *mut u8);
+        let s: *mut u8 = rd(this, 0x5c);
+        if !s.is_null() {
+            let f: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+            x = f(s);
+            let s: *mut u8 = rd(this, 0x5c);
+            let f: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+            y = f(s);
+            let s: *mut u8 = rd(this, 0x5c);
+            let f: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x90));
+            z = f(s);
+            let r = remove_sprite(app().add(0xac), rd(this, 0x5c)) as *mut u8;
+            if !r.is_null() {
+                vdelete(r);
+            }
+        } else {
+            orig::thiscall0(0x0040_4f70, this);
+            wr(this, 0x7c, rd::<u32>(this, 0x80));
+        }
+        let m = orig::cdecl1(0x0043_31a5, 0x100) as *mut u8;
+        let s = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, i32, i32, i32, u32, u32, u32) -> *mut u8 = transmute(0x0041_70e0usize);
+            f(m, x, y, z, *(0x0044_f6f0usize as *const u32), anim, *(0x0044_f6f4usize as *const u32))
+        };
+        wr(this, 0x5c, s as u32);
+        wr(this, 0x6c, 0u32);
+        wr(s, 0xd4, 2u32);
+        orig::thiscall2(0x0041_7c60, rd(this, 0x5c), 0, rd(app(), 0x118));
+        let s: *mut u8 = rd(this, 0x5c);
+        wr(s, 0xd8, 1u32);
+        wr(s, 0xdc, 1u32);
+        wr(s, 0x7c, looped);
+        add_sprite_sorted(app().add(0xac), rd(this, 0x5c));
     }
 }

@@ -21,7 +21,7 @@ address,size,status,name,notes
 0x00401570,94,ported,slide_up_401570,"(thiscall): raises this panel one step (state 2, first frame, sprite up 4 px);"
 0x004015d0,84,ported,slide_down_4015d0,"(thiscall): like 0x411b90 (lowers the panel 4 px in state 1 or 3), but leaving"
 0x00401630,372,ported,animal3_down_step,(thiscall): the down step for the third animal kind (see `deer_down_step`)
-0x004017b0,395,todo,,
+0x004017b0,395,ported,jiggle_timed,(thiscall): scope jiggle step that grows with time aimed (GetTickCount since
 0x00401940,39,ported,defaults_401940,"(thiscall): `this->vfunc_30()`, then sets its defaults: field_2c = 6,"
 0x00401970,276,ported,fall_sign_step,"(thiscall): steps the falling-sign animation: in state 3 (unless paused,"
 0x00401a90,483,todo,,
@@ -89,7 +89,7 @@ address,size,status,name,notes
 0x00404be0,343,ported,note_nearest_marks,(thiscall): this deer remembers the nearest stand (type 0x12) at +0xb8/+0xc0
 0x00404d40,84,ported,near_target,"(thiscall): true when this deer's target point (doubles +0xa0, +0xa8) is closer"
 0x00404da0,57,ported,dist_to_hunter,"(thiscall): flat distance from this object (doubles x at +0x10, y at +0x18)"
-0x00404de0,392,todo,,
+0x00404de0,392,ported,set_deer_anim,"(thiscall, ret 8): switches this deer to animation `anim` (looping when"
 0x00404f70,1063,todo,,
 0x004053a0,401,todo,,
 0x00405540,580,todo,,
@@ -118,7 +118,7 @@ address,size,status,name,notes
 0x00407d30,182,ported,ambient_sound,"(thiscall, ret 16): with `chance` percent odds, plays ambient sound `id` from"
 0x00407df0,57,ported,child128_407df0,"(thiscall, ret 4): `if (p = field_128) { p->fn_419140(a); p->fn_419300(a, 0);"
 0x00407e30,2332,todo,,
-0x00408750,386,todo,,
+0x00408750,386,ported,load_ctrl_art,"(thiscall): loads the control art: leaves the current screen (0x40c920),"
 0x004088e0,1132,todo,,
 0x00408d50,616,todo,,
 0x00408fe0,16,ported,child130_41ec80,(thiscall): `if (this->field_130) this->field_130->fn_41ec80()`.
