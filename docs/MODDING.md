@@ -59,5 +59,5 @@ F9 in the game opens the mod settings: hunt view scroll speed (25% to 400%), sav
 
 ## Help
 
-How to Play and the in-hunt Help open the offline copy of the old Sunstorm website (`python tools/archive_site.py` saves it to `orig/website`) instead of the WinHelp file Windows can no longer show.
+How to Play and the in-hunt Help open the game's own help as a web page (`python tools/hlp2html.py` converts DEERHUNT.HLP to `orig/help/index.html`), which links the offline copy of the old Sunstorm website (`python tools/archive_site.py` saves it to `orig/website`). Windows 10 and 11 can no longer show .HLP files.
 
