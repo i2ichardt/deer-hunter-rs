@@ -260,10 +260,15 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
                             break;
                         }
                         let c = sample(&px, iw, ih, (tx as f32 + 0.5) / tw as f32, (ty as f32 + 0.5) / th as f32);
-                        hd[ay * aw + ax] = if c[3] < 128 {
+                        let a = match c[3] {
+                            0..=7 => 0,
+                            248..=255 => 0xFF,
+                            a => a as u32,
+                        };
+                        hd[ay * aw + ax] = if a == 0 {
                             crate::fake::HD_CLEAR
                         } else {
-                            0xFF00_0000 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
+                            a << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
                         };
                     }
                 }
@@ -367,14 +372,21 @@ fn sample(px: &[[u8; 4]], w: usize, h: usize, u: f32, v: f32) -> [u8; 4] {
     let (x0, y0) = (fx as usize, fy as usize);
     let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
     let (ax, ay) = (fx - x0 as f32, fy - y0 as f32);
-    let p = |x: usize, y: usize| px[y * w + x];
-    let mut out = [0u8; 4];
-    for (c, o) in out.iter_mut().enumerate() {
-        let top = p(x0, y0)[c] as f32 * (1.0 - ax) + p(x1, y0)[c] as f32 * ax;
-        let bot = p(x0, y1)[c] as f32 * (1.0 - ax) + p(x1, y1)[c] as f32 * ax;
-        *o = (top * (1.0 - ay) + bot * ay).round() as u8;
+    // Weighted by alpha, so the colour of see-through pixels does not tint the edges.
+    let taps = [(x0, y0, (1.0 - ax) * (1.0 - ay)), (x1, y0, ax * (1.0 - ay)), (x0, y1, (1.0 - ax) * ay), (x1, y1, ax * ay)];
+    let (mut sum, mut a) = ([0f32; 3], 0f32);
+    for (x, y, wt) in taps {
+        let p = px[y * w + x];
+        let wa = wt * p[3] as f32;
+        a += wa;
+        for c in 0..3 {
+            sum[c] += p[c] as f32 * wa;
+        }
     }
-    out
+    if a <= 0.0 {
+        return [0; 4];
+    }
+    [(sum[0] / a).round() as u8, (sum[1] / a).round() as u8, (sum[2] / a).round() as u8, a.round().min(255.0) as u8]
 }
 
 /// Any PNG as RGBA.

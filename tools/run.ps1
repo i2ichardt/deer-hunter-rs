@@ -25,7 +25,8 @@ $env:DH_CHECK_DEER = if ($CheckDeer) { "1" } else { "" }
 $env:DH_TRACE = if ($Trace) { "1" } else { "" }
 # Replacement art: mods\<DLL>\<SPRITE>.png, e.g. mods\CTRLS\CREDITS_N.png (see docs/MODDING.md)
 $env:DH_MODS = if ($Mods) { (Resolve-Path $Mods).Path } else { Join-Path (Get-Location) "mods" }
-$env:DH_SCALE = "$Scale"
+# Without -Scale, the window size and display mode come from the F9 menu (mods\settings.ini).
+$env:DH_SCALE = if ($PSBoundParameters.ContainsKey("Scale")) { "$Scale" } else { "" }
 # How to Play / Help open the game's help as a web page (tools/hlp2html.py), which links the saved Sunstorm site.
 $env:DH_HELP = Join-Path (Get-Location) "orig\help\index.html"
 # -Dump: write every picture the game builds itself (backgrounds, ground) to orig\dump\textures for upscaling.

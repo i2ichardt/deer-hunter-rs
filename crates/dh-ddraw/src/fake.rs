@@ -559,8 +559,88 @@ unsafe extern "system" fn dd_get_available_vidmem(_this: P, _caps: P, total: *mu
     DD_OK
 }
 
+/// Whether this run is fullscreen (the borderless kind from the F9 menu).
+pub fn started_fullscreen() -> bool {
+    static F: std::sync::LazyLock<bool> = std::sync::LazyLock::new(crate::settings::fullscreen);
+    *F
+}
+
+/// Fullscreen: a black window filling the screen behind the game's.
+static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static ACTIVE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
+
+unsafe fn make_backdrop() -> HWND {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExA, DefWindowProcA, RegisterClassA, WNDCLASSA, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP};
+    unsafe {
+        let mut wc: WNDCLASSA = core::mem::zeroed();
+        wc.lpfnWndProc = Some(DefWindowProcA);
+        wc.hbrBackground = windows_sys::Win32::Graphics::Gdi::GetStockObject(windows_sys::Win32::Graphics::Gdi::BLACK_BRUSH) as _;
+        wc.lpszClassName = b"DhBackdrop\0".as_ptr();
+        RegisterClassA(&wc);
+        CreateWindowExA(
+            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
+            b"DhBackdrop\0".as_ptr(),
+            b"\0".as_ptr(),
+            WS_POPUP,
+            0,
+            0,
+            GetSystemMetrics(SM_CXSCREEN),
+            GetSystemMetrics(SM_CYSCREEN),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null_mut(),
+            core::ptr::null(),
+        )
+    }
+}
+
+/// Fullscreen: while the game is the active app it sits on top (over the taskbar) with
+/// the black backdrop right under it; otherwise both step aside.
+fn fullscreen_zorder(hwnd: HWND) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE};
+    if !started_fullscreen() || hwnd.is_null() {
+        return;
+    }
+    unsafe {
+        let fg = GetForegroundWindow();
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, &mut pid);
+        let active = (pid == windows_sys::Win32::System::Threading::GetCurrentProcessId()) as u8;
+        if ACTIVE.swap(active, std::sync::atomic::Ordering::Relaxed) == active {
+            return;
+        }
+        let b = BACKDROP.load(std::sync::atomic::Ordering::Relaxed) as HWND;
+        if active == 1 {
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if !b.is_null() {
+                ShowWindow(b, SW_SHOWNOACTIVATE);
+                SetWindowPos(b, hwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+        } else {
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            if !b.is_null() {
+                ShowWindow(b, SW_HIDE);
+            }
+        }
+    }
+}
+
 unsafe fn make_window(hwnd: HWND, w: i32, h: i32) {
     unsafe {
+        if started_fullscreen() {
+            const WS_POPUP: u32 = 0x8000_0000;
+            SetWindowLongA(hwnd, GWL_STYLE, (WS_POPUP | WS_VISIBLE) as i32);
+            SetWindowLongA(hwnd, GWL_EXSTYLE, WS_EX_APPWINDOW as i32);
+            let x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
+            let y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
+            if BACKDROP.load(std::sync::atomic::Ordering::Relaxed) == 0 {
+                BACKDROP.store(make_backdrop() as usize, std::sync::atomic::Ordering::Relaxed);
+            }
+            SetWindowPos(hwnd, HWND_NOTOPMOST, x.max(0), y.max(0), w, h, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            ACTIVE.store(2, std::sync::atomic::Ordering::Relaxed);
+            fullscreen_zorder(hwnd);
+            return;
+        }
         let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE;
         SetWindowLongA(hwnd, GWL_STYLE, style as i32);
         SetWindowLongA(hwnd, GWL_EXSTYLE, WS_EX_APPWINDOW as i32);
@@ -756,6 +836,7 @@ unsafe fn copy_rect_clipped(
         dst_hd = Some(vec![0u32; dst.width as usize * k * dst.height as usize * k]);
     }
     let pal = if dst_hd.is_some() { screen_pal32() } else { [0; 256] };
+    let dst_key = dst.src_key;
     for y in 0..dh {
         let ty = dr.1 + y;
         if ty < 0 || ty >= dst.height as i32 {
@@ -780,16 +861,21 @@ unsafe fn copy_rect_clipped(
                 continue;
             }
             let px = unsafe { *srow.add(sx as usize) };
-            if let Some((lo, hi)) = key {
-                if px >= lo && px <= hi {
-                    continue;
-                }
-            }
             let old = unsafe { *drow.add(tx as usize) };
+            let keyed = key.is_some_and(|(lo, hi)| px >= lo && px <= hi);
+            if keyed {
+                // Transparent in the 8-bit sprite: the HD art may still reach a little
+                // past its outline (its own edge, not the 8-bit one).
+                if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
+                    hd_block(dh_buf, dst.width as usize, tx, ty, Some((b, src.width as usize, src.height as usize)),
+                        (x, y, dw, dh), sr, old, dst_key, &pal, true);
+                }
+                continue;
+            }
             unsafe { *drow.add(tx as usize) = px };
             if let Some(dh_buf) = dst_hd.as_deref_mut() {
                 hd_block(dh_buf, dst.width as usize, tx, ty, src_hd.as_deref().map(|b| (b, src.width as usize, src.height as usize)),
-                    (x, y, dw, dh), sr, old, &pal);
+                    (x, y, dw, dh), sr, old, dst_key, &pal, false);
             }
         }
     }
@@ -958,7 +1044,9 @@ fn hd_lock() -> std::sync::MutexGuard<'static, ()> {
     HD_LOCK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// HD layer value: an HD art pixel that is transparent (only in sprite atlases).
+/// HD layer value: transparent. In sprite atlases an HD art pixel that is see-through;
+/// elsewhere a pixel of a scratch surface no art has covered yet. Atlases also keep soft
+/// edges: alpha 2..254 in the top byte, blended when drawn.
 pub const HD_CLEAR: u32 = 0x0100_0000;
 
 /// The current screen palette as 0xRRGGBB.
@@ -974,7 +1062,8 @@ fn screen_pal32() -> [u32; 256] {
 #[allow(clippy::too_many_arguments)]
 fn hd_block(
     dst: &mut [u32], dst_w: usize, tx: i32, ty: i32, src: Option<(&[u32], usize, usize)>,
-    pos: (i32, i32, i32, i32), sr: (i32, i32, i32, i32), old: u8, pal: &[u32; 256],
+    pos: (i32, i32, i32, i32), sr: (i32, i32, i32, i32), old: u8, dst_key: Option<(u8, u8)>, pal: &[u32; 256],
+    keyed: bool,
 ) {
     let k = scale();
     let dwk = dst_w * k;
@@ -993,14 +1082,44 @@ fn hd_block(
             let hx = hx.clamp(0, (s_w * k) as i64 - 1) as usize;
             let hy = hy.clamp(0, (s_h * k) as i64 - 1) as usize;
             let v = sbuf[hy * s_w * k + hx];
-            if v == HD_CLEAR {
-                // Transparent in the HD art but not in the 8-bit sprite: keep what was there.
-                if dst[di] == 0 {
-                    dst[di] = 0xFF00_0000 | pal[old as usize];
-                }
-            } else {
+            let a = v >> 24;
+            if a == 0xFF {
                 dst[di] = v;
+                continue;
             }
+            if v == HD_CLEAR || a == 0 {
+                if keyed {
+                    continue;
+                }
+            }
+            // What is under this pixel: HD art already there, else the 8-bit pixel that
+            // was there, unless that is the destination's own transparent colour (a
+            // scratch surface the game composes sprites in): then it stays see-through
+            // and the 8-bit sprite pixel must not show (its palette colour is the
+            // magenta key, which made pink edges).
+            let below = if dst[di] >> 24 == 0xFF {
+                Some(dst[di])
+            } else if dst[di] == HD_CLEAR || dst_key.is_some_and(|(lo, hi)| old >= lo && old <= hi) {
+                None
+            } else {
+                Some(0xFF00_0000 | pal[old as usize])
+            };
+            if v == HD_CLEAR || a == 0 {
+                dst[di] = below.unwrap_or(HD_CLEAR);
+                continue;
+            }
+            // A soft edge pixel of the HD art: blend it over what is under it.
+            dst[di] = match below {
+                Some(b) => {
+                    let mix = |sh: u32| {
+                        let (f, g) = ((v >> sh) & 0xFF, (b >> sh) & 0xFF);
+                        ((f * a + g * (255 - a) + 127) / 255) << sh
+                    };
+                    0xFF00_0000 | mix(16) | mix(8) | mix(0)
+                }
+                None if a >= 128 => 0xFF00_0000 | (v & 0xFF_FFFF),
+                None => HD_CLEAR,
+            };
         }
     }
 }
@@ -1520,6 +1639,9 @@ fn present(src: *mut Surface) {
         }
         crate::settings::draw(dc, k as i32);
         ReleaseDC(hwnd, dc);
+        if is_main_thread() {
+            fullscreen_zorder(hwnd);
+        }
     }
 }
 
@@ -1568,7 +1690,8 @@ pub fn overlay_controls() {
 /// this many times larger, with HD art where a mod provides it.
 pub fn scale() -> usize {
     static S: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
-        std::env::var("DH_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 4)
+        // DH_SCALE (run.ps1 -Scale) wins; else the F9 menu's video settings.
+        std::env::var("DH_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or_else(crate::settings::scale).clamp(1, 4)
     });
     *S
 }

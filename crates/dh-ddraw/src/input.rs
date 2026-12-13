@@ -211,17 +211,24 @@ unsafe fn overlay_filter(m: *mut Msg, removed: bool) {
                 msg.message = 0;
             }
             0x101 | 0x102 | 0x105 | 0x106 => msg.message = 0,
-            0x201 => {
+            0x200..=0x20e => {
                 if removed {
+                    // The real cursor, in game pixels.
                     let mut p = POINT { x: 0, y: 0 };
                     GetCursorPos(&mut p);
                     ScreenToClient(dd::game_hwnd(), &mut p);
                     let k = dd::scale() as i32;
-                    crate::settings::click(p.x / k, p.y / k);
+                    let (x, y) = (p.x.div_euclid(k), p.y.div_euclid(k));
+                    match msg.message {
+                        0x200 => crate::settings::hover(x, y),
+                        0x201 | 0x203 => crate::settings::click(x, y, 1),
+                        0x204 | 0x206 => crate::settings::click(x, y, -1),
+                        0x20a => crate::settings::wheel(x, y, (msg.wparam >> 16) as i16 > 0),
+                        _ => {}
+                    }
                 }
                 msg.message = 0;
             }
-            0x200..=0x20e => msg.message = 0,
             _ => {}
         }
     }
