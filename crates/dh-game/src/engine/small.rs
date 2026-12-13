@@ -5824,3 +5824,97 @@ pub unsafe extern "thiscall" fn draw_sprite(this: *mut u8) -> u32 {
         orig::thiscall0(0x0041_a3a0, rd(this, 0x8c))
     }
 }
+
+// --- batch 40 --------------------------------------------------------------------------
+
+/// 0x004043f0 (thiscall): picks a spot for this deer to run to, 1000..1999 units away
+/// on each axis and away from the hunter's view position (field_58 -> field_9c), into the
+/// target at +0xa0/+0xa8. Kept as shipped: when the deer is left of and below the hunter
+/// the x target is `rx - x` instead of `x - rx`.
+pub unsafe extern "thiscall" fn pick_flee_spot(this: *mut u8) {
+    unsafe {
+        let rx = (crt_rand() % 1000 + 1000) as f64;
+        let ry = (crt_rand() % 1000 + 1000) as f64;
+        let g: *const u8 = rd(this, 0x58);
+        let v: *const u8 = rd(g, 0x9c);
+        let x: f64 = rd(this, 0x10);
+        let y: f64 = rd(this, 0x18);
+        let left = !(x > rd::<f64>(v, 0x10));
+        let below = !(y > rd::<f64>(v, 0x18));
+        let (tx, ty) = match (left, below) {
+            (true, true) => (rx - x, y - ry),
+            (true, false) => (x - rx, y + ry),
+            (false, true) => (x + rx, y - ry),
+            (false, false) => (x + rx, y + ry),
+        };
+        wr(this, 0xa8, ty);
+        wr(this, 0xa0, tx);
+    }
+}
+
+/// 0x0041b510 (thiscall, ret 4): the state a button actually takes for requested state
+/// `s` (1 normal, 2 hover, 4 pressed, 8 disabled), falling back through the variants it has
+/// (bits of field_40); 0 when none fits.
+pub unsafe extern "thiscall" fn button_state_for(this: *const u8, s: u32) -> u32 {
+    let order: &[u32] = match s {
+        1 => &[1, 2, 4, 8],
+        2 => &[2, 4, 8, 1],
+        4 => &[4, 2, 8, 1],
+        8 => &[8, 4, 2, 1],
+        _ => return 0,
+    };
+    let fl: u32 = unsafe { rd(this, 0x40) };
+    order.iter().copied().find(|&b| fl & b != 0).unwrap_or(0)
+}
+
+/// 0x0041ef80 (thiscall, ret 4): gives surface `s` this palette: IDirectDraw::CreatePalette
+/// (8-bit, entries at field_08 + 4), SetPalette (restoring a lost surface once) and the
+/// transparent index field_0c as source colour key; the HRESULT, E_FAIL when anything is
+/// missing.
+pub unsafe extern "thiscall" fn apply_palette(this: *mut u8, s: *mut u8) -> i32 {
+    unsafe {
+        const FAIL: i32 = 0x8000_4005u32 as i32;
+        if s.is_null() {
+            return FAIL;
+        }
+        let ddo: *mut u8 = rd(s, 0x24);
+        if ddo.is_null() {
+            return FAIL;
+        }
+        let dd: *mut u8 = rd(ddo, 8);
+        let lp: *mut u8 = rd(this, 8);
+        if dd.is_null() || rd::<u32>(s, 8) == 0 || lp.is_null() {
+            return FAIL;
+        }
+        let mut pal: u32 = 0;
+        let create: unsafe extern "system" fn(*mut u8, u32, *mut u8, *mut u32, u32) -> i32 = transmute(vfn(dd, 0x14));
+        let hr = create(dd, 4, lp.add(4), &mut pal, 0);
+        if hr != 0 {
+            dd_error(rd(s, 0x24), hr);
+            return hr;
+        }
+        let set = |s: *mut u8| {
+            let surf: *mut u8 = rd(s, 8);
+            let f: unsafe extern "system" fn(*mut u8, u32) -> i32 = transmute(vfn(surf, 0x7c));
+            f(surf, pal)
+        };
+        let mut hr = set(s);
+        if hr == 0x8876_01c2u32 as i32 {
+            orig::thiscall0(0x0041_c6e0, s);
+            hr = set(s);
+        }
+        if hr != 0 {
+            dd_error(rd(s, 0x24), hr);
+            return hr;
+        }
+        let key: u32 = rd(this, 0x0c);
+        wr(s, 0x20, key);
+        let surf: *mut u8 = rd(s, 8);
+        if surf.is_null() {
+            return FAIL;
+        }
+        let ck: [u32; 2] = [key, key];
+        let f: unsafe extern "system" fn(*mut u8, u32, *const u32) -> i32 = transmute(vfn(surf, 0x74));
+        f(surf, 8, ck.as_ptr())
+    }
+}

@@ -77,7 +77,7 @@ address,size,status,name,notes
 0x00404079,10,junk,,not a function start (analysis leftover)
 0x004041a0,71,ported,turn_step,"(thiscall): turns the facing (field_7c, 0..7) one step toward the wanted facing"
 0x004041f0,509,todo,,
-0x004043f0,238,todo,,
+0x004043f0,238,ported,pick_flee_spot,"(thiscall): picks a spot for this deer to run to, 1000..1999 units away"
 0x004044e0,62,ported,SDeer::RandomTimerElapsed,class guessed from AI state machine caller 0x4038d0
 0x00404520,111,ported,random_spot,(thiscall): puts this deer at a random spot: y (double +0x18) from the first
 0x00404590,332,todo,,
@@ -485,7 +485,7 @@ address,size,status,name,notes
 0x0041b380,193,ported,setup_button,"(thiscall, ret 28): sets up a button window: owner `owner`, sprite `sprite`"
 0x0041b450,130,ported,dtor_41b450,"(thiscall): destructor: vtable 0x442600, 0x433f5a, frees field_4c, deletes the"
 0x0041b4e0,43,ported,set_by_bit,"(thiscall, ret 8): stores `v` in slot log2(mask) of the table at +0x6c"
-0x0041b510,244,todo,,
+0x0041b510,244,ported,button_state_for,"(thiscall, ret 4): the state a button actually takes for requested state"
 0x0041b610,213,ported,set_button_state,"(thiscall, ret 4): sets this button's state (bit flags; 0 just clears"
 0x0041b6f0,326,todo,,
 0x0041b840,1132,todo,,
@@ -606,7 +606,7 @@ address,size,status,name,notes
 0x0041ee10,94,ported,dtor_41ee10,"(thiscall): destructor: vtable 0x442ae0, frees field_08 (CRT free), then the"
 0x0041ee70,132,ported,make_palette_41ee70,"(thiscall, ret 4): builds a GDI palette from palette source `src` (count from"
 0x0041ef00,125,ported,make_palette,"(thiscall, ret 4): builds a GDI palette from bitmap `src` (colour count"
-0x0041ef80,245,todo,,
+0x0041ef80,245,ported,apply_palette,"(thiscall, ret 4): gives surface `s` this palette: IDirectDraw::CreatePalette"
 0x0041f080,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442af8 (MFC GetRuntimeClass).
 0x0041f090,18,ported,ctor_41f090,"(thiscall): constructor: base 0x41bd50, vtable 0x442b10."
 0x0041f0b0,30,ported,sdd_0041f0b0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41f0d0,"

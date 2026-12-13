@@ -48,3 +48,11 @@ A call through a vtable is `thiscall` when the object stays in `ecx` and is not 
 classes, such as listener `vfunc_14`), and `stdcall` when the object is pushed as the first
 argument (COM: DirectDraw, DirectSound). Read the pushes before the call, not the slot: a
 wrong guess leaves the stack off by four bytes and the game exits at startup.
+
+## x87 register forms
+
+Disassemblers disagree about the direction of register-form `fsub`, `fsubr`, `fdiv` and
+`fdivr` (and the operand order of `fsubp`/`fdivp`). When a port depends on one, read the
+opcode bytes: `D8 E0+i` is st0 = st0 - st(i), `D8 E8+i` is st0 = st(i) - st0, `DC E0+i`
+is st(i) = st0 - st(i), `DC E8+i` is st(i) = st(i) - st0, and the `DE` forms are the
+`DC` forms followed by a pop.
