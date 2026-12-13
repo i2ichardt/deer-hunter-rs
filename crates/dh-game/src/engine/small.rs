@@ -15043,3 +15043,124 @@ pub unsafe extern "thiscall" fn draw_if_unscaled(this: *mut u8) -> u32 {
         }
     }
 }
+
+// --- batch 97 --------------------------------------------------------------------------
+
+/// 0x00415150 (thiscall, ret 24): draws one entry of the top-five trophy table on `hdc`:
+/// the antler picture (image 0x23 from bank field_a8 of the game, frame 3..0 by points
+/// 1-6, 7-10, 11-16, 17-20) at (`x`, `y`) in the scene list, and the entry's text (point
+/// size, hunter, "Cheated!", date, weapon, location, other options) in a 100x300 box
+/// at (`tx`, `ty`): black, then one pixel down-right in red for the rank just set
+/// (field_5c) or yellow otherwise. `section` (First..Fifth) is a CString passed by
+/// value, destroyed here. Nothing is drawn for an empty entry (Time 0).
+pub unsafe extern "thiscall" fn draw_trophy_entry(this: *mut u8, hdc: u32, mut section: u32, x: u32, y: u32, tx: i32, ty: i32) -> u32 {
+    unsafe {
+        let cs = |p: &mut u32| p as *mut u32 as *mut u8;
+        let mut text = 0u32;
+        let mut rc: Rect = [0, 0, 0x64, 0x12c];
+        orig::thiscall0(0x0043_6087, cs(&mut text));
+        let app = || rd::<*mut u8>(this, 0x48);
+        let info = orig::thiscall3(0x0043_c7ff, app(), section, 0x0044_b380, 0x154);
+        let mut time = orig::thiscall3(0x0043_c7ff, app(), section, 0x0044_b388, 0);
+        if time == 0 {
+            orig::thiscall0(0x0043_61d2, cs(&mut text));
+            orig::thiscall0(0x0043_61d2, cs(&mut section));
+            return 0;
+        }
+        let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+        let spr = if m.is_null() {
+            m
+        } else {
+            let g: *const u8 = rd(this, 0x44);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+            f(m, 0, 0, 0, rd(g, 0xa8), 0x23, rd(g, 0x124))
+        };
+        orig::thiscall2(0x0041_7c60, spr, rd(rd::<*const u8>(rd::<*const u8>(this, 0x44), 0x80), 0x2e8), 0);
+        let points = (info as i32) >> 10;
+        let frame = match points {
+            1..=6 => Some(3),
+            7..=10 => Some(2),
+            11..=16 => Some(1),
+            17..=20 => Some(0),
+            _ => None,
+        };
+        if let Some(fr) = frame {
+            orig::thiscall1(0x0041_8130, spr, fr);
+        }
+        orig::thiscall2(0x0041_7fe0, spr, x, y);
+        orig::thiscall1(0x0041_6ec0, (rd::<*mut u8>(this, 0x44)).add(0xac), spr as u32);
+        let format: unsafe extern "C" fn(*mut u8, u32, i32) = transmute(0x0043_15d6usize);
+        format(cs(&mut text), 0x0044_b4e4, points);
+        let mut name = 0u32;
+        orig::thiscall4(0x0043_c86b, app(), &mut name as *mut u32 as u32, section, 0x0044_b1fc, 0);
+        let mut r1 = 0u32;
+        let mut r2 = 0u32;
+        let cat_sz: unsafe extern "system" fn(*mut u32, u32, *const u32) -> *mut u32 = transmute(0x0043_63f0usize);
+        cat_sz(&mut r1, 0x0044_b4d8, &name);
+        let cat_zs: unsafe extern "system" fn(*mut u32, *const u32, u32) -> *mut u32 = transmute(0x0043_637cusize);
+        cat_zs(&mut r2, &r1, 0x0044_b4d4);
+        orig::thiscall1(0x0043_64ff, cs(&mut text), &r2 as *const u32 as u32);
+        orig::thiscall0(0x0043_61d2, cs(&mut r2));
+        orig::thiscall0(0x0043_61d2, cs(&mut r1));
+        orig::thiscall0(0x0043_61d2, cs(&mut name));
+        let add = |text: &mut u32, s: u32| {
+            orig::thiscall1(0x0043_64c3, text as *mut u32 as *mut u8, s);
+        };
+        if info & 8 != 0 {
+            add(&mut text, 0x0044_b4c8);
+        }
+        let mut date = 0u32;
+        orig::thiscall2(0x0043_16e0, cs(&mut time), &mut date as *mut u32 as u32, 0x0044_b4ac);
+        orig::thiscall1(0x0043_64ff, cs(&mut text), &date as *const u32 as u32);
+        orig::thiscall0(0x0043_61d2, cs(&mut date));
+        if info & 0x100 != 0 {
+            add(&mut text, 0x0044_b498);
+        } else if info & 0x80 != 0 {
+            add(&mut text, 0x0044_b488);
+        } else if info & 0x200 != 0 {
+            add(&mut text, 0x0044_b478);
+        }
+        if info & 1 != 0 {
+            add(&mut text, 0x0044_b460);
+        } else if info & 2 != 0 {
+            add(&mut text, 0x0044_b448);
+        } else if info & 4 != 0 {
+            add(&mut text, 0x0044_b434);
+        }
+        if info & 0x20 == 0 {
+            add(&mut text, 0x0044_b410);
+            if info & 0x40 == 0 {
+                add(&mut text, 0x0044_b3fc);
+            }
+            if info & 0x10 == 0 {
+                add(&mut text, 0x0044_b3c0);
+            }
+        } else if info & 0x40 == 0 {
+            add(&mut text, 0x0044_b3d8);
+            if info & 0x10 == 0 {
+                add(&mut text, 0x0044_b3c0);
+            }
+        } else if info & 0x10 == 0 {
+            add(&mut text, 0x0044_b398);
+        }
+        offset_rect(&mut rc, tx, ty);
+        let color: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3624));
+        let draw: unsafe extern "system" fn(u32, u32, i32, *mut i32, u32) -> i32 = transmute(orig::import(0x0045_39f0));
+        let len = |t: u32| *((t - 8) as *const i32);
+        color(hdc, 0);
+        draw(hdc, text, len(text), rc.as_mut_ptr(), 0x10);
+        offset_rect(&mut rc, 1, 1);
+        let rank: u32 = rd(this, 0x5c);
+        const RANK: [u32; 5] = [0x0044_b390, 0x0044_b378, 0x0044_b370, 0x0044_b368, 0x0044_b360];
+        let mine = (1..=5).contains(&rank) && {
+            let a = core::ffi::CStr::from_ptr(section as *const core::ffi::c_char);
+            let b = core::ffi::CStr::from_ptr(RANK[rank as usize - 1] as *const core::ffi::c_char);
+            a == b
+        };
+        color(hdc, if mine { 0xff } else { 0xffff });
+        let r = draw(hdc, text, len(text), rc.as_mut_ptr(), 0x10);
+        orig::thiscall0(0x0043_61d2, cs(&mut text));
+        orig::thiscall0(0x0043_61d2, cs(&mut section));
+        r as u32
+    }
+}

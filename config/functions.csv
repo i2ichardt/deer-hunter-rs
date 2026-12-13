@@ -327,7 +327,7 @@ address,size,status,name,notes
 0x00414810,331,ported,clear_records,(thiscall): clears the trophy-room records (when field_44 is set): for each
 0x00414960,2025,ported,save_trophy_score,(thiscall): records the trophy just taken (game field_14) in the top-five
 0x00414e45,751,junk,,not a function start (analysis leftover)
-0x00415150,246,todo,,
+0x00415150,1240,ported,draw_trophy_entry,"(thiscall, ret 24): draws one entry of the top-five trophy table on `hdc`"
 0x00415246,255,junk,,not a function start (analysis leftover)
 0x00415345,16,junk,,not a function start (tail of the preceding function)
 0x00415355,723,junk,,not a function start (analysis leftover)
