@@ -13865,3 +13865,222 @@ pub unsafe extern "thiscall" fn build_options_popup(this: *mut u8, d: *mut u8, b
     }
     1
 }
+
+// --- batch 90 --------------------------------------------------------------------------
+
+/// Hides the cursor (ShowCursor(FALSE) until its count is negative), clips it to the
+/// view (0x4199f0) and parks it at the view centre (320, 210).
+unsafe fn grab_cursor(game: *const u8) {
+    unsafe {
+        let show: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_39f4));
+        while show(0) >= 0 {}
+        let mut rc = [0i32; 4];
+        orig::thiscall1(0x0041_99f0, rd(game, 0x118), rc.as_mut_ptr() as u32);
+        let clip: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39f8));
+        clip(rc.as_ptr());
+        let pos: unsafe extern "system" fn(i32, i32) -> i32 = transmute(orig::import(0x0045_39fc));
+        pos(0x140, 0xd2);
+    }
+}
+
+/// Shows the cursor again (ShowCursor(TRUE) until its count is non-negative) and
+/// unclips it.
+unsafe fn release_cursor() {
+    unsafe {
+        let show: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_39f4));
+        while show(1) < 0 {}
+        let clip: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39f8));
+        clip(core::ptr::null());
+    }
+}
+
+/// Sets the trophy-room scope's zoom (field_18) and its edge factor (field_20), then
+/// refreshes it (0x416190).
+unsafe fn set_scope_zoom(z: *mut u8, zoom: f64, edge: f64) {
+    unsafe {
+        wr(z, 0x18, zoom);
+        wr(z, 0x20, edge);
+        orig::thiscall0(0x0041_6190, z);
+    }
+}
+
+/// 0x00413360 (thiscall, ret 12): the trophy room's window procedure. Its bar buttons
+/// (WM_NOTIFY -2) open the target range (id 4, grabbing the cursor), the scope (0xf),
+/// go back to the menu (0x12) or clear the bullet holes (0x14). With a gun up the mouse
+/// aims (moves the view by the cursor offset, divided by the scope zoom), a left click
+/// fires, right click or Esc lowers the gun and frees the cursor; PgUp/PgDn and keypad
+/// +/- change the scope zoom (1..4); Esc otherwise leaves; F10 saves a screenshot.
+pub unsafe extern "thiscall" fn trophy_wndproc(this: *mut u8, msg: u32, w: u32, l: u32) -> u32 {
+    unsafe {
+        let def = |this: *mut u8, msg: u32, w: u32, l: u32| -> u32 {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(this, 0xa8));
+            f(this, msg, w, l)
+        };
+        if rd::<u32>(this, 0x3c) == 0 {
+            return def(this, msg, w, l);
+        }
+        let game = || rd::<*mut u8>(this, 0x40);
+        let range = || rd::<*mut u8>(rd::<*const u8>(this, 0x48), 0x94);
+        let scope = || rd::<*mut u8>(rd::<*const u8>(this, 0x48), 0x98);
+        let up = |b: *mut u8| rd::<u32>(b, 0x7c) != 0;
+        let gun = || rd::<*mut u8>(game(), 8);
+        match msg {
+            0xf => {
+                let mut rc = [0i32; 4];
+                let get: unsafe extern "system" fn(u32, *mut i32, i32) -> i32 = transmute(orig::import(0x0045_3a34));
+                if get(rd(this, 0x1c), rc.as_mut_ptr(), 0) != 0 {
+                    let val: unsafe extern "system" fn(u32, *const i32) -> i32 = transmute(orig::import(0x0045_3a38));
+                    val(rd(this, 0x1c), rc.as_ptr());
+                }
+                return 0;
+            }
+            0x14 => return 1,
+            0x1c => {
+                let send: unsafe extern "system" fn(u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a50));
+                let p: *const u8 = rd(this, 0x44);
+                send(rd(p, 0x1c), 0x1c, w, l);
+                return 0;
+            }
+            0x4e => {
+                if l != 0 && rd::<i32>(l as *const u8, 8) == -2 {
+                    match w {
+                        4 => {
+                            if up(range()) {
+                                grab_cursor(game());
+                                if orig::thiscall0(0x0040_b5a0, gun()) != 0 {
+                                    orig::thiscall0(0x0040_b4e0, gun());
+                                }
+                                return 0;
+                            }
+                        }
+                        0xf => {
+                            if up(scope()) {
+                                grab_cursor(game());
+                            }
+                        }
+                        0x12 => {
+                            orig::thiscall1(0x0040_6b50, game(), 4);
+                        }
+                        0x14 => {
+                            let g = game();
+                            let mut node: *const u8 = rd(g, 0xb0);
+                            while !node.is_null() {
+                                let obj: *mut u8 = rd(node, 8);
+                                node = rd(node, 0);
+                                if rd::<i32>(obj, 0xd4) > 0 {
+                                    orig::thiscall1(0x0041_6fa0, game().add(0xac), obj as u32);
+                                    delete_screen(obj);
+                                }
+                            }
+                            let mut rc = [0i32; 4];
+                            let g = game();
+                            orig::thiscall1(0x0041_99f0, rd(g, 0x118), rc.as_mut_ptr() as u32);
+                            orig::thiscall1(0x0041_d040, rd(game(), 0x80), rc.as_mut_ptr() as u32);
+                            orig::thiscall1(0x0041_cfa0, rd(game(), 0x80), rc.as_mut_ptr() as u32);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            0x100 => match w {
+                0x1b => {
+                    if up(range()) {
+                        if orig::thiscall0(0x0040_b5a0, gun()) == 0 && orig::thiscall0(0x0040_b5c0, gun()) != 0 {
+                            release_cursor();
+                            orig::thiscall1(0x0041_fb00, range(), 0);
+                            orig::thiscall0(0x0040_b510, gun());
+                        }
+                    } else if up(scope()) {
+                        release_cursor();
+                        orig::thiscall1(0x0041_fb00, scope(), 0);
+                    } else {
+                        orig::thiscall1(0x0040_6b50, game(), 4);
+                    }
+                }
+                0x21 => {
+                    let z: *mut u8 = rd(this, 0x68);
+                    if !(rd::<f64>(z, 0x18) >= 3.0) {
+                        set_scope_zoom(z, 3.0, f64::from_bits(0x3fd5_5555_5555_5556));
+                    } else if !(rd::<f64>(z, 0x18) >= 4.0) {
+                        set_scope_zoom(z, 4.0, f64::from_bits(0x3fd8_0000_0000_0000));
+                    }
+                }
+                0x22 => {
+                    let z: *mut u8 = rd(this, 0x68);
+                    if rd::<f64>(z, 0x18) > 3.0 {
+                        set_scope_zoom(z, 3.0, f64::from_bits(0x3fd5_5555_5555_5556));
+                    } else if rd::<f64>(z, 0x18) > 2.0 {
+                        set_scope_zoom(z, 2.0, 0.25);
+                    }
+                }
+                0x6b | 0x6d => {
+                    let z: *mut u8 = rd(this, 0x68);
+                    let cur: f64 = rd(z, 0x18);
+                    let k = |a: usize| *(a as *const f64);
+                    let v = if w == 0x6d {
+                        if !(cur >= k(0x0044_1f98)) { Some(cur - k(0x0044_1fa0)) } else { None }
+                    } else if cur > k(0x0044_1fb0) {
+                        Some(cur - k(0x0044_1fb8))
+                    } else {
+                        None
+                    };
+                    if let Some(v) = v {
+                        if v >= k(0x0044_1f70) {
+                            let half = k(0x0044_1fa8);
+                            set_scope_zoom(z, v, half - half / v);
+                        }
+                    }
+                }
+                _ => {}
+            },
+            0x104 => {
+                if w == 0x79 {
+                    orig::thiscall4(0x0040_6410, game(), rd(this, 0x1c), 0x104, 0x79, l);
+                }
+            }
+            0x200 => {
+                let dx = (l & 0xffff) as i32 - 0x140;
+                let dy = (l >> 16) as i32 - 0xd2;
+                let pos: unsafe extern "system" fn(i32, i32) -> i32 = transmute(orig::import(0x0045_39fc));
+                if up(range()) {
+                    let g = game();
+                    wr(g, 0x190, rd::<i32>(g, 0x190) + dx);
+                    let g = game();
+                    wr(g, 0x194, rd::<i32>(g, 0x194) + dy);
+                    pos(0x140, 0xd2);
+                } else if up(scope()) {
+                    let z: *const u8 = rd(this, 0x68);
+                    let half = *(0x0044_1fc8usize as *const f64);
+                    let mx = ftol(dx as f64 / rd::<f64>(z, 0x18) - half);
+                    let g = game();
+                    wr(g, 0x190, rd::<i32>(g, 0x190) + mx);
+                    let z: *const u8 = rd(this, 0x68);
+                    let my = ftol(dy as f64 / rd::<f64>(z, 0x18) - half);
+                    let g = game();
+                    wr(g, 0x194, rd::<i32>(g, 0x194) + my);
+                    pos(0x140, 0xd2);
+                }
+            }
+            0x201 => {
+                if up(range()) && orig::thiscall0(0x0040_b5c0, gun()) != 0 {
+                    wr(this, 0x6c, 1u32);
+                    orig::thiscall0(0x0040_b530, gun());
+                }
+            }
+            0x205 => {
+                if up(range()) {
+                    if orig::thiscall0(0x0040_b5a0, gun()) == 0 && orig::thiscall0(0x0040_b5c0, gun()) != 0 {
+                        release_cursor();
+                        orig::thiscall0(0x0040_b510, gun());
+                        orig::thiscall1(0x0041_fb00, range(), 0);
+                    }
+                } else if up(scope()) {
+                    release_cursor();
+                    orig::thiscall1(0x0041_fb00, scope(), 0);
+                }
+            }
+            _ => {}
+        }
+        def(this, msg, w, l)
+    }
+}

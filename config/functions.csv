@@ -308,7 +308,7 @@ address,size,status,name,notes
 0x00412d20,94,ported,delete_parts_412d20,"(thiscall): deletes the objects at fields 48, 54, 58, 64, 68."
 0x00412d80,351,ported,open_popup_412d80,"(thiscall, ret 8): opens the full-screen popup over `parent`: keeps parent"
 0x00412ee0,1151,ported,open_look_screen,(thiscall): opens the binoculars/scope look screen: loads the frame art
-0x00413360,1792,todo,,
+0x00413360,1792,ported,trophy_wndproc,"(thiscall, ret 12): the trophy room's window procedure. Its bar buttons"
 0x00413a61,95,junk,,not a function start (analysis leftover)
 0x00413ac0,147,ported,open_413ac0,(thiscall): opens the panel at field_48 (created with 0x4124e0 from the app
 0x00413b60,11,ported,child48_435daa,(thiscall): `this->field_48->fn_435daa(0)`.
