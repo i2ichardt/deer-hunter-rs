@@ -1158,3 +1158,251 @@ pub unsafe extern "thiscall" fn delete_array_38(this: *mut u8) -> u32 {
         orig::thiscall2(0x0043_1e1c, this.add(0x38), 0, u32::MAX)
     }
 }
+
+// --- batch 8 ---------------------------------------------------------------------------
+
+/// 0x00403890 (thiscall): per-frame deer update: stamps the time (timeGetTime) in field_e8;
+/// unless the state (field_74) or next state (field_78) is 4, runs 0x4038d0 and 0x403bb0;
+/// then 0x403dd0 and 0x4041f0.
+pub unsafe extern "thiscall" fn deer_tick(this: *mut u8) -> u32 {
+    unsafe {
+        let t: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
+        wr(this, 0xe8, t());
+        if rd::<u32>(this, 0x74) != 4 && rd::<u32>(this, 0x78) != 4 {
+            orig::thiscall0(0x0040_38d0, this);
+            orig::thiscall0(0x0040_3bb0, this);
+        }
+        orig::thiscall0(0x0040_3dd0, this);
+        orig::thiscall0(0x0040_41f0, this)
+    }
+}
+
+/// Shared tail of 0x417f50 / 0x417f90: the current frame (field_74) sets the size
+/// (field_2c, field_30 from its +0x18, +0x1c).
+unsafe fn take_frame_size(this: *mut u8) {
+    unsafe {
+        let f: *const u8 = rd(this, 0x74);
+        wr(this, 0x2c, rd::<u32>(f, 0x18));
+        wr(this, 0x30, rd::<u32>(f, 0x1c));
+    }
+}
+/// 0x00417f50 (thiscall, ret 8): empties the frame list, loads frames `a` from `src`
+/// (src->fn_41e6a0(a, &list)), makes the first one current; 0 when loading fails.
+pub unsafe extern "thiscall" fn load_frames(this: *mut u8, a: u32, src: *mut u8) -> u32 {
+    unsafe {
+        delete_all_58(this);
+        if orig::thiscall2(0x0041_e6a0, src, a, this.add(0x58) as u32) == 0 {
+            return 0;
+        }
+        let head: *const u32 = rd(this, 0x5c);
+        wr(this, 0x74, *head.add(2));
+        take_frame_size(this);
+    }
+    1
+}
+/// 0x00417f90 (thiscall, ret 8): empties the frame list, loads one frame `a` from `src` into
+/// field_74 (src->fn_41e7c0(a, field_74)) and adds it to the list (0x43187e); 0 on failure.
+pub unsafe extern "thiscall" fn load_frame(this: *mut u8, a: u32, src: *mut u8) -> u32 {
+    unsafe {
+        delete_all_58(this);
+        if orig::thiscall2(0x0041_e7c0, src, a, rd(this, 0x74)) == 0 {
+            return 0;
+        }
+        orig::thiscall1(0x0043_187e, this.add(0x58), rd(this, 0x74));
+        take_frame_size(this);
+    }
+    1
+}
+
+/// 0x0040a7b0 (thiscall, ret 12): with a handler (field_3c) calls
+/// `field_3c->fn_406410(hwnd, a, b, c)` (hwnd = field_1c), else `this->vfunc_a8(a, b, c)`.
+pub unsafe extern "thiscall" fn dispatch_40a7b0(this: *mut u8, a: u32, b: u32, c: u32) -> u32 {
+    unsafe {
+        let h: *mut u8 = rd(this, 0x3c);
+        if !h.is_null() {
+            let hwnd = if this.is_null() { 0 } else { rd::<u32>(this, 0x1c) };
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32) -> u32 = transmute(0x0040_6410usize);
+            return f(h, hwnd, a, b, c);
+        }
+        let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32) -> u32 = transmute(vfn(this, 0xa8));
+        f(this, a, b, c)
+    }
+}
+
+/// 0x004208a0 (thiscall, ret 16): draws this DIB (header field_0c, bits field_10) unscaled at
+/// (x, y) into the CDC `dc` with StretchDIBits and raster op `rop`.
+pub unsafe extern "thiscall" fn draw_dib(this: *const u8, dc: *const u8, x: i32, y: i32, rop: u32) -> i32 {
+    unsafe {
+        let bmi: *const u8 = rd(this, 0x0c);
+        let bits: u32 = rd(this, 0x10);
+        let h: i32 = rd(bmi, 8);
+        let w: i32 = rd(bmi, 4);
+        let hdc = if dc.is_null() { 0 } else { rd::<u32>(dc, 4) };
+        let f: unsafe extern "system" fn(u32, i32, i32, i32, i32, i32, i32, i32, i32, u32, *const u8, u32, u32) -> i32 =
+            transmute(orig::import(0x0045_3644));
+        f(hdc, x, y, w, h, 0, 0, w, h, bits, bmi, 0, rop)
+    }
+}
+
+/// 0x00419190 (thiscall, ret 4): `if (field_38) { field_34 = a; if (!a)` calls COM slot 0x48
+/// on the surface (+0x20) of every item in the array at field_18 (count field_28) `}`.
+pub unsafe extern "thiscall" fn set_34_419190(this: *mut u8, a: u32) {
+    unsafe {
+        if rd::<u32>(this, 0x38) == 0 {
+            return;
+        }
+        wr(this, 0x34, a);
+        if a != 0 {
+            return;
+        }
+        let mut i = 0;
+        while i < rd::<i32>(this, 0x28) {
+            let items: *const *const u8 = rd(this, 0x18);
+            let it = *items.add(i as usize);
+            if !it.is_null() {
+                let s: *mut u8 = rd(it, 0x20);
+                if !s.is_null() {
+                    let f: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(s, 0x48));
+                    f(s);
+                }
+            }
+            i += 1;
+        }
+    }
+}
+
+/// 0x0041eda0 (thiscall): constructor: field_04 = 0, vtable 0x442ae0, then init 0x41ed90.
+/// (The original's SEH frame only matters if the init throws.)
+pub unsafe extern "thiscall" fn ctor_41eda0(this: *mut u8) -> *mut u8 {
+    unsafe {
+        wr(this, 4, 0u32);
+        wr(this, 0, 0x0044_2ae0u32);
+        orig::thiscall0(0x0041_ed90, this);
+    }
+    this
+}
+
+/// Destructor shape shared by 0x409370 / 0x4093e0 / 0x40a830: vtable 0x443eb4, base
+/// cleanup 0x438195, then the root vtable 0x443334.
+unsafe fn dtor_443eb4(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_3eb4u32);
+        orig::thiscall0(0x0043_8195, this);
+        wr(this, 0, 0x0044_3334u32);
+    }
+    this as u32
+}
+/// 0x00409370 (thiscall): destructor (vtable 0x443eb4, cleanup 0x438195, base 0x443334).
+pub unsafe extern "thiscall" fn dtor_409370(this: *mut u8) -> u32 { unsafe { dtor_443eb4(this) } }
+/// 0x004093e0 (thiscall): destructor (vtable 0x443eb4, cleanup 0x438195, base 0x443334).
+pub unsafe extern "thiscall" fn dtor_4093e0(this: *mut u8) -> u32 { unsafe { dtor_443eb4(this) } }
+/// 0x0040a830 (thiscall): destructor (vtable 0x443eb4, cleanup 0x438195, base 0x443334).
+pub unsafe extern "thiscall" fn dtor_40a830(this: *mut u8) -> u32 { unsafe { dtor_443eb4(this) } }
+
+/// 0x00411340 (thiscall, ret 4): field_54 = a; picks field_50 for it:
+/// 1 and 4 -> 0x136, 2 -> 0x17c, 3 -> 0x14f.
+pub unsafe extern "thiscall" fn set_54_411340(this: *mut u8, a: i32) -> i32 {
+    unsafe {
+        wr(this, 0x54, a);
+        match a {
+            1 | 4 => wr(this, 0x50, 0x136u32),
+            2 => wr(this, 0x50, 0x17cu32),
+            3 => wr(this, 0x50, 0x14fu32),
+            _ => {}
+        }
+    }
+    a.wrapping_sub(1)
+}
+
+/// 0x0041fb00 (thiscall, ret 4): `field_7c = on; this->vfunc_c8(on ? 8 : field_54 ? 4 : 2)`
+/// (button look: pressed, checked or normal).
+pub unsafe extern "thiscall" fn set_pressed(this: *mut u8, on: u32) -> u32 {
+    unsafe {
+        let look = if on != 0 {
+            wr(this, 0x7c, 1u32);
+            8
+        } else {
+            wr(this, 0x7c, 0u32);
+            if rd::<u32>(this, 0x54) != 0 { 4 } else { 2 }
+        };
+        let f: unsafe extern "thiscall" fn(*mut u8, u32) -> u32 = transmute(vfn(this, 0xc8));
+        f(this, look)
+    }
+}
+
+/// 0x00419480 (thiscall): deletes every object in the array at +0x14 (data field_18, count
+/// field_1c), then empties it (SetSize(0, -1), called twice like the original).
+pub unsafe extern "thiscall" fn delete_array_14(this: *mut u8) -> u32 {
+    unsafe {
+        let mut i = 0;
+        while i < rd::<i32>(this, 0x1c) {
+            let data: *const *mut u8 = rd(this, 0x18);
+            let p = *data.add(i as usize);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            i += 1;
+        }
+        orig::thiscall2(0x0043_1e1c, this.add(0x14), 0, u32::MAX);
+        orig::thiscall2(0x0043_1e1c, this.add(0x14), 0, u32::MAX)
+    }
+}
+
+/// 0x004209b0 (thiscall, ret 8): address of pixel (x, y) in this bottom-up DIB
+/// (`bits + (height - y - 1) * pitch + x`, pitch from vfunc_34), or 0 when outside.
+pub unsafe extern "thiscall" fn pixel_addr(this: *mut u8, x: i32, y: i32) -> u32 {
+    unsafe {
+        let bmi: *const u8 = rd(this, 0x0c);
+        if x >= rd::<i32>(bmi, 4) || y >= rd::<i32>(bmi, 8) {
+            return 0;
+        }
+        let f: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(this, 0x34));
+        let pitch = f(this);
+        let bmi: *const u8 = rd(this, 0x0c);
+        let row = rd::<i32>(bmi, 8).wrapping_sub(y).wrapping_sub(1);
+        (row.wrapping_mul(pitch) as u32).wrapping_add(rd::<u32>(this, 0x10)).wrapping_add(x as u32)
+    }
+}
+
+/// 0x004041a0 (thiscall): turns the facing (field_7c, 0..7) one step toward the wanted facing
+/// (field_80) the short way round.
+pub unsafe extern "thiscall" fn turn_step(this: *mut u8) -> i32 {
+    unsafe {
+        let d: i32 = rd(this, 0x7c);
+        let t: i32 = rd(this, 0x80);
+        if t == d {
+            return t;
+        }
+        let diff = d - t;
+        if diff < -3 || (diff > 0 && diff <= 4) {
+            let n = d - 1;
+            wr(this, 0x7c, if n < 0 { 7 } else { n });
+            n
+        } else {
+            let n = (d + 1) % 8;
+            wr(this, 0x7c, n);
+            n
+        }
+    }
+}
+
+/// 0x0041d1b0 (thiscall, ret 4): takes its two child panes and two values from `p`
+/// (`p[1]`, `p[2]` into field_2f8 / field_2fc, setting their owner +0x24 to this;
+/// `p[3]`, `p[4]` into field_2f0 / field_2f4); 0 when p is null.
+pub unsafe extern "thiscall" fn attach_panes(this: *mut u8, p: *const u32) -> u32 {
+    unsafe {
+        if p.is_null() {
+            return 0;
+        }
+        for (i, f) in [(1, 0x2f8), (2, 0x2fc)] {
+            let c = *p.add(i) as *mut u8;
+            wr(this, f, c as u32);
+            if !c.is_null() {
+                wr(c, 0x24, this as u32);
+            }
+        }
+        wr(this, 0x2f0, *p.add(3));
+        wr(this, 0x2f4, *p.add(4));
+    }
+    1
+}
