@@ -7485,3 +7485,132 @@ pub unsafe extern "thiscall" fn run_panel_409d90(this: *mut u8) -> u32 {
         ok as u32
     }
 }
+
+// --- batch 55 --------------------------------------------------------------------------
+
+/// 0x00410e50 (thiscall): steps a falling-target animation: in state 3 shows frame 2 of
+/// the companion sprite (field_a0) and lifts it 2 px while the main sprite (field_04)
+/// drops 2 px; past y 580 it goes to state 6, deletes field_0c, marks the companion's
+/// rect dirty, tells the owner's listener (field_40 + 0xc8) and drops the companion from
+/// the scene. In other states it starts sound 0xb9 once and resets when it has stopped.
+pub unsafe extern "thiscall" fn fall_target_step(this: *mut u8) -> u32 {
+    unsafe {
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        if rd::<u32>(this, 0x38) == 3 {
+            show_frame(rd(this, 0xa0), 2);
+            let c: *mut u8 = rd(this, 0xa0);
+            let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(c, 0x98));
+            let cy = gy(c) - 2;
+            let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(c, 0x94));
+            let cx = gx(c);
+            move_sprite_to(rd(this, 0xa0), cx, cy);
+            let s: *mut u8 = rd(this, 4);
+            let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+            let x = gx(s);
+            let s: *mut u8 = rd(this, 4);
+            let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+            let y = gy(s) + 2;
+            move_sprite_to(rd(this, 4), x, y);
+            if y <= 0x244 {
+                return 0;
+            }
+            wr(this, 0x38, 6u32);
+            let p: *mut u8 = rd(this, 0x0c);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            wr(this, 0x0c, 0u32);
+            let mut rc = [0i32; 4];
+            let c: *mut u8 = rd(this, 0xa0);
+            let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(c, 0x30));
+            get(c, rc.as_mut_ptr());
+            let o: *const u8 = rd(this, 0x40);
+            mark_dirty(rd(o, 0x118), rc.as_mut_ptr(), 0);
+            let o: *mut u8 = rd(this, 0x40);
+            let l = o.add(0xc8);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+            f(l, 0, 4, rc.as_mut_ptr(), 0);
+            let o: *mut u8 = rd(this, 0x40);
+            return remove_sprite(o.add(0xd4), rd(this, 0xa0));
+        }
+        if rd::<u32>(this, 0x98) == 0 {
+            wr(this, 0x98, 1u32);
+            orig::thiscall2(0x0041_9030, rd(this, 0x3c), 0xb9, 0);
+        }
+        let mut st: u32 = 0;
+        orig::thiscall2(0x0041_9420, rd(this, 0x3c), 0xb9, &mut st as *mut u32 as u32);
+        if st != 1 {
+            wr(this, 0x2c, 2u32);
+            wr(this, 0x30, 0u32);
+            wr(this, 0x14, 6u32);
+            wr(this, 0x24, 1u32);
+            wr(this, 0x28, 1u32);
+            wr(this, 0x98, 0u32);
+            wr(this, 0x9c, 0u32);
+        }
+        0
+    }
+}
+
+/// 0x00412d80 (thiscall, ret 8): opens the full-screen popup over `parent`: keeps parent
+/// (field_44) and game `g` (field_40), makes its picture sprite (image 0x27 of the game's
+/// bank) centred above y 425 in field_64, and creates a WS_POPUP window covering the screen
+/// with cursor resource 0x68 (0x41bda0).
+pub unsafe extern "thiscall" fn open_popup_412d80(this: *mut u8, parent: u32, g: *const u8) -> u32 {
+    unsafe {
+        wr(this, 0x44, parent);
+        wr(this, 0x40, g as u32);
+        let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+        let s = if m.is_null() {
+            m
+        } else {
+            let g: *const u8 = rd(this, 0x40);
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+            f(m, 0, 0, 1, rd(g, 0xa8), 0x27, rd(g, 0x124))
+        };
+        wr(this, 0x64, s as u32);
+        orig::thiscall2(0x0041_80d0, s, 0, 0);
+        let s: *const u8 = rd(this, 0x64);
+        let fr: *const i32 = rd(s, 0x74);
+        let h = if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) };
+        let w = if fr.is_null() { 0 } else { *fr.add(3) - *fr.add(1) };
+        move_sprite_to(rd(this, 0x64), 0x140 - w / 2, 0x1a9 - h);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let load: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3a44));
+        let cur = load(rd(state(), 8), 0x68);
+        let metric: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_3a00));
+        let cy = metric(1);
+        let cx = metric(0);
+        let rc: [i32; 4] = [0, 0, cx, cy];
+        let reg: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(0x0043_435eusize);
+        let cls = reg(3, cur, 0, 0);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, u32, *const i32, u32, u32, u32) -> u32 = transmute(0x0041_bda0usize);
+        create(this, 0, cls, 0x0044_b334, 0x8000_0000, rc.as_ptr(), parent, 0, 0)
+    }
+}
+
+/// 0x0040a3d0 (thiscall): loads the saved settings from the "Settings" profile section:
+/// Name into +0x198, the Options bits into +0x19c/+0x1a0/+0x1a4, the hunting area from
+/// "Weapon" (1 ??? 0x16, 2 ??? 7, else 0x15) into +0x1a8 and the map picture id from "Map"
+/// (1 ??? 0x8d, 2 ??? 0xaa, 3 ??? 0x8b, else 0xab) into field_20.
+pub unsafe extern "thiscall" fn load_settings(this: *mut u8) {
+    unsafe {
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let app: *mut u8 = rd(state(), 4);
+        let get_int = |entry: u32| orig::thiscall3(0x0043_c7ff, app, 0x0044_b220, entry, 0);
+        let area = get_int(0x0044_b22c);
+        let opts = get_int(0x0044_b218);
+        let map = get_int(0x0044_b214);
+        let mut tmp: u32 = 0;
+        let get_str: unsafe extern "thiscall" fn(*mut u8, *mut u32, u32, u32, u32) -> *mut u32 = transmute(0x0043_c86busize);
+        let s = get_str(app, &mut tmp, 0x0044_b220, 0x0044_b1fc, 0x0044_b204);
+        orig::thiscall1(0x0043_6286, this.add(0x198), s as u32);
+        orig::thiscall0(0x0043_61d2, &mut tmp as *mut u32 as *mut u8);
+        wr(this, 0x19c, opts & 1);
+        wr(this, 0x1a0, opts & 2);
+        wr(this, 0x1a4, opts & 4);
+        wr(this, 0x1a8, match area { 1 => 0x16u32, 2 => 7, _ => 0x15 });
+        wr(this, 0x20, match map { 1 => 0x8du32, 2 => 0xaa, 3 => 0x8b, _ => 0xab });
+    }
+}

@@ -134,7 +134,7 @@ address,size,status,name,notes
 0x00409ff0,152,ported,open_409ff0,(thiscall): leaves the current screen (0x40c920) and opens the panel at
 0x0040a090,36,ported,destroy_7c,(thiscall): `field_7c->fn_435daa(0); delete field_7c; field_7c = 0`
 0x0040a0c0,783,todo,,
-0x0040a3d0,357,todo,,
+0x0040a3d0,357,ported,load_settings,"(thiscall): loads the saved settings from the ""Settings"" profile section"
 0x0040a540,209,ported,save_settings,"(thiscall): saves the hunt options to the registry section ""Settings"""
 0x0040a620,93,ported,open_help,(thiscall): opens the help file: restores the saved state (field_1c =
 0x0040a680,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4415d8 (MFC GetRuntimeClass).
@@ -271,7 +271,7 @@ address,size,status,name,notes
 0x00410ae0,347,ported,deer_down_step,(thiscall): the deer-down step: the first time (field_30 != 4) drops a
 0x00410c40,298,ported,jiggle_410c40,"(thiscall): scope jiggle step, every 6 ticks."
 0x00410d70,209,ported,fall_step,"(thiscall): one step of a falling animation: refreshes (vfunc_30), keeps the"
-0x00410e50,349,todo,,
+0x00410e50,349,ported,fall_target_step,(thiscall): steps a falling-target animation: in state 3 shows frame 2 of
 0x00410fb0,469,todo,,
 0x00411190,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441d58 (MFC GetRuntimeClass).
 0x004111a0,253,ported,ctor_camera,"(thiscall, ret 8): view camera constructor: base 0x41f2c0, vtable 0x441db8,"
@@ -306,7 +306,7 @@ address,size,status,name,notes
 0x00412cb0,30,ported,sdd_00412cb0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x412cd0,"
 0x00412cd0,79,ported,dtor_412cd0,"(thiscall): destructor: vtable 0x441fd8, cleanup 0x412d20, base 0x41bd90."
 0x00412d20,94,ported,delete_parts_412d20,"(thiscall): deletes the objects at fields 48, 54, 58, 64, 68."
-0x00412d80,351,todo,,
+0x00412d80,351,ported,open_popup_412d80,"(thiscall, ret 8): opens the full-screen popup over `parent`: keeps parent"
 0x00412ee0,1151,todo,,
 0x00413360,1792,todo,,
 0x00413a61,95,junk,,not a function start (analysis leftover)
