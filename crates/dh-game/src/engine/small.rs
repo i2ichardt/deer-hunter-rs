@@ -6120,3 +6120,81 @@ pub unsafe extern "thiscall" fn run_panel_409ef0(this: *mut u8) -> u32 {
         0
     }
 }
+
+// --- batch 43 --------------------------------------------------------------------------
+
+/// 0x004111a0 (thiscall, ret 8): view camera constructor: base 0x41f2c0, vtable 0x441db8,
+/// owner `a` and view `b` in field_24/28, screen size vector +0x30 = (1280, 400) and its
+/// projection constants (100, 1, 1000, 0.2, 1/9, 800/9; 0xa00, 0x320, 0x136, 0x30c).
+pub unsafe extern "thiscall" fn ctor_camera(this: *mut u8, a: u32, b: u32) -> *mut u8 {
+    unsafe {
+        orig::thiscall0(0x0041_f2c0, this);
+        ctor_vector(this.add(0x30), 0x0044_1560);
+        wr(this, 0, 0x0044_1db8u32);
+        wr(this, 0x24, a);
+        wr(this, 0x28, b);
+        wr(this, 0x38, 0x4094_0000_0000_0000u64);
+        wr(this, 0x40, 0x4079_0000_0000_0000u64);
+        wr(this, 0x58, 0x4059_0000_0000_0000u64);
+        wr(this, 0x60, 0x3ff0_0000_0000_0000u64);
+        wr(this, 0x68, 0x408f_4000_0000_0000u64);
+        wr(this, 0x70, 0x3fc9_9999_9999_999au64);
+        wr(this, 0x80, 0x3fbc_71c7_1c71_c71cu64);
+        wr(this, 0x88, 0x4056_38e3_8e38_e38eu64);
+        wr(this, 0x48, 0xa00u32);
+        wr(this, 0x4c, 0x320u32);
+        wr(this, 0x50, 0x136u32);
+        wr(this, 0x98, 0x30cu32);
+        wr(this, 0x1c, 0u32);
+        wr(this, 0x18, 0u32);
+    }
+    this
+}
+
+/// 0x00421230 (thiscall): size of the "data" chunk of the in-memory WAVE file (bytes at
+/// field_10, length field_14), opened through an mmio reader (0x421500 with a 'MEM '
+/// MMIOINFO); 0 without data. The locals keep the shipped frame layout, since the second
+/// mmioDescend is given a parent pointer 4 bytes before the RIFF chunk record.
+pub unsafe extern "thiscall" fn wave_data_size(this: *mut u8) -> u32 {
+    unsafe {
+        let data: u32 = rd(this, 0x10);
+        if data == 0 {
+            return 0;
+        }
+        // frame from esp+8: reader object at 0, RIFF chunk at 8, data chunk at 0x1c,
+        // MMIOINFO at 0x30
+        let mut f = [0u32; 30];
+        let b = f.as_mut_ptr() as *mut u8;
+        let mi = b.add(0x30);
+        wr(mi, 4, 0x204d_454du32);
+        wr(mi, 0x18, data);
+        wr(mi, 0x14, rd::<u32>(this, 0x14));
+        wr(mi, 0x30, 0u32);
+        orig::thiscall0(0x0041_e140, b);
+        wr(b, 0, 0x0044_3198u32);
+        orig::thiscall1(0x0042_1500, b, mi as u32);
+        let descend: unsafe extern "system" fn(u32, *mut u8, *mut u8, u32) -> u32 = transmute(orig::import(0x0045_3aa8));
+        wr(b, 0x10, 0x4556_4157u32);
+        descend(rd(b, 4), b.add(8), core::ptr::null_mut(), 0x20);
+        wr(b, 0x1c, 0x6174_6164u32);
+        descend(rd(b, 4), b.add(0x1c), b.add(4), 0x10);
+        let n: u32 = rd(b, 0x20);
+        orig::thiscall0(0x0042_0f30, b);
+        n
+    }
+}
+
+/// 0x00402890 (thiscall): screen destructor: vtable 0x441320, deletes the owned
+/// controls at +0x8c..+0xa8 and +0xb0..+0xb8, then the screen base (`dtor_41a4a0`).
+pub unsafe extern "thiscall" fn dtor_402890(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_1320u32);
+        for o in [0x8c, 0x90, 0x94, 0x98, 0x9c, 0xa0, 0xa4, 0xa8, 0xb0, 0xb4, 0xb8] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        dtor_41a4a0(this)
+    }
+}
