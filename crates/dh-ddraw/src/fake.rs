@@ -1430,9 +1430,6 @@ fn present(src: *mut Surface) {
         let s = &*src;
         let pal = if front.is_null() { s.palette as *const Palette } else { (*front).palette as *const Palette };
         let quads = palette_rgbquads(pal);
-        if crate::settings::rtx_vsr() && present_vsr(hwnd, s, &quads, k) {
-            return;
-        }
         if k == 1 {
             let mut bmi: Bmi = core::mem::zeroed();
             bmi.c = quads;
@@ -1459,6 +1456,8 @@ fn present(src: *mut Surface) {
         let (fw, fh) = (s.width as usize * k, s.height as usize * k);
         let mut frame = FRAME.lock().unwrap();
         frame.resize(fw * fh, 0);
+        let mut base_buf = BASE.lock().unwrap();
+        let base = if vsr_base(s, &pal32, k, &mut base_buf) { Some(&base_buf[..]) } else { None };
         let _hd_guard = hd_lock();
         let hd = s.hd.as_deref().filter(|h| h.len() >= fw * fh);
         for y in 0..fh {
@@ -1469,14 +1468,27 @@ fn present(src: *mut Surface) {
                     let hrow = &hd[y * fw..(y + 1) * fw];
                     for x in 0..fw {
                         let v = hrow[x];
-                        row[x] = if v >> 24 == 0xFF { v & 0xFF_FFFF } else { pal32[low[x / k] as usize] };
+                        row[x] = if v >> 24 == 0xFF {
+                            v & 0xFF_FFFF
+                        } else if let Some(b) = base {
+                            b[y * fw + x] & 0xFF_FFFF
+                        } else {
+                            pal32[low[x / k] as usize]
+                        };
                     }
                 }
-                None => {
-                    for x in 0..fw {
-                        row[x] = pal32[low[x / k] as usize];
+                None => match base {
+                    Some(b) => {
+                        for x in 0..fw {
+                            row[x] = b[y * fw + x] & 0xFF_FFFF;
+                        }
                     }
-                }
+                    None => {
+                        for x in 0..fw {
+                            row[x] = pal32[low[x / k] as usize];
+                        }
+                    }
+                },
             }
         }
         let mut bmi: BITMAPINFOHEADER = core::mem::zeroed();
@@ -1496,42 +1508,26 @@ fn present(src: *mut Surface) {
     }
 }
 
-/// RTX Video Super Resolution: the 640x480 frame (HD art point-sampled where there is
-/// some) goes to the GPU, which scales it to the window. False if it is not available.
-unsafe fn present_vsr(hwnd: HWND, s: &Surface, quads: &[RGBQUAD; 256], k: usize) -> bool {
+/// RTX Video Super Resolution: the 640x480 frame goes to the GPU, which scales it k
+/// times into BASE. False if it is off or not available.
+fn vsr_base(s: &Surface, pal32: &[u32; 256], k: usize, base: &mut Vec<u32>) -> bool {
+    if !crate::settings::rtx_vsr() {
+        return false;
+    }
     let (w, h) = (s.width as usize, s.height as usize);
     let mut small = SMALL.lock().unwrap();
     small.resize(w * h, 0);
-    {
-        let _hd_guard = hd_lock();
-        let hd = s.hd.as_deref().filter(|v| v.len() >= w * k * h * k);
-        for y in 0..h {
-            let low = unsafe { core::slice::from_raw_parts(s.bits.add(y * s.pitch as usize), w) };
-            for x in 0..w {
-                let v = hd.map_or(0, |v| v[(y * k) * (w * k) + x * k]);
-                small[y * w + x] = if v >> 24 == 0xFF {
-                    v & 0xFF_FFFF
-                } else {
-                    let q = quads[low[x] as usize];
-                    (q.rgbRed as u32) << 16 | (q.rgbGreen as u32) << 8 | q.rgbBlue as u32
-                };
-            }
+    for y in 0..h {
+        let low = unsafe { core::slice::from_raw_parts(s.bits.add(y * s.pitch as usize), w) };
+        for x in 0..w {
+            small[y * w + x] = pal32[low[x] as usize];
         }
     }
-    if !crate::vsr::present(hwnd as _, &small, w as u32, h as u32) {
-        return false;
-    }
-    if k > 1 && is_main_thread() {
-        unsafe {
-            let dc = GetDC(hwnd);
-            draw_native_controls_scaled(hwnd, dc, k as i32);
-            ReleaseDC(hwnd, dc);
-        }
-    }
-    true
+    base.resize(w * k * h * k, 0);
+    crate::vsr::upscale(&small, w as u32, h as u32, (w * k) as u32, (h * k) as u32, base)
 }
-
 static SMALL: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+static BASE: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 static FRAME: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 fn is_main_thread() -> bool {

@@ -33,7 +33,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parent.parent
 API = os.environ.get("XAI_API_BASE", "https://api.x.ai/v1")
@@ -121,7 +121,10 @@ def make(name, src, dst, sprite, a):
     else:
         cw, ch = w, round(w / rw)
     ox, oy = (cw - w) // 2, (ch - h) // 2
-    ref = Image.new("RGB", (cw, ch), KEY_RGB if sprite else (0, 0, 0))
+    # Sprites sit on magenta; pictures and cards on a blurred stretch of themselves, so
+    # no black bars come back in the padding.
+    ref = (Image.new("RGB", (cw, ch), KEY_RGB) if sprite
+           else orig.convert("RGB").resize((cw, ch)).filter(ImageFilter.GaussianBlur(8)))
     ref.paste(orig, (ox, oy), orig if sprite else None)
     scale = max(1, 1024 // max(cw, ch))
     ref = ref.resize((cw * scale, ch * scale), Image.LANCZOS)
