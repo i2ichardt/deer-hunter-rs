@@ -1,4 +1,4 @@
-﻿//! Mouse, coordinate and safety glue for windowed mode.
+//! Mouse, coordinate and safety glue for windowed mode.
 //!
 //! The game was written for fullscreen, where its window sits at the screen's top-left and
 //! screen coordinates double as drawing coordinates (it draws dialogs at their

@@ -1,4 +1,4 @@
-﻿"""Extracts the game's full pictures (splash, menu backgrounds, hunt panoramas, ground)
+"""Extracts the game's full pictures (splash, menu backgrounds, hunt panoramas, ground)
 from DEERHUNT.EXE and the art DLLs.
 
     python tools/extract_pictures.py

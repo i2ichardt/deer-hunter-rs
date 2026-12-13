@@ -1,4 +1,4 @@
-﻿"""Make HD sprite art with an AI upscaler.
+"""Make HD sprite art with an AI upscaler.
 
 Reads the sprites exported by dh-sprites (orig/sprites/<DLL>/<NAME>.png), upscales
 them 4x with realesrgan-ncnn-vulkan and writes mods/packs/AI Upscale/<DLL>/hd/<NAME>.png.

@@ -1,4 +1,4 @@
-﻿//! dh-sprites: read the game's SPRITEMAP art.
+//! dh-sprites: read the game's SPRITEMAP art.
 //!
 //! Every art DLL (DEER, CTRLS, MAP1-4) holds one SPRITEMAP resource: a sprite table, a
 //! 256-colour palette and the raw 8-bit pixels of every sprite. At load time the game

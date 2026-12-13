@@ -1,4 +1,4 @@
-﻿[package]
+[package]
 name = "dh-ddraw"
 edition.workspace = true
 version.workspace = true

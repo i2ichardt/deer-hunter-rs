@@ -1,4 +1,4 @@
-﻿//! Custom hit areas from mask images (docs/HITS.md).
+//! Custom hit areas from mask images (docs/HITS.md).
 //!
 //! `<mods>/<DLL>/hit/<SPRITE>.png`, any size (stretched over the sprite):
 //! transparent = not part of the object, red (255,0,0) = a deer's kill zone, any other

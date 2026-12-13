@@ -1,4 +1,4 @@
-﻿"""Turns the game's WinHelp file (DEERHUNT.HLP) into one web page, since Windows 10 and
+"""Turns the game's WinHelp file (DEERHUNT.HLP) into one web page, since Windows 10 and
 11 can no longer show .HLP files.
 
     python tools/hlp2html.py

@@ -1,4 +1,4 @@
-﻿//! Mod settings: a small window (F9 in the game) and mods/settings.ini.
+//! Mod settings: a small window (F9 in the game) and mods/settings.ini.
 //!
 //! Scroll speed: the hunt view scrolls when the mouse is near a screen edge (0x406980,
 //! ported here). The original moves up to 16 pixels a tick sideways and 8 up or down;

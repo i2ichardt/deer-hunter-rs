@@ -1,4 +1,4 @@
-﻿//! `ddraw.dll` proxy: the way Rust code gets into the original game.
+//! `ddraw.dll` proxy: the way Rust code gets into the original game.
 //!
 //! DEERHUNT.EXE imports only `DirectDrawCreate` from DDRAW.dll. Windows loads a
 //! `ddraw.dll` from the game's own folder before the system one, so this DLL is loaded

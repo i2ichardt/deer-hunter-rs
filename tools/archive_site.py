@@ -1,4 +1,4 @@
-﻿"""Saves the Wayback Machine copy of the old Sunstorm Interactive website (the game's
+"""Saves the Wayback Machine copy of the old Sunstorm Interactive website (the game's
 publisher) to orig/website, for the in-game help to open offline.
 
     python tools/archive_site.py [--start URL] [--max 400]

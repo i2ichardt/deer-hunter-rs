@@ -1,4 +1,4 @@
-﻿//! Our own DirectDraw, implemented in Rust.
+//! Our own DirectDraw, implemented in Rust.
 //!
 //! Instead of handing the game the system's DirectDraw (which on Windows 11 forces an
 //! exclusive 8-bit fullscreen mode through a compatibility shim), the game gets objects

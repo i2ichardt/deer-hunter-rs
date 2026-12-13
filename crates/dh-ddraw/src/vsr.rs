@@ -1,4 +1,4 @@
-﻿//! NVIDIA RTX Video Super Resolution for the whole screen (F9 setting).
+//! NVIDIA RTX Video Super Resolution for the whole screen (F9 setting).
 //!
 //! The game's 640x480 frame goes through the Direct3D 11 video processor, scaled to the
 //! window size, with NVIDIA's super resolution extension switched on. The result is read

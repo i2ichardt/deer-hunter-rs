@@ -1,4 +1,4 @@
-﻿"""AI-upscales the pictures the game builds itself (backgrounds, the hunt panorama).
+"""AI-upscales the pictures the game builds itself (backgrounds, the hunt panorama).
 
 Run the game once with `tools/run.ps1 -Scale 2 -Dump` to write them to
 orig/dump/textures, then:

@@ -1,4 +1,4 @@
-﻿//! Replacement art: sprites from PNG files override the game's SPRITEMAP sprites.
+//! Replacement art: sprites from PNG files override the game's SPRITEMAP sprites.
 //!
 //! The game reads each art DLL's SPRITEMAP with FindResourceA / LoadResource /
 //! LockResource. Those imports are patched: when a SPRITEMAP is locked we hand the game

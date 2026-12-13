@@ -1,4 +1,4 @@
-﻿"""Makes new art for the game with Grok Imagine (xAI), instead of upscaling the old art.
+"""Makes new art for the game with Grok Imagine (xAI), instead of upscaling the old art.
 
 Each original picture is sent as a reference with a prompt asking for a new, detailed
 version with the same subject, pose and framing on a flat magenta background. The
