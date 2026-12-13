@@ -9,3 +9,9 @@ pub unsafe fn rand() -> i32 {
     let f: extern "C" fn() -> i32 = unsafe { core::mem::transmute(0x0042_2780usize) };
     f()
 }
+
+/// Calls an original `thiscall` function that takes no stack arguments.
+pub unsafe fn thiscall0(addr: u32, this: *mut u8) -> u32 {
+    let f: unsafe extern "thiscall" fn(*mut u8) -> u32 = unsafe { core::mem::transmute(addr as usize) };
+    unsafe { f(this) }
+}

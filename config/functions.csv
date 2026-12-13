@@ -1,8 +1,8 @@
 address,size,status,name,notes
-0x00401000,6,todo,,
+0x00401000,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441000 (MFC GetRuntimeClass).
 0x00401010,40,todo,,
-0x00401040,3,todo,,
-0x00401050,1,todo,,
+0x00401040,3,inline,,too small to hook (under 5 bytes): ret 4
+0x00401050,1,inline,,too small to hook (under 5 bytes): ret 
 0x00401060,30,todo,,
 0x00401080,119,todo,,
 0x00401100,16,todo,,
@@ -10,10 +10,10 @@ address,size,status,name,notes
 0x00401130,10,todo,,
 0x00401140,211,todo,,
 0x00401220,16,todo,,
-0x00401230,5,todo,,
+0x00401230,5,thunk,,jmp 0x43c3e5
 0x00401240,16,todo,,
 0x00401250,37,todo,,
-0x00401280,6,todo,,
+0x00401280,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4410f8 (MFC GetRuntimeClass).
 0x00401290,193,todo,,
 0x00401360,30,todo,,
 0x00401380,116,todo,,
@@ -26,7 +26,7 @@ address,size,status,name,notes
 0x00401970,276,todo,,
 0x00401a90,483,todo,,
 0x00401c80,98,todo,,
-0x00401cf0,6,todo,,
+0x00401cf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441158 (MFC GetRuntimeClass).
 0x00401d00,916,todo,,
 0x004020a0,30,todo,,
 0x004020c0,284,todo,,
@@ -34,7 +34,7 @@ address,size,status,name,notes
 0x004022b0,503,todo,,
 0x004024b0,13,todo,,
 0x004024c0,13,todo,,
-0x004024d0,6,todo,,
+0x004024d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441240 (MFC GetRuntimeClass).
 0x004024e0,55,todo,,
 0x00402520,30,todo,,
 0x00402540,102,todo,,
@@ -49,12 +49,12 @@ address,size,status,name,notes
 0x004029a0,291,todo,,
 0x00402ad0,1761,todo,,
 0x004031c0,400,todo,,
-0x00403440,6,todo,,
+0x00403440,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4413f0 (MFC GetRuntimeClass).
 0x00403450,444,todo,,
 0x00403610,105,todo,,
 0x00403680,30,todo,,
 0x004036a0,32,todo,,
-0x004036c0,11,todo,,
+0x004036c0,11,ported,destructor (vtable reset),"`*this = vtable 0x441548`, then the base destructor at 0x420f30."
 0x004036d0,30,todo,,
 0x004036f0,120,todo,,
 0x00403770,30,todo,,
@@ -64,17 +64,17 @@ address,size,status,name,notes
 0x004038d0,728,todo,,
 0x00403bb0,533,todo,,
 0x00403dd0,627,todo,,
-0x00404043,1,todo,,
-0x00404044,1,todo,,
+0x00404043,1,junk,,not a function start (analysis leftover)
+0x00404044,1,junk,,not a function start (analysis leftover)
 0x00404045,9,todo,,
-0x00404064,1,todo,,
-0x00404065,1,todo,,
+0x00404064,1,junk,,not a function start (analysis leftover)
+0x00404065,1,junk,,not a function start (analysis leftover)
 0x00404066,8,todo,,
-0x0040406e,1,todo,,
-0x0040406f,5,todo,,
-0x00404074,1,todo,,
-0x00404075,4,todo,,
-0x00404079,10,todo,,
+0x0040406e,1,junk,,not a function start (analysis leftover)
+0x0040406f,5,junk,,not a function start (analysis leftover)
+0x00404074,1,junk,,not a function start (analysis leftover)
+0x00404075,4,junk,,not a function start (analysis leftover)
+0x00404079,10,junk,,not a function start (analysis leftover)
 0x004041a0,71,todo,,
 0x004041f0,509,todo,,
 0x004043f0,238,todo,,
@@ -99,14 +99,14 @@ address,size,status,name,notes
 0x00405c80,54,todo,,
 0x00405cc0,296,todo,,
 0x00405df0,35,todo,,
-0x00405e20,6,todo,,
+0x00405e20,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441578 (MFC GetRuntimeClass).
 0x00405e30,522,todo,,
 0x00406040,30,todo,,
 0x00406060,188,todo,,
 0x00406120,409,todo,,
 0x004062c0,50,todo,,
 0x00406410,1268,todo,,
-0x00406905,27,todo,,
+0x00406905,27,junk,,not a function start (analysis leftover)
 0x00406920,87,todo,,
 0x00406980,335,todo,,
 0x00406ad0,128,todo,,
@@ -123,7 +123,7 @@ address,size,status,name,notes
 0x00408d50,616,todo,,
 0x00408fe0,16,todo,,
 0x00409320,32,todo,,
-0x00409340,7,todo,,
+0x00409340,7,ported,destructor (vtable reset),`*this = vtable 0x443334` (base class destructor body).
 0x00409350,30,todo,,
 0x00409370,70,todo,,
 0x004093c0,30,todo,,
@@ -137,29 +137,29 @@ address,size,status,name,notes
 0x0040a3d0,357,todo,,
 0x0040a540,209,todo,,
 0x0040a620,93,todo,,
-0x0040a680,6,todo,,
+0x0040a680,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4415d8 (MFC GetRuntimeClass).
 0x0040a690,25,todo,,
 0x0040a6b0,30,todo,,
-0x0040a6d0,11,todo,,
+0x0040a6d0,11,ported,destructor (vtable reset),"`*this = vtable 0x4415f0`, then the base destructor at 0x41f0d0."
 0x0040a6e0,202,todo,,
 0x0040a7b0,66,todo,,
 0x0040a800,26,todo,,
-0x0040a820,5,todo,,
+0x0040a820,5,thunk,,jmp 0x433f5a
 0x0040a830,70,todo,,
 0x0040a880,95,todo,,
 0x0040a8e0,30,todo,,
 0x0040a900,108,todo,,
 0x0040a970,300,todo,,
-0x0040aaa0,8,todo,,
+0x0040aaa0,8,ported,returns 1,returns 1; ignores its 3 stack argument(s) (callee pops 12 bytes; `this` unused).
 0x0040aab0,146,todo,,
-0x0040ab50,6,todo,,
+0x0040ab50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441788 (MFC GetRuntimeClass).
 0x0040ab60,235,todo,,
 0x0040ac50,30,todo,,
 0x0040ac70,104,todo,,
 0x0040ace0,198,todo,,
 0x0040adb0,699,todo,,
-0x0040b070,8,todo,,
-0x0040b080,8,todo,,
+0x0040b070,8,ported,field +0xb4 += 10,`this->field_b4 += 10`.
+0x0040b080,8,ported,field +0xb8 += 10,`this->field_b8 += 10`.
 0x0040b090,140,todo,,
 0x0040b120,72,todo,,
 0x0040b170,163,todo,,
@@ -174,8 +174,8 @@ address,size,status,name,notes
 0x0040b5e0,18,todo,,
 0x0040b600,18,todo,,
 0x0040b620,18,todo,,
-0x0040b640,7,todo,,
-0x0040b650,6,todo,,
+0x0040b640,7,ported,getter +0x90,returns `this->field_90` (getter).
+0x0040b650,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4417d8 (MFC GetRuntimeClass).
 0x0040b660,217,todo,,
 0x0040b740,16,todo,,
 0x0040b750,30,todo,,
@@ -189,7 +189,7 @@ address,size,status,name,notes
 0x0040b9b0,22,todo,,
 0x0040b9d0,19,todo,,
 0x0040b9f0,30,todo,,
-0x0040ba10,11,todo,,
+0x0040ba10,11,ported,destructor (vtable reset),"`*this = vtable 0x4418c8`, then the base destructor at 0x41f3a0."
 0x0040ba20,470,todo,,
 0x0040bc00,20,todo,,
 0x0040bc20,564,todo,,
@@ -204,16 +204,16 @@ address,size,status,name,notes
 0x0040c600,80,todo,,
 0x0040c650,87,todo,,
 0x0040c6b0,32,todo,,
-0x0040c6d0,6,todo,,
+0x0040c6d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4418e0 (MFC GetRuntimeClass).
 0x0040c6e0,174,todo,,
 0x0040c790,30,todo,,
 0x0040c7b0,137,todo,,
 0x0040c840,45,todo,,
-0x0040c870,8,todo,,
+0x0040c870,8,ported,field +0x2c = 3,`this->field_2c = 3`.
 0x0040c880,157,todo,,
-0x0040c920,1,todo,,
+0x0040c920,1,inline,,too small to hook (under 5 bytes): ret 
 0x0040c930,204,todo,,
-0x0040ca00,6,todo,,
+0x0040ca00,6,ported,returns 1,returns 1.
 0x0040ca10,233,todo,,
 0x0040cb00,30,todo,,
 0x0040cb20,266,todo,,
@@ -229,22 +229,22 @@ address,size,status,name,notes
 0x0040d7e0,413,todo,,
 0x0040d980,694,todo,,
 0x0040dc40,2340,todo,,
-0x0040e565,107,todo,,
+0x0040e565,107,junk,,not a function start (analysis leftover)
 0x0040e5d0,207,todo,,
 0x0040e6a0,11,todo,,
 0x0040e6b0,748,todo,,
 0x0040e9a0,125,todo,,
 0x0040ea20,188,todo,,
-0x0040eae0,6,todo,,
-0x0040eaf0,6,todo,,
+0x0040eae0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b10 (MFC GetRuntimeClass).
+0x0040eaf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b28 (MFC GetRuntimeClass).
 0x0040eb00,291,todo,,
 0x0040ec30,129,todo,,
 0x0040ecc0,30,todo,,
 0x0040ece0,176,todo,,
 0x0040ed90,384,todo,,
-0x0040ef11,255,todo,,
+0x0040ef11,255,junk,,not a function start (analysis leftover)
 0x0040f010,819,todo,,
-0x0040f350,6,todo,,
+0x0040f350,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441c10 (MFC GetRuntimeClass).
 0x0040f360,71,todo,,
 0x0040f3b0,30,todo,,
 0x0040f3d0,79,todo,,
@@ -261,7 +261,7 @@ address,size,status,name,notes
 0x00410580,126,todo,,
 0x00410600,51,todo,,
 0x00410640,98,todo,,
-0x004106b0,6,todo,,
+0x004106b0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441d00 (MFC GetRuntimeClass).
 0x004106c0,190,todo,,
 0x00410780,30,todo,,
 0x004107a0,116,todo,,
@@ -273,14 +273,14 @@ address,size,status,name,notes
 0x00410d70,209,todo,,
 0x00410e50,349,todo,,
 0x00410fb0,469,todo,,
-0x00411190,6,todo,,
+0x00411190,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441d58 (MFC GetRuntimeClass).
 0x004111a0,253,todo,,
 0x004112a0,30,todo,,
 0x004112c0,115,todo,,
 0x00411340,68,todo,,
 0x00411390,980,todo,,
 0x00411770,213,todo,,
-0x00411850,6,todo,,
+0x00411850,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e18 (MFC GetRuntimeClass).
 0x00411860,192,todo,,
 0x00411920,30,todo,,
 0x00411940,116,todo,,
@@ -292,15 +292,15 @@ address,size,status,name,notes
 0x00411e90,365,todo,,
 0x00412000,504,todo,,
 0x00412200,405,todo,,
-0x004123a0,6,todo,,
+0x004123a0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441e70 (MFC GetRuntimeClass).
 0x004123b0,291,todo,,
 0x004124e0,129,todo,,
 0x00412570,30,todo,,
 0x00412590,176,todo,,
 0x00412640,412,todo,,
-0x004127dd,243,todo,,
+0x004127dd,243,junk,,not a function start (analysis leftover)
 0x004128d0,862,todo,,
-0x00412c30,6,todo,,
+0x00412c30,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441f58 (MFC GetRuntimeClass).
 0x00412c40,30,todo,,
 0x00412c60,73,todo,,
 0x00412cb0,30,todo,,
@@ -309,33 +309,33 @@ address,size,status,name,notes
 0x00412d80,351,todo,,
 0x00412ee0,1151,todo,,
 0x00413360,1792,todo,,
-0x00413a61,95,todo,,
+0x00413a61,95,junk,,not a function start (analysis leftover)
 0x00413ac0,147,todo,,
 0x00413b60,11,todo,,
 0x00413b70,1331,todo,,
 0x004140b0,113,todo,,
 0x00414130,177,todo,,
-0x004141f0,6,todo,,
+0x004141f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4420a0 (MFC GetRuntimeClass).
 0x00414200,34,todo,,
 0x00414230,73,todo,,
 0x00414280,30,todo,,
 0x004142a0,107,todo,,
 0x00414310,564,todo,,
-0x00414544,9,todo,,
+0x00414544,9,junk,,not a function start (analysis leftover)
 0x004145f0,469,todo,,
 0x004147d0,61,todo,,
 0x00414810,331,todo,,
 0x00414960,1253,todo,,
-0x00414e45,751,todo,,
+0x00414e45,751,junk,,not a function start (analysis leftover)
 0x00415150,246,todo,,
-0x00415246,255,todo,,
+0x00415246,255,junk,,not a function start (analysis leftover)
 0x00415345,16,todo,,
-0x00415355,723,todo,,
+0x00415355,723,junk,,not a function start (analysis leftover)
 0x00415630,555,todo,,
 0x00415860,453,todo,,
 0x00415a30,157,todo,,
 0x00415ad0,51,todo,,
-0x00415b10,6,todo,,
+0x00415b10,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442180 (MFC GetRuntimeClass).
 0x00415b20,30,todo,,
 0x00415b40,102,todo,,
 0x00415bb0,136,todo,,
@@ -343,7 +343,7 @@ address,size,status,name,notes
 0x00415cc0,227,todo,,
 0x00415db0,144,todo,,
 0x00415e40,40,todo,,
-0x00415e70,6,todo,,
+0x00415e70,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442260 (MFC GetRuntimeClass).
 0x00415e80,102,todo,,
 0x00415ef0,30,todo,,
 0x00415f10,97,todo,,
@@ -352,7 +352,7 @@ address,size,status,name,notes
 0x00416190,120,todo,,
 0x00416210,2835,todo,,
 0x00416d30,87,todo,,
-0x00416d90,6,todo,,
+0x00416d90,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x44b538 (MFC GetRuntimeClass).
 0x00416da0,32,todo,,
 0x00416dc0,79,todo,,
 0x00416e10,30,todo,,
@@ -362,7 +362,7 @@ address,size,status,name,notes
 0x00416ec0,210,todo,,
 0x00416fa0,115,todo,,
 0x00417020,31,todo,,
-0x00417040,6,todo,,
+0x00417040,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4422b8 (MFC GetRuntimeClass).
 0x00417050,107,todo,,
 0x004170c0,30,todo,,
 0x004170e0,112,todo,,
@@ -374,24 +374,24 @@ address,size,status,name,notes
 0x004173d0,977,todo,,
 0x004177b0,25,todo,,
 0x004177d0,159,todo,,
-0x0041786f,1,todo,,
-0x00417870,4,todo,,
-0x00417880,7,todo,,
-0x00417890,7,todo,,
+0x0041786f,1,junk,,not a function start (analysis leftover)
+0x00417870,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 4]; ret "
+0x00417880,7,ported,getter +0xc->+4,returns `this->field_c->field_4`.
+0x00417890,7,ported,getter +0xc->+8,returns `this->field_c->field_8`.
 0x004178a0,12,todo,,
-0x004178b0,10,todo,,
-0x004178c0,4,todo,,
-0x004178d0,4,todo,,
-0x004178e0,4,todo,,
+0x004178b0,10,ported,setter +0x18,`this->field_18 = v` (setter).
+0x004178c0,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 0x1c]; ret "
+0x004178d0,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 0x20]; ret "
+0x004178e0,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 0x24]; ret "
 0x004178f0,18,todo,,
 0x00417910,30,todo,,
 0x00417930,30,todo,,
-0x00417950,6,todo,,
+0x00417950,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442388 (MFC GetRuntimeClass).
 0x00417960,136,todo,,
 0x004179f0,119,todo,,
 0x00417a70,30,todo,,
-0x00417a90,5,todo,,
-0x00417aa0,5,todo,,
+0x00417a90,5,thunk,,jmp 0x431a1b
+0x00417aa0,5,thunk,,jmp 0x431832
 0x00417ab0,30,todo,,
 0x00417ad0,158,todo,,
 0x00417b70,92,todo,,
@@ -418,7 +418,7 @@ address,size,status,name,notes
 0x00418c50,61,todo,,
 0x00418c90,9,todo,,
 0x00418ca0,9,todo,,
-0x00418cb0,6,todo,,
+0x00418cb0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442470 (MFC GetRuntimeClass).
 0x00418cc0,110,todo,,
 0x00418d30,30,todo,,
 0x00418d50,108,todo,,
@@ -438,7 +438,7 @@ address,size,status,name,notes
 0x00419420,85,todo,,
 0x00419480,70,todo,,
 0x004194d0,30,todo,,
-0x004194f0,6,todo,,
+0x004194f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4424b8 (MFC GetRuntimeClass).
 0x00419500,161,todo,,
 0x004195b0,30,todo,,
 0x004195d0,106,todo,,
@@ -464,8 +464,8 @@ address,size,status,name,notes
 0x0041a320,94,todo,,
 0x0041a380,25,todo,,
 0x0041a3a0,26,todo,,
-0x0041a3c0,10,todo,,
-0x0041a3d0,6,todo,,
+0x0041a3c0,10,ported,setter +0x70,`this->field_70 = v` (setter).
+0x0041a3d0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4424e8 (MFC GetRuntimeClass).
 0x0041a3e0,45,todo,,
 0x0041a410,98,todo,,
 0x0041a480,30,todo,,
@@ -474,10 +474,10 @@ address,size,status,name,notes
 0x0041a690,880,todo,,
 0x0041aa00,198,todo,,
 0x0041aad0,1820,todo,,
-0x0041b1ed,19,todo,,
+0x0041b1ed,19,junk,,not a function start (analysis leftover)
 0x0041b200,26,todo,,
-0x0041b220,8,todo,,
-0x0041b230,6,todo,,
+0x0041b220,8,ported,returns 1,returns 1; ignores its 1 stack argument(s) (callee pops 4 bytes; `this` unused).
+0x0041b230,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4425e8 (MFC GetRuntimeClass).
 0x0041b240,78,todo,,
 0x0041b290,73,todo,,
 0x0041b2e0,30,todo,,
@@ -489,14 +489,14 @@ address,size,status,name,notes
 0x0041b610,213,todo,,
 0x0041b6f0,326,todo,,
 0x0041b840,1132,todo,,
-0x0041bcad,35,todo,,
+0x0041bcad,35,junk,,not a function start (analysis leftover)
 0x0041bcd0,105,todo,,
-0x0041bd40,6,todo,,
+0x0041bd40,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4426d0 (MFC GetRuntimeClass).
 0x0041bd50,18,todo,,
 0x0041bd70,30,todo,,
-0x0041bd90,11,todo,,
+0x0041bd90,11,ported,destructor (vtable reset),"`*this = vtable 0x4426e8`, then the base destructor at 0x433d97."
 0x0041bda0,48,todo,,
-0x0041bdd0,6,todo,,
+0x0041bdd0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4427b0 (MFC GetRuntimeClass).
 0x0041bde0,51,todo,,
 0x0041be20,73,todo,,
 0x0041be70,30,todo,,
@@ -516,7 +516,7 @@ address,size,status,name,notes
 0x0041c6a0,29,todo,,
 0x0041c6c0,29,todo,,
 0x0041c6e0,90,todo,,
-0x0041c740,6,todo,,
+0x0041c740,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4427e0 (MFC GetRuntimeClass).
 0x0041c750,25,todo,,
 0x0041c770,30,todo,,
 0x0041c790,88,todo,,
@@ -533,7 +533,7 @@ address,size,status,name,notes
 0x0041c9b0,20,todo,,
 0x0041c9d0,15,todo,,
 0x0041c9e0,20,todo,,
-0x0041ca00,6,todo,,
+0x0041ca00,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442810 (MFC GetRuntimeClass).
 0x0041ca10,365,todo,,
 0x0041cb80,30,todo,,
 0x0041cba0,155,todo,,
@@ -553,21 +553,21 @@ address,size,status,name,notes
 0x0041d950,23,todo,,
 0x0041d970,23,todo,,
 0x0041d990,181,todo,,
-0x0041da50,6,todo,,
-0x0041da60,8,todo,,
+0x0041da50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442840 (MFC GetRuntimeClass).
+0x0041da60,8,ported,field +0x7c = 0,`this->field_7c = 0`.
 0x0041da70,30,todo,,
 0x0041da90,117,todo,,
 0x0041db10,43,todo,,
-0x0041db40,11,todo,,
+0x0041db40,11,ported,destructor (vtable reset),"`*this = vtable 0x442858`, then the base destructor at 0x41b450."
 0x0041db50,1400,todo,,
-0x0041e0c9,39,todo,,
-0x0041e0f0,6,todo,,
-0x0041e100,6,todo,,
-0x0041e110,11,todo,,
-0x0041e120,6,todo,,
-0x0041e130,6,todo,,
+0x0041e0c9,39,junk,,not a function start (analysis leftover)
+0x0041e0f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442928 (MFC GetRuntimeClass).
+0x0041e100,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442940 (MFC GetRuntimeClass).
+0x0041e110,11,ported,destructor (vtable reset),"`*this = vtable 0x441560`, then the base destructor at 0x420f30."
+0x0041e120,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442958 (MFC GetRuntimeClass).
+0x0041e130,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442970 (MFC GetRuntimeClass).
 0x0041e140,9,todo,,
-0x0041e150,6,todo,,
+0x0041e150,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4429a0 (MFC GetRuntimeClass).
 0x0041e160,112,todo,,
 0x0041e1d0,30,todo,,
 0x0041e1f0,101,todo,,
@@ -580,75 +580,75 @@ address,size,status,name,notes
 0x0041e7c0,246,todo,,
 0x0041e8c0,30,todo,,
 0x0041e8e0,30,todo,,
-0x0041e900,6,todo,,
+0x0041e900,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442a08 (MFC GetRuntimeClass).
 0x0041e910,18,todo,,
 0x0041e930,30,todo,,
-0x0041e950,11,todo,,
-0x0041e960,6,todo,,
+0x0041e950,11,ported,destructor (vtable reset),"`*this = vtable 0x442a20`, then the base destructor at 0x420f30."
+0x0041e960,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442a38 (MFC GetRuntimeClass).
 0x0041e970,98,todo,,
 0x0041e9e0,30,todo,,
-0x0041ea00,11,todo,,
+0x0041ea00,11,ported,destructor (vtable reset),"`*this = vtable 0x442a50`, then the base destructor at 0x420f30."
 0x0041ea10,14,todo,,
 0x0041ea20,112,todo,,
-0x0041ea90,6,todo,,
+0x0041ea90,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442a68 (MFC GetRuntimeClass).
 0x0041eaa0,32,todo,,
 0x0041eac0,30,todo,,
-0x0041eae0,11,todo,,
-0x0041eaf0,6,todo,,
+0x0041eae0,11,ported,destructor (vtable reset),"`*this = vtable 0x442a80`, then the base destructor at 0x420f30."
+0x0041eaf0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442a98 (MFC GetRuntimeClass).
 0x0041eb00,217,todo,,
 0x0041ebe0,30,todo,,
 0x0041ec00,121,todo,,
 0x0041ec80,252,todo,,
-0x0041ed80,6,todo,,
-0x0041ed90,9,todo,,
+0x0041ed80,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442ac8 (MFC GetRuntimeClass).
+0x0041ed90,9,ported,"clear +8,+0xc",`this->field_8 = this->field_c = 0`; returns 0.
 0x0041eda0,67,todo,,
 0x0041edf0,30,todo,,
 0x0041ee10,94,todo,,
 0x0041ee70,132,todo,,
 0x0041ef00,125,todo,,
 0x0041ef80,245,todo,,
-0x0041f080,6,todo,,
+0x0041f080,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442af8 (MFC GetRuntimeClass).
 0x0041f090,18,todo,,
 0x0041f0b0,30,todo,,
-0x0041f0d0,11,todo,,
+0x0041f0d0,11,ported,destructor (vtable reset),"`*this = vtable 0x442b10`, then the base destructor at 0x41bd90."
 0x0041f0e0,48,todo,,
-0x0041f110,6,todo,,
+0x0041f110,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442bd8 (MFC GetRuntimeClass).
 0x0041f120,214,todo,,
 0x0041f200,30,todo,,
 0x0041f220,133,todo,,
-0x0041f2b0,6,todo,,
+0x0041f2b0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442c08 (MFC GetRuntimeClass).
 0x0041f2c0,18,todo,,
 0x0041f2e0,30,todo,,
-0x0041f300,11,todo,,
-0x0041f310,6,todo,,
+0x0041f300,11,ported,destructor (vtable reset),"`*this = vtable 0x442c20`, then the base destructor at 0x420ef0."
+0x0041f310,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442c80 (MFC GetRuntimeClass).
 0x0041f320,96,todo,,
 0x0041f380,30,todo,,
 0x0041f3a0,77,todo,,
-0x0041f3f0,6,todo,,
+0x0041f3f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442cb0 (MFC GetRuntimeClass).
 0x0041f400,18,todo,,
 0x0041f420,30,todo,,
-0x0041f440,11,todo,,
-0x0041f450,6,todo,,
+0x0041f440,11,ported,destructor (vtable reset),"`*this = vtable 0x442cc8`, then the base destructor at 0x420f30."
+0x0041f450,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442ce0 (MFC GetRuntimeClass).
 0x0041f460,30,todo,,
 0x0041f480,117,todo,,
-0x0041f500,11,todo,,
+0x0041f500,11,ported,destructor (vtable reset),"`*this = vtable 0x442cf8`, then the base destructor at 0x41b450."
 0x0041f510,46,todo,,
 0x0041f540,1436,todo,,
-0x0041fadd,35,todo,,
+0x0041fadd,35,junk,,not a function start (analysis leftover)
 0x0041fb00,68,todo,,
-0x0041fb50,6,todo,,
-0x0041fb60,9,todo,,
+0x0041fb50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442dc8 (MFC GetRuntimeClass).
+0x0041fb60,9,ported,"clear +0x3c,+0x4c",`this->field_3c = this->field_4c = 0`; returns 0.
 0x0041fb70,30,todo,,
 0x0041fb90,102,todo,,
 0x0041fc00,97,todo,,
 0x0041fc70,71,todo,,
 0x0041fcc0,532,todo,,
-0x0041fed5,27,todo,,
+0x0041fed5,27,junk,,not a function start (analysis leftover)
 0x0041fef0,26,todo,,
 0x0041ff10,30,todo,,
-0x0041ff30,11,todo,,
+0x0041ff30,11,ported,destructor (vtable reset),"`*this = vtable 0x442ea0`, then the base destructor at 0x420f30."
 0x0041ff40,125,todo,,
-0x0041ffc0,6,todo,,
+0x0041ffc0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442eb8 (MFC GetRuntimeClass).
 0x0041ffd0,92,todo,,
 0x00420030,30,todo,,
 0x00420050,57,todo,,
@@ -659,9 +659,9 @@ address,size,status,name,notes
 0x00420500,96,todo,,
 0x00420560,13,todo,,
 0x00420570,38,todo,,
-0x004205a0,3,todo,,
-0x004205b0,4,todo,,
-0x004205c0,10,todo,,
+0x004205a0,3,inline,,too small to hook (under 5 bytes): ret 4
+0x004205b0,4,inline,,"too small to hook (under 5 bytes): mov eax, dword ptr [ecx + 8]; ret "
+0x004205c0,10,ported,setter +8,`this->field_8 = v` (setter).
 0x004205d0,532,todo,,
 0x004207f0,74,todo,,
 0x00420840,93,todo,,
@@ -670,15 +670,15 @@ address,size,status,name,notes
 0x00420920,138,todo,,
 0x004209b0,70,todo,,
 0x00420a00,215,todo,,
-0x00420ae0,6,todo,,
+0x00420ae0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442f38 (MFC GetRuntimeClass).
 0x00420af0,89,todo,,
-0x00420b50,11,todo,,
+0x00420b50,11,ported,destructor (vtable reset),"`*this = vtable 0x442f50`, then the base destructor at 0x420f30."
 0x00420b60,30,todo,,
-0x00420b80,6,todo,,
+0x00420b80,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442f68 (MFC GetRuntimeClass).
 0x00420b90,18,todo,,
 0x00420bb0,30,todo,,
-0x00420bd0,11,todo,,
-0x00420be0,6,todo,,
+0x00420bd0,11,ported,destructor (vtable reset),"`*this = vtable 0x442f80`, then the base destructor at 0x420f30."
+0x00420be0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442f98 (MFC GetRuntimeClass).
 0x00420bf0,30,todo,,
 0x00420c10,79,todo,,
 0x00420c60,104,todo,,
@@ -686,24 +686,24 @@ address,size,status,name,notes
 0x00420df0,55,todo,,
 0x00420e30,34,todo,,
 0x00420e60,59,todo,,
-0x00420ea0,6,todo,,
+0x00420ea0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x443010 (MFC GetRuntimeClass).
 0x00420eb0,18,todo,,
 0x00420ed0,30,todo,,
-0x00420ef0,11,todo,,
-0x00420f00,6,todo,,
+0x00420ef0,11,ported,destructor (vtable reset),"`*this = vtable 0x443028`, then the base destructor at 0x436763."
+0x00420f00,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x443088 (MFC GetRuntimeClass).
 0x00420f10,31,todo,,
-0x00420f30,7,todo,,
-0x00420f40,6,todo,,
+0x00420f30,7,ported,destructor (vtable reset),`*this = vtable 0x443334` (base class destructor body).
+0x00420f40,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4430a0 (MFC GetRuntimeClass).
 0x00420f50,26,todo,,
 0x00420f70,30,todo,,
-0x00420f90,11,todo,,
-0x00420fa0,3,todo,,
-0x00420fb0,3,todo,,
-0x00420fc0,3,todo,,
-0x00420fd0,3,todo,,
-0x00420fe0,5,todo,,
-0x00420ff0,5,todo,,
-0x00421000,6,todo,,
+0x00420f90,11,ported,destructor (vtable reset),"`*this = vtable 0x4430b8`, then the base destructor at 0x420f30."
+0x00420fa0,3,inline,,too small to hook (under 5 bytes): ret 0x20
+0x00420fb0,3,inline,,too small to hook (under 5 bytes): ret 0x10
+0x00420fc0,3,inline,,"too small to hook (under 5 bytes): xor eax, eax; ret "
+0x00420fd0,3,inline,,too small to hook (under 5 bytes): ret 0xc
+0x00420fe0,5,ported,returns 0,returns 0; ignores its 1 stack argument(s) (callee pops 4 bytes; `this` unused).
+0x00420ff0,5,ported,returns 0,returns 0; ignores its 2 stack argument(s) (callee pops 8 bytes; `this` unused).
+0x00421000,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x443120 (MFC GetRuntimeClass).
 0x00421010,29,todo,,
 0x00421030,30,todo,,
 0x00421050,79,todo,,
@@ -713,7 +713,7 @@ address,size,status,name,notes
 0x00421340,310,todo,,
 0x00421480,72,todo,,
 0x004214d0,30,todo,,
-0x004214f0,5,todo,,
+0x004214f0,5,thunk,,jmp 0x420f30
 0x00421500,25,todo,,
 0x00421520,7,lib,,
 0x00421527,28,lib,,
