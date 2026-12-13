@@ -11168,3 +11168,307 @@ pub unsafe extern "thiscall" fn hunter_tick(this: *mut u8, moving: u32) {
         wr(this, 0xbc, now);
     }
 }
+
+// --- batch 74 --------------------------------------------------------------------------
+
+/// 0x0041ccd0 (thiscall, ret 24): (re)starts DirectDraw for window `hwnd` at
+/// `w` x `h` x `bpp` (also kept in +0x344/+0x348/+0x34c): drops the old surfaces and
+/// interfaces, creates the DirectDraw object (+0x04) and its IDirectDraw2 (+0x08), sets
+/// exclusive fullscreen (0x13), reads the caps (+0x0c / +0x178), sets the mode, then
+/// makes the front (+0x2e4), back (+0x2e8, attached) and 800x1000 work (+0x2ec)
+/// surfaces and the palette (0x41d950); +0x380 = 1. 0 on any failure, with everything
+/// released.
+pub unsafe extern "thiscall" fn start_directdraw(this: *mut u8, hwnd: u32, _a2: u32, w: u32, h: u32, bpp: u32, _a6: u32) -> u32 {
+    unsafe {
+        for o in [0x2e4usize, 0x2e8, 0x2ec] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        let release = |o: usize| {
+            let p: *mut u8 = rd(this, o);
+            let f: unsafe extern "system" fn(*mut u8) -> u32 = transmute(vfn(p, 8));
+            f(p);
+        };
+        if rd::<u32>(this, 4) != 0 {
+            release(4);
+        }
+        if rd::<u32>(this, 8) != 0 {
+            release(8);
+        }
+        if rd::<u32>(this, 0x338) != 0 {
+            orig::thiscall0(0x0041_d180, this);
+        }
+        if rd::<u32>(this, 0x33c) != 0 {
+            orig::thiscall0(0x0041_d150, this);
+        }
+        let create: unsafe extern "system" fn(*const u8, *mut u8, *mut u8) -> i32 = transmute(0x0043_0bf0usize);
+        if create(core::ptr::null(), this.add(4), core::ptr::null_mut()) != 0 {
+            wr(this, 4, 0u32);
+            return 0;
+        }
+        let dd: *mut u8 = rd(this, 4);
+        let qi: unsafe extern "system" fn(*mut u8, *const u8, *mut u8) -> i32 = transmute(*(rd::<*const usize>(dd, 0)));
+        if qi(dd, 0x0044_5f28usize as *const u8, this.add(8)) != 0 {
+            release(4);
+            wr(this, 4, 0u32);
+            wr(this, 8, 0u32);
+            return 0;
+        }
+        let fail = || {
+            release(4);
+            wr(this, 4, 0u32);
+            release(8);
+            wr(this, 8, 0u32);
+            0
+        };
+        let dd2: *mut u8 = rd(this, 8);
+        let coop: unsafe extern "system" fn(*mut u8, u32, u32) -> i32 = transmute(vfn(dd2, 0x50));
+        let hr = coop(dd2, hwnd, 0x13);
+        if hr != 0 {
+            dd_error(this, hr);
+            return fail();
+        }
+        wr(this, 0xc, 0x16cu32);
+        wr(this, 0x178, 0x16cu32);
+        let dd2: *mut u8 = rd(this, 8);
+        let caps: unsafe extern "system" fn(*mut u8, *mut u8, *mut u8) -> i32 = transmute(vfn(dd2, 0x2c));
+        if caps(dd2, this.add(0xc), this.add(0x178)) != 0 {
+            return fail();
+        }
+        let dd2: *mut u8 = rd(this, 8);
+        let mode: unsafe extern "system" fn(*mut u8, u32, u32, u32, u32, u32) -> i32 = transmute(vfn(dd2, 0x54));
+        if mode(dd2, w, h, bpp, 0, 0) != 0 {
+            return fail();
+        }
+        wr(this, 0x344, w);
+        wr(this, 0x348, h);
+        wr(this, 0x34c, bpp);
+        for o in [0x2e4usize, 0x2e8, 0x2ec] {
+            let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+            let s = if m.is_null() { 0 } else { orig::thiscall0(0x0041_be20, m) };
+            wr(this, o, s);
+        }
+        if create_surface(rd(this, 0x2e4), this, 0, 0) != 0
+            && orig::thiscall1(0x0041_c450, rd(this, 0x2e8), rd(this, 0x2e4)) != 0
+            && create_surface(rd(this, 0x2ec), this, 0x320, 0x3e8) != 0
+        {
+            orig::thiscall0(0x0041_d950, this);
+            wr(this, 0x380, 1u32);
+            return 1;
+        }
+        for o in [0x2e4usize, 0x2e8, 0x2ec] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+            wr(this, o, 0u32);
+        }
+        fail()
+    }
+}
+
+/// 0x004038d0 (thiscall): the deer's mood step, when it is in the mode it wanted
+/// (field_74 = field_78): from the hunter's distance (0x404da0) and what it senses
+/// (0x4044e0 alarmed, 0x404d40 calm) it picks what it wants next (field_78), the next
+/// decision time (field_88) and where to go. A running deer still alarmed within 1000
+/// picks a new flee spot up to 10 times until it turns at least 0.4 rad away from the
+/// old one; standing deer sometimes start walking (15%) or wander; walking deer mostly
+/// stop.
+pub unsafe extern "thiscall" fn deer_mood(this: *mut u8) {
+    unsafe {
+        let mut pt = [0u32; 8];
+        let pp = pt.as_mut_ptr() as *mut u8;
+        orig::thiscall0(0x0041_e140, pp);
+        wr(pp, 0, 0x0044_1560u32);
+        wr(pp, 8, 0.0f64);
+        wr(pp, 0x10, 0.0f64);
+        let dist = || {
+            let f: unsafe extern "thiscall" fn(*mut u8) -> f64 = transmute(0x0040_4da0usize);
+            f(this)
+        };
+        let react = || {
+            orig::thiscall0(0x0040_46e0, this);
+        };
+        let now = || rd::<u32>(this, 0xe8);
+        let mode: u32 = rd(this, 0x74);
+        if mode == rd::<u32>(this, 0x78) {
+            match mode {
+                3 => {
+                    if !(dist() >= 1000.0) {
+                        react();
+                        if orig::thiscall0(0x0040_44e0, this) != 0 {
+                            let tgt = this.add(0x98);
+                            let mut n = 0;
+                            loop {
+                                n += 1;
+                                let mut ret = [0u32; 8];
+                                let op: unsafe extern "thiscall" fn(*mut u8, *mut u32, *mut u8) -> *mut u32 = transmute(0x0040_3610usize);
+                                op(pp, ret.as_mut_ptr(), tgt);
+                                orig::thiscall0(0x0041_e110, ret.as_mut_ptr() as *mut u8);
+                                pick_flee_spot(this);
+                                let px: f64 = rd(this, 0x10);
+                                let py: f64 = rd(this, 0x18);
+                                let a1 = x87_atan2(rd::<f64>(pp, 0x10) - py, rd::<f64>(pp, 8) - px);
+                                let a2 = x87_atan2(rd::<f64>(tgt, 0x10) - py, rd::<f64>(tgt, 8) - px);
+                                if (a2 - a1).abs() >= 0.4 || n >= 10 {
+                                    break;
+                                }
+                            }
+                        }
+                    } else if !(dist() >= 3000.0) {
+                        react();
+                        if orig::thiscall0(0x0040_4d40, this) != 0 {
+                            wr(this, 0x78, 0u32);
+                            wr(this, 0x88, now().wrapping_add(5000));
+                        }
+                    } else {
+                        wr(this, 0x78, 2u32);
+                        wr(this, 0x88, now());
+                    }
+                }
+                2 => {
+                    if orig::thiscall0(0x0040_4d40, this) != 0 {
+                        wr(this, 0x78, 0u32);
+                        wr(this, 0x88, now());
+                    } else {
+                        let near = !(dist() >= 200.0);
+                        let wary: u32 = rd(this, 0x68);
+                        if near && wary == 0 {
+                            wr(this, 0x78, 0u32);
+                            wr(this, 0x88, now());
+                            wr(this, 0x68, 1u32);
+                            react();
+                        } else {
+                            if wary != 0 && dist() > 250.0 {
+                                wr(this, 0x68, 0u32);
+                            }
+                            react();
+                        }
+                    }
+                }
+                0 => {
+                    if rd::<u32>(this, 0x68) != 0 {
+                        wr(this, 0x88, now().wrapping_add(100));
+                        wr(this, 0x78, 2u32);
+                        pick_flee_spot(this);
+                    } else if (crt_rand() as i32) % 100 < 15 {
+                        wr(this, 0x28, 0.0f64);
+                        wr(this, 0x30, 0.0f64);
+                        wr(this, 0x78, 1u32);
+                        wr(this, 0x88, now().wrapping_add(((crt_rand() as i32) % 5000 + 3000) as u32));
+                    } else {
+                        wr(this, 0x78, 2u32);
+                        pick_wander_spot(this);
+                    }
+                }
+                1 => {
+                    if (crt_rand() as i32) % 100 > 15 {
+                        wr(this, 0x78, 0u32);
+                        wr(this, 0x88, now().wrapping_add(((crt_rand() as i32) % 5000 + 3000) as u32));
+                    } else {
+                        wr(this, 0x78, 2u32);
+                        pick_wander_spot(this);
+                        wr(this, 0xe0, 5.0f64);
+                    }
+                }
+                _ => {}
+            }
+        }
+        orig::thiscall0(0x0041_e110, pp);
+    }
+}
+
+/// The hunter's distance from the point object returned by 0x40c300 (its +0x10 / +0x18),
+/// built and dropped as the original's temporary.
+unsafe fn hunter_to_point(this: *mut u8) -> f64 {
+    unsafe {
+        let g: *const u8 = rd(this, 0x48);
+        let p = orig::thiscall0(0x0040_c300, rd(g, 4)) as *const u8;
+        let mut t = [0u32; 8];
+        let tp = t.as_mut_ptr() as *mut u8;
+        orig::thiscall0(0x0041_e140, tp);
+        wr(tp, 0, 0x0044_1560u32);
+        for o in [8usize, 0xc, 0x10, 0x14] {
+            wr(tp, o, rd::<u32>(p, o + 8));
+        }
+        let g: *const u8 = rd(this, 0x48);
+        let h: *const u8 = rd(g, 8);
+        let dx = rd::<f64>(tp, 8) - rd::<f64>(h, 0x10);
+        let dy = rd::<f64>(tp, 0x10) - rd::<f64>(h, 0x18);
+        let d = (dx * dx + dy * dy).sqrt();
+        orig::thiscall0(0x0041_e110, tp);
+        d
+    }
+}
+
+/// 0x0040e6b0 (thiscall): the hunt panel's per-frame update (when shown, field_40):
+/// clears the hunter's idle clock when something is near, refreshes the compass
+/// (0x415db0) and the scroll bar (0x4026f0), runs the scope (0x416210) while it is up,
+/// and while the fire button is held (field_60) settles the shot of the current weapon
+/// (0x40b640): a pending shot (+0x88 = 0) plays its sound (0xeb, panned by +0x94),
+/// a hit (+0x88 > 0) is traced (0x40c600); a shot or an empty click more than 1000
+/// from the point of interest with no rifle rest (+0x34 != 2) tells the hunt
+/// (0x407e30(5, 25)).
+pub unsafe extern "thiscall" fn hunt_panel_tick(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 0x40) == 0 {
+            return;
+        }
+        let g = || rd::<*mut u8>(this, 0x48);
+        let w: *const u8 = rd(g(), 4);
+        if rd::<u32>(w, 0xd8) != 0 {
+            let h: *mut u8 = rd(g(), 8);
+            wr(h, 0xa0, 0u32);
+        }
+        let p: *const u8 = rd(this, 0x3c);
+        let comp: *mut u8 = rd(p, 0xb4);
+        let v = orig::thiscall0(0x0040_c220, rd(g(), 4));
+        orig::thiscall1(0x0041_5db0, comp, v);
+        let w: *const u8 = rd(g(), 4);
+        let hn: *const u8 = rd(w, 0x9c);
+        let p: *const u8 = rd(this, 0x3c);
+        orig::thiscall1(0x0040_26f0, rd(p, 0xb0), rd(hn, 0x68));
+        let p: *const u8 = rd(this, 0x3c);
+        let a4: *const u8 = rd(p, 0xa4);
+        if rd::<u32>(a4, 0x7c) != 0 && rd::<u32>(this, 0x5c) != 0 {
+            orig::thiscall0(0x0041_6210, rd(this, 0x5c));
+            return;
+        }
+        let a8: *const u8 = rd(p, 0xa8);
+        if rd::<u32>(a8, 0x7c) == 0 || rd::<u32>(this, 0x60) == 0 {
+            return;
+        }
+        let gun = orig::thiscall0(0x0040_b640, rd(g(), 8)) as *mut u8;
+        let state: i32 = rd(gun, 0x88);
+        if state < 0 {
+            if rd::<u32>(gun, 0x80) != 0 {
+                return;
+            }
+            if hunter_to_point(this) > 1000.0 && rd::<u32>(gun, 0x34) != 2 {
+                orig::thiscall2(0x0040_7e30, g(), 5, 0x19);
+            }
+            wr(this, 0x60, 0u32);
+            return;
+        }
+        if state == 0 {
+            let snd = || rd::<*mut u8>(g(), 0x128);
+            orig::thiscall1(0x0041_9140, snd(), 0xeb);
+            orig::thiscall2(0x0041_9300, snd(), 0xeb, 0);
+            let pan = (rd::<i32>(gun, 0x94).wrapping_neg()).wrapping_shl(1);
+            orig::thiscall4(0x0041_9090, snd(), 0xeb, 1, pan as u32, 0);
+            if hunter_to_point(this) > 1000.0 && rd::<u32>(gun, 0x34) != 2 {
+                orig::thiscall2(0x0040_7e30, g(), 5, 0x19);
+            }
+        } else {
+            orig::thiscall3(0x0040_c600, rd(g(), 4), rd(gun, 8), rd(gun, 0x8c), rd(gun, 0x90));
+        }
+        wr(this, 0x60, 0u32);
+        wr(gun, 0x8c, 0u32);
+        wr(gun, 0x94, 0u32);
+        wr(gun, 0x90, 0u32);
+        wr(gun, 0x88, -1i32);
+        wr(gun, 8, 0u32);
+    }
+}

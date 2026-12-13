@@ -61,7 +61,7 @@ address,size,status,name,notes
 0x00403790,30,ported,sdd_00403790,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4037b0,"
 0x004037b0,224,ported,dtor_deer,(thiscall): deer destructor: vtable 0x441518; takes its sprite (field_5c)
 0x00403890,62,ported,deer_tick,(thiscall): per-frame deer update: stamps the time (timeGetTime) in field_e8;
-0x004038d0,728,todo,,
+0x004038d0,728,ported,deer_mood,"(thiscall): the deer's mood step, when it is in the mode it wanted"
 0x00403bb0,533,ported,deer_senses_step,"(thiscall): the deer's senses, once a second while within range (the double"
 0x00403dd0,627,ported,deer_decide,"(thiscall): the deer's decision step (after 0x404f70, and only once its"
 0x00404043,1,junk,,not a function start (analysis leftover)
@@ -232,7 +232,7 @@ address,size,status,name,notes
 0x0040e565,107,junk,,not a function start (analysis leftover)
 0x0040e5d0,207,ported,open_compass,(thiscall): opens the compass panel at field_3c (created with 0x4027d0 from
 0x0040e6a0,11,ported,child3c_435daa,(thiscall): `this->field_3c->fn_435daa(0)` (MFC call on a child window).
-0x0040e6b0,748,todo,,
+0x0040e6b0,748,ported,hunt_panel_tick,"(thiscall): the hunt panel's per-frame update (when shown, field_40)"
 0x0040e9a0,125,ported,open_40e9a0,"(thiscall): opens this panel like 0x4140b0 (hunter at field_48), also clearing"
 0x0040ea20,188,ported,close_40ea20,"(thiscall): closes this dialog like `close_414130`, for the hunt screen at"
 0x0040eae0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441b10 (MFC GetRuntimeClass).
@@ -538,7 +538,7 @@ address,size,status,name,notes
 0x0041cb80,30,ported,sdd_0041cb80,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41cba0,"
 0x0041cba0,155,ported,dtor_display,"(thiscall): display destructor: vtable 0x442828, field_380 = 0, shuts down"
 0x0041cc40,139,ported,shutdown_display,"(thiscall): shuts the display down: 0x41d970, deletes the three surfaces at"
-0x0041ccd0,711,todo,,
+0x0041ccd0,711,ported,start_directdraw,"(thiscall, ret 24): (re)starts DirectDraw for window `hwnd` at"
 0x0041cfa0,154,ported,add_dirty_338,"(thiscall, ret 4): adds `rc` to the dirty list at field_338 (see `add_dirty_rect`)."
 0x0041d040,154,ported,add_dirty_33c,"(thiscall, ret 4): adds `rc` to the dirty list at field_33c (see `add_dirty_rect`)."
 0x0041d0e0,108,ported,drain_queue,(thiscall): drains the queue (CPtrList at field_33c) while running (field_380)
