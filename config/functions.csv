@@ -86,7 +86,7 @@ address,size,status,name,notes
 0x00404ab0,86,ported,normalize,"(thiscall): normalizes this 2D vector (doubles +0x08, +0x10); a zero-length"
 0x00404b10,105,ported,point_assign_441548,"(thiscall, ret 8): `*out = (*this = *src)` for vectors of vtable 0x441548."
 0x00404b80,84,ported,point_add,"(cdecl, returns by hidden pointer): `*out = a + b` for 2D points (doubles at"
-0x00404be0,343,todo,,
+0x00404be0,343,ported,note_nearest_marks,(thiscall): this deer remembers the nearest stand (type 0x12) at +0xb8/+0xc0
 0x00404d40,84,ported,near_target,"(thiscall): true when this deer's target point (doubles +0xa0, +0xa8) is closer"
 0x00404da0,57,ported,dist_to_hunter,"(thiscall): flat distance from this object (doubles x at +0x10, y at +0x18)"
 0x00404de0,392,todo,,
@@ -129,7 +129,7 @@ address,size,status,name,notes
 0x004093c0,30,ported,sdd_004093c0,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x4093e0,"
 0x004093e0,70,ported,dtor_4093e0,"(thiscall): destructor (vtable 0x443eb4, cleanup 0x438195, base 0x443334)."
 0x00409660,57,ported,hide_all_409660,(thiscall): `if (field_108)` for each window in the list at +0xfc
-0x00409d90,348,todo,,
+0x00409d90,348,ported,run_panel_409d90,(thiscall): runs the 0xe8-byte panel of `ctor_screen_40ca10` (made from
 0x00409ef0,253,ported,run_panel_409ef0,(thiscall): runs the shot-placement panel: leaves the current screen
 0x00409ff0,152,ported,open_409ff0,(thiscall): leaves the current screen (0x40c920) and opens the panel at
 0x0040a090,36,ported,destroy_7c,(thiscall): `field_7c->fn_435daa(0); delete field_7c; field_7c = 0`
@@ -268,7 +268,7 @@ address,size,status,name,notes
 0x00410820,365,todo,,
 0x00410990,216,ported,climb_step,(thiscall): climbing step: state 2; on first entry creates the effect at
 0x00410a70,98,ported,slide_down_410a70,(thiscall): lowers this panel 4 px in state 1 or 3; once off screen (y > 510)
-0x00410ae0,347,todo,,
+0x00410ae0,347,ported,deer_down_step,(thiscall): the deer-down step: the first time (field_30 != 4) drops a
 0x00410c40,298,ported,jiggle_410c40,"(thiscall): scope jiggle step, every 6 ticks."
 0x00410d70,209,ported,fall_step,"(thiscall): one step of a falling animation: refreshes (vfunc_30), keeps the"
 0x00410e50,349,todo,,

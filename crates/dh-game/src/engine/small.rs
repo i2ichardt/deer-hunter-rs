@@ -7368,3 +7368,120 @@ pub unsafe extern "thiscall" fn draw_map_markers(this: *mut u8) {
         }
     }
 }
+
+// --- batch 54 --------------------------------------------------------------------------
+
+/// 0x00404be0 (thiscall): this deer remembers the nearest stand (type 0x12) at +0xb8/+0xc0
+/// and the nearest sign (type 0x13) at +0xd0/+0xd8 among the game's objects (field_58):
+/// a candidate replaces the stored one when strictly closer to the deer.
+pub unsafe extern "thiscall" fn note_nearest_marks(this: *mut u8) {
+    unsafe {
+        let mut o = orig::thiscall0(0x0040_b970, rd(this, 0x58)) as *const u8;
+        while !o.is_null() {
+            for (ty, slot) in [(0x12u32, 0xb8usize), (0x13, 0xd0)] {
+                if rd::<u32>(o, 0x28) != ty {
+                    continue;
+                }
+                let x: f64 = rd(this, 0x10);
+                let y: f64 = rd(this, 0x18);
+                let (nx, ny) = (x - rd::<f64>(o, 0x10), y - rd::<f64>(o, 0x18));
+                let (sx, sy) = (x - rd::<f64>(this, slot), y - rd::<f64>(this, slot + 8));
+                let dn = (nx * nx + ny * ny).sqrt();
+                let ds = (sx * sx + sy * sy).sqrt();
+                if ds > dn {
+                    wr(this, slot, rd::<f64>(o, 0x10));
+                    wr(this, slot + 8, rd::<f64>(o, 0x18));
+                }
+            }
+            o = orig::thiscall0(0x0040_b990, rd(this, 0x58)) as *const u8;
+        }
+    }
+}
+
+/// 0x00410ae0 (thiscall): the deer-down step: the first time (field_30 != 4) drops a
+/// marker (`place_marker`), counts the kill (global 0x44f6f8), puts the blood/fall sprite
+/// (field_a0, frame 0) 80 px above the deer in map coordinates, adds it to the scene and
+/// plays sound 0xb8; afterwards counts field_14 down and then switches to state 5 with
+/// field_28 = 15.
+pub unsafe extern "thiscall" fn deer_down_step(this: *mut u8) {
+    unsafe {
+        wr(this, 0x2c, 4u32);
+        if rd::<u32>(this, 0x30) == 4 {
+            let t = rd::<i32>(this, 0x14) - 1;
+            wr(this, 0x14, t);
+            if t < 0 {
+                wr(this, 0x28, 0xfu32);
+                wr(this, 0x14, 3u32);
+                wr(this, 0x2c, 5u32);
+            }
+            return;
+        }
+        place_marker(this);
+        *(0x0044_f6f8usize as *mut u32) += 1;
+        let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
+        f30(this);
+        let s: *mut u8 = rd(this, 4);
+        let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x98));
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(s, 0x94));
+        let y1 = gy(s) - 0x50;
+        let x1 = gx(s);
+        let y2 = gy(s) - 0x50;
+        let x2 = gx(s);
+        let mut rc: [i32; 4] = [x2, y2, x1, y1];
+        let o: *const u8 = rd(this, 0x40);
+        mark_dirty(rd(o, 0x118), rc.as_mut_ptr(), 1);
+        move_sprite_to(rd(this, 0xa0), rc[0], rc[1]);
+        show_frame(rd(this, 0xa0), 0);
+        let b: *mut u8 = rd(this, 0xa0);
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(b, 0x30));
+        get(b, rc.as_mut_ptr());
+        let o: *mut u8 = rd(this, 0x40);
+        let l = o.add(0xf0);
+        let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, *mut i32, u32) -> u32 = transmute(vfn(l, 0x14));
+        f(l, 0, 4, rc.as_mut_ptr(), 0);
+        let o: *mut u8 = rd(this, 0x40);
+        add_sprite_sorted(o.add(0xd4), rd(this, 0xa0));
+        orig::thiscall1(0x0041_9140, rd(this, 0x3c), 0xb8);
+        orig::thiscall2(0x0041_9300, rd(this, 0x3c), 0xb8, 0);
+        orig::thiscall2(0x0041_9030, rd(this, 0x3c), 0xb8, 0);
+        wr(this, 0x14, 3u32);
+        wr(this, 0x30, 4u32);
+    }
+}
+
+/// 0x00409d90 (thiscall): runs the 0xe8-byte panel of `ctor_screen_40ca10` (made from
+/// field_80, field_6c, field_a8, field_128) seeded with the CString +0x198 and the values
+/// +0x19c..+0x1a8; when it returns 1 they are copied back. The panel is deleted either
+/// way; returns whether it was accepted.
+pub unsafe extern "thiscall" fn run_panel_409d90(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall0(0x0040_c920, this);
+        let m = orig::cdecl1(0x0043_31a5, 0xe8) as *mut u8;
+        let p = if m.is_null() {
+            m
+        } else {
+            ctor_screen_40ca10(m, rd(this, 0x80), rd(this, 0x6c), rd(this, 0xa8), rd(this, 0x128))
+        };
+        wr(this, 0x74, p as u32);
+        orig::thiscall1(0x0043_6286, p.add(0xd4), this.add(0x198) as u32);
+        for k in 0..4 {
+            let p: *mut u8 = rd(this, 0x74);
+            wr(p, 0xd8 + k * 4, rd::<u32>(this, 0x19c + k * 4));
+        }
+        let p: *mut u8 = rd(this, 0x74);
+        let run: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(p, 0xc8));
+        let ok = run(p) == 1;
+        let p: *mut u8 = rd(this, 0x74);
+        if ok {
+            orig::thiscall1(0x0043_6286, this.add(0x198), p.add(0xd4) as u32);
+            for k in 0..4 {
+                wr(this, 0x19c + k * 4, rd::<u32>(p, 0xd8 + k * 4));
+            }
+        }
+        if !p.is_null() {
+            vdelete(p);
+        }
+        wr(this, 0x74, 0u32);
+        ok as u32
+    }
+}
