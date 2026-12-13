@@ -12977,3 +12977,226 @@ pub unsafe extern "thiscall" fn main_wndproc(this: *mut u8, _hwnd: u32, msg: u32
         orig::thiscall3(0x0040_a800, rd(this, 0x6c), msg, w, l)
     }
 }
+
+// --- batch 84 --------------------------------------------------------------------------
+
+/// 0x00413b70 (thiscall): resolves a shot in the practice scene. With the scope up
+/// (field_48 -> +0x98 active) it hands over to 0x416210. Otherwise, once the shot is
+/// fired (field_6c), a miss (shot index < 0, nothing hit) plays one of three ricochet
+/// events (0xd7, 0xd8, 0xdb); a hit places an impact sprite at the shot point (scaled
+/// by its distance, image 0 animated for kind 2, else image 1 centred), redraws it,
+/// plays sound 0xa9, then checks the target boxes: the first three give event 0xd6,
+/// the next three 0xd9 (each after a 250 ms pause), anything else a one-in-four 0xdc.
+/// The shot record is then cleared.
+pub unsafe extern "thiscall" fn resolve_practice_shot(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 0x3c) == 0 {
+            return;
+        }
+        let a: *const u8 = rd(this, 0x48);
+        if rd::<u32>(rd::<*const u8>(a, 0x98), 0x7c) != 0 && rd::<u32>(this, 0x68) != 0 {
+            orig::thiscall0(0x0041_6210, rd(this, 0x68));
+            return;
+        }
+        if rd::<u32>(rd::<*const u8>(a, 0x94), 0x7c) == 0 || rd::<u32>(this, 0x6c) == 0 {
+            return;
+        }
+        let g: *const u8 = rd(this, 0x40);
+        let shot = orig::thiscall0(0x0040_b640, rd(g, 8)) as *mut u8;
+        if rd::<i32>(shot, 0x88) < 0 {
+            if rd::<u32>(shot, 0x80) == 0 {
+                crt_rand();
+                let ev = match crt_rand() % 3 {
+                    0 => 0xd7,
+                    1 => 0xd8,
+                    _ => 0xdb,
+                };
+                orig::thiscall1(0x0040_7df0, rd(this, 0x40), ev);
+                wr(this, 0x6c, 0u32);
+            }
+            return;
+        }
+        let dist = rd::<i32>(shot, 0x94) as f64;
+        let px: i32 = rd(shot, 0x8c);
+        let py: i32 = rd(shot, 0x90);
+        let mut scale: f64 = 1.0;
+        let mut out = [0i32; 2];
+        let g: *const u8 = rd(this, 0x40);
+        let place: unsafe extern "thiscall" fn(*mut u8, f64, f64, *mut f64, *mut i32) = transmute(0x0041_1770usize);
+        place(rd(g, 0xc), 0.0, dist, &mut scale, out.as_mut_ptr());
+        let g: *const u8 = rd(this, 0x40);
+        let kind: u32 = rd(orig::thiscall0(0x0040_b640, rd(g, 8)) as *const u8, 0x34);
+        let new_sprite = |img: u32| -> *mut u8 {
+            let m = orig::cdecl1(0x0043_31a5, 0x100) as *mut u8;
+            if m.is_null() {
+                return m;
+            }
+            let g: *const u8 = rd(this, 0x40);
+            let z = -1 - ftol(dist * *(0x0044_1fd0usize as *const f64));
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, i32, u32, u32, u32) -> *mut u8 = transmute(0x0041_70e0usize);
+            f(m, 0, 0, z, rd(g, 0xa4), img, rd(g, 0x120))
+        };
+        let s;
+        if kind == 2 {
+            s = new_sprite(0);
+            orig::thiscall1(0x0041_8130, s, 1);
+            orig::thiscall2(0x0041_80d0, s, 6, 0x13);
+        } else {
+            s = new_sprite(1);
+            let fr: *const i32 = rd(s, 0x74);
+            let (w, h) = if fr.is_null() { (0, 0) } else { (*fr.add(3) - *fr.add(1), *fr.add(4) - *fr.add(2)) };
+            orig::thiscall2(0x0041_80d0, s, (w >> 1) as u32, (h >> 1) as u32);
+        }
+        let g: *const u8 = rd(this, 0x40);
+        let d: *const u8 = rd(g, 0x80);
+        orig::thiscall2(0x0041_7c60, s, 0, rd(d, 0x2f0));
+        wr(s, 0xdc, 1u32);
+        wr(s, 0xd8, 1u32);
+        set_scale(s, scale);
+        orig::thiscall2(0x0041_73b0, s, px as u32, py as u32);
+        wr(s, 0xd4, 2u32);
+        let mut rc = [0i32; 4];
+        let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+        get(s, rc.as_mut_ptr());
+        let g: *mut u8 = rd(this, 0x40);
+        add_sprite_sorted(g.add(0xac), s);
+        orig::thiscall2(0x0041_9920, rd(g, 0x118), rc.as_mut_ptr() as u32, 0);
+        orig::thiscall1(0x0041_d040, rd(g, 0x80), rc.as_mut_ptr() as u32);
+        orig::thiscall1(0x0041_cfa0, rd(g, 0x80), rc.as_mut_ptr() as u32);
+        let snd: *mut u8 = rd(g, 0x128);
+        orig::thiscall1(0x0041_9140, snd, 0xa9);
+        let g: *const u8 = rd(this, 0x40);
+        orig::thiscall2(0x0041_9300, rd(g, 0x128), 0xa9, 0);
+        let g: *const u8 = rd(this, 0x40);
+        orig::thiscall2(0x0041_9030, rd(g, 0x128), 0xa9, 0);
+        let first: [[i32; 4]; 3] = [[0x1f3, 0x1aa, 0x1fd, 0x1b5], [0x9ba, 0x170, 0x9c1, 0x177], [0x840, 0x15d, 0x844, 0x160]];
+        let second: [[i32; 4]; 3] = [[0xb5, 0x184, 0xc0, 0x18d], [0x8e2, 0x165, 0x8ea, 0x16c], [0x7bf, 0x157, 0x7c4, 0x15b]];
+        let inside: unsafe extern "system" fn(*const i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a40));
+        let ev = if first.iter().any(|r| inside(r.as_ptr(), px, py) != 0) {
+            orig::cdecl1(0x0040_1250, 0xfa);
+            Some(0xd6)
+        } else if second.iter().any(|r| inside(r.as_ptr(), px, py) != 0) {
+            orig::cdecl1(0x0040_1250, 0xfa);
+            Some(0xd9)
+        } else if crt_rand() % 4 == 0 {
+            Some(0xdc)
+        } else {
+            None
+        };
+        if let Some(ev) = ev {
+            orig::thiscall1(0x0040_7df0, rd(this, 0x40), ev);
+        }
+        wr(this, 0x6c, 0u32);
+        wr(shot, 0x8c, 0u32);
+        wr(shot, 0x94, 0u32);
+        wr(shot, 0x90, 0u32);
+        wr(shot, 0x88, -1i32);
+        wr(shot, 8, 0u32);
+    }
+}
+
+/// 0x0041db50 (thiscall, ret 12): the toggle button's window procedure: like the
+/// picture button (0x41b840) but each click or Return/Space flips field_7c and the
+/// pictures show the on state (8) / off state (2, 4 lit); the press notifies -2.
+pub unsafe extern "thiscall" fn toggle_button_wndproc(this: *mut u8, msg: u32, w: u32, l: u32) -> u32 {
+    unsafe {
+        let on = |this: *mut u8| rd::<u32>(this, 0x7c) != 0;
+        let flip = |this: *mut u8| wr(this, 0x7c, (rd::<u32>(this, 0x7c) == 0) as u32);
+        let action_key = |w: u32| w == 0xd || w == 0x20;
+        let pass_key = |w: u32| w == 9 || w == 0x10 || w == 0x1b;
+        let rest = |this: *mut u8| button_state(this, if on(this) { 8 } else { 2 });
+        let enter = |this: *mut u8| {
+            button_nmhdr(this, -7);
+            button_send_notify(this);
+            wr(this, 0x54, 1u32);
+        };
+        match msg {
+            8 => {
+                wr(this, 0x54, 0u32);
+                button_nmhdr(this, -8);
+                button_send_notify(this);
+                rest(this);
+            }
+            0xf => {
+                orig::thiscall1(0x0041_b6f0, this, 0);
+                let mut rc = [0i32; 4];
+                let get: unsafe extern "system" fn(u32, *mut i32, i32) -> i32 = transmute(orig::import(0x0045_3a34));
+                if get(rd(this, 0x1c), rc.as_mut_ptr(), 0) != 0 {
+                    let val: unsafe extern "system" fn(u32, *const i32) -> i32 = transmute(orig::import(0x0045_3a38));
+                    val(rd(this, 0x1c), rc.as_ptr());
+                }
+                return 0;
+            }
+            7 => {
+                button_state(this, if on(this) { 8 } else { 4 });
+                enter(this);
+            }
+            0x14 => return 1,
+            0x87 => return 0x2002,
+            0x100 | 0x101 if w == 2 => return 0,
+            0x100 if action_key(w) && rd::<u32>(this, 0x50) == 0 => {
+                button_state(this, if on(this) { 4 } else { 8 });
+                wr(this, 0x50, 1u32);
+                return 0;
+            }
+            0x100 if action_key(w) || pass_key(w) => {
+                button_pass_key(this, 0x100, w, l);
+                return 0;
+            }
+            0x101 if action_key(w) => {
+                if rd::<u32>(this, 0x50) == 0 {
+                    return 0;
+                }
+                button_state(this, if on(this) { 4 } else { 8 });
+                flip(this);
+                button_nmhdr(this, -2);
+                button_send_notify(this);
+                return 0;
+            }
+            0x101 if pass_key(w) => {
+                button_pass_key(this, 0x101, w, l);
+                return 0;
+            }
+            0x200 => {
+                let pressed = (w & 1) != 0;
+                if orig::thiscall2(0x0041_bcd0, this, l & 0xffff, l >> 16) != 0 {
+                    if rd::<u32>(this, 0x54) == 0 {
+                        if !pressed {
+                            button_state(this, if on(this) { 8 } else { 4 });
+                        } else if rd::<u32>(this, 0x50) != 0 {
+                            button_state(this, if on(this) { 4 } else { 8 });
+                        }
+                        enter(this);
+                    }
+                } else if rd::<u32>(this, 0x54) != 0 {
+                    wr(this, 0x54, 0u32);
+                    button_nmhdr(this, -8);
+                    button_send_notify(this);
+                    if !pressed || rd::<u32>(this, 0x50) != 0 {
+                        rest(this);
+                    }
+                }
+            }
+            0x201 => {
+                if rd::<u32>(this, 0x54) != 0 {
+                    button_state(this, if on(this) { 4 } else { 8 });
+                    wr(this, 0x50, 1u32);
+                }
+            }
+            0x202 => {
+                if rd::<u32>(this, 0x50) != 0 && rd::<u32>(this, 0x54) != 0 {
+                    wr(this, 0x50, 0u32);
+                    wr(this, 0x5c, rd::<u32>(this, 0x1c));
+                    wr(this, 0x60, orig::thiscall0(0x0043_5cff, this));
+                    wr(this, 0x64, -2i32);
+                    button_state(this, if on(this) { 4 } else { 8 });
+                    flip(this);
+                    button_send_notify(this);
+                }
+            }
+            0x204 => return 0,
+            _ => {}
+        }
+        orig::thiscall3(0x0043_4576, this, msg, w, l)
+    }
+}

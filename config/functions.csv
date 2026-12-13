@@ -312,7 +312,7 @@ address,size,status,name,notes
 0x00413a61,95,junk,,not a function start (analysis leftover)
 0x00413ac0,147,ported,open_413ac0,(thiscall): opens the panel at field_48 (created with 0x4124e0 from the app
 0x00413b60,11,ported,child48_435daa,(thiscall): `this->field_48->fn_435daa(0)`.
-0x00413b70,1331,todo,,
+0x00413b70,1331,ported,resolve_practice_shot,(thiscall): resolves a shot in the practice scene. With the scope up
 0x004140b0,113,ported,open_4140b0,(thiscall): opens this panel: resets the hunter's state (field_40->field_08
 0x00414130,177,ported,close_414130,"(thiscall): closes this dialog: hides it (field_3c = 0), resumes the hunt"
 0x004141f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4420a0 (MFC GetRuntimeClass).
@@ -559,7 +559,7 @@ address,size,status,name,notes
 0x0041da90,117,ported,ctor_41da90,"(thiscall, ret 28): constructor: base 0x41b290, vtable 0x442858, init 0x41da60, setup 0x41b380."
 0x0041db10,43,ported,fwd_41b380,"(thiscall, ret 28): forwards its seven arguments to 0x41b380 (same `this`)."
 0x0041db40,11,ported,destructor (vtable reset),"`*this = vtable 0x442858`, then the base destructor at 0x41b450."
-0x0041db50,1400,todo,,
+0x0041db50,1400,ported,toggle_button_wndproc,"(thiscall, ret 12): the toggle button's window procedure: like the"
 0x0041e0c9,39,junk,,not a function start (analysis leftover)
 0x0041e0f0,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442928 (MFC GetRuntimeClass).
 0x0041e100,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442940 (MFC GetRuntimeClass).
