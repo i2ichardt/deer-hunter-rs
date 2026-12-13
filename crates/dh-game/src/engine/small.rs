@@ -3706,3 +3706,121 @@ pub unsafe extern "thiscall" fn image_pixel(this: *const u8, id: i32, x: i32, y:
         -1
     }
 }
+
+// --- batch 25 --------------------------------------------------------------------------
+
+/// 0x00415db0 (thiscall, ret 4): maps view state `s` (0..8) to a frame of this indicator
+/// and shows it (0x415e40); other values do nothing.
+pub unsafe extern "thiscall" fn show_view_state(this: *mut u8, s: u32) -> u32 {
+    const FRAME: [u32; 9] = [0, 2, 1, 3, 7, 6, 4, 5, 8];
+    match FRAME.get(s as usize) {
+        Some(&f) => unsafe { orig::thiscall1(0x0041_5e40, this, f) },
+        None => s,
+    }
+}
+
+/// 0x00418bc0 (thiscall, ret 4): gives this sprite `n` empty frames: deletes the old ones,
+/// sizes the array at +0x38 to `n` and fills it with new 0x18-byte frames (0x41ffd0); frame
+/// index field_4c = 0 and current frame field_34 = frame 0.
+pub unsafe extern "thiscall" fn make_frames(this: *mut u8, n: i32) -> u32 {
+    unsafe {
+        delete_array_38(this);
+        orig::thiscall2(0x0043_1e1c, this.add(0x38), n as u32, u32::MAX);
+        for i in 0..n.max(0) as usize {
+            let p = orig::cdecl1(0x0043_31a5, 0x18) as *mut u8;
+            let f = if p.is_null() { 0 } else { ctor_41ffd0(p) as u32 };
+            let data: *mut u32 = rd(this, 0x3c);
+            *data.add(i) = f;
+        }
+        wr(this, 0x4c, 0u32);
+        let data: *const u32 = rd(this, 0x3c);
+        let f = *data;
+        wr(this, 0x34, f);
+        f
+    }
+}
+
+/// Owner window of `this`: field_20 if set, else GetParent(m_hWnd), as a CWnd (FromHandle).
+unsafe fn owner_wnd(this: *const u8) -> *const u8 {
+    unsafe {
+        let mut h: u32 = rd(this, 0x20);
+        if h == 0 {
+            let parent: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a4c));
+            h = parent(rd(this, 0x1c));
+        }
+        let from: unsafe extern "system" fn(u32) -> *const u8 = transmute(0x0043_364busize);
+        from(h)
+    }
+}
+
+/// 0x0040aab0 (thiscall, ret 12): window procedure override: WM_ACTIVATEAPP is passed to the
+/// owner window and answered 0; F10 as WM_SYSKEYDOWN is also sent to the owner; everything
+/// else (and the F10 press itself) goes to the base procedure 0x41aad0.
+pub unsafe extern "thiscall" fn wndproc_40aab0(this: *mut u8, msg: u32, w: u32, l: u32) -> u32 {
+    unsafe {
+        let send: unsafe extern "system" fn(u32, u32, u32, u32) -> u32 = transmute(orig::import(0x0045_3a50));
+        if msg == 0x1c {
+            send(rd(owner_wnd(this), 0x1c), 0x1c, w, l);
+            return 0;
+        }
+        if msg == 0x104 && w == 0x79 {
+            send(rd(owner_wnd(this), 0x1c), 0x104, 0x79, l);
+        }
+        orig::thiscall3(0x0041_aad0, this, msg, w, l)
+    }
+}
+
+/// Creates the panel at `slot` on first use (0x`size`-byte object, constructor `ctor` with
+/// four arguments), then shows and repaints it (ShowWindow-like 0x435daa, UpdateWindow).
+unsafe fn open_panel(this: *mut u8, slot: usize, size: u32, ctor: u32, a: u32, b: u32, c: u32, d: u32) -> u32 {
+    unsafe {
+        if rd::<u32>(this, slot) == 0 {
+            let p = orig::cdecl1(0x0043_31a5, size) as *mut u8;
+            let o = if p.is_null() { 0 } else { orig::thiscall4(ctor, p, a, b, c, d) };
+            wr(this, slot, o);
+        }
+        let p: *mut u8 = rd(this, slot);
+        orig::thiscall1(0x0043_5daa, p, 1);
+        let p: *const u8 = rd(this, slot);
+        let update: unsafe extern "system" fn(u32) -> u32 = transmute(orig::import(0x0045_3a04));
+        update(rd(p, 0x1c))
+    }
+}
+
+/// 0x00413ac0 (thiscall): opens the panel at field_48 (created with 0x4124e0 from the app
+/// at field_40: its +0x80, this, +0xa8, +0x128).
+pub unsafe extern "thiscall" fn open_413ac0(this: *mut u8) -> u32 {
+    unsafe {
+        let app: *const u8 = rd(this, 0x40);
+        open_panel(this, 0x48, 0xa4, 0x0041_24e0, rd(app, 0x80), this as u32, rd(app, 0xa8), rd(app, 0x128))
+    }
+}
+
+/// 0x00409ff0 (thiscall): leaves the current screen (0x40c920) and opens the panel at
+/// field_7c (created with 0x40a880 from this app's +0x80, +0x6c, +0xa8, +0x128).
+pub unsafe extern "thiscall" fn open_409ff0(this: *mut u8) -> u32 {
+    unsafe {
+        orig::thiscall0(0x0040_c920, this);
+        open_panel(this, 0x7c, 0x94, 0x0040_a880, rd(this, 0x80), rd(this, 0x6c), rd(this, 0xa8), rd(this, 0x128))
+    }
+}
+
+/// 0x0041a4a0 (thiscall): destructor: vtable 0x442500, empties the list at +0x54, deletes
+/// field_48 and field_50, clears its fields, destroys the list, then base 0x41bd90.
+pub unsafe extern "thiscall" fn dtor_41a4a0(this: *mut u8) -> u32 {
+    unsafe {
+        wr(this, 0, 0x0044_2500u32);
+        orig::thiscall0(0x0043_1812, this.add(0x54));
+        for o in [0x48, 0x50] {
+            let p: *mut u8 = rd(this, o);
+            if !p.is_null() {
+                vdelete(p);
+            }
+        }
+        for o in [0x48, 0x4c, 0x50, 0x44, 0x70, 0x84] {
+            wr(this, o, 0u32);
+        }
+        orig::thiscall0(0x0043_1832, this.add(0x54));
+        orig::thiscall0(0x0041_bd90, this)
+    }
+}

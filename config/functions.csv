@@ -131,7 +131,7 @@ address,size,status,name,notes
 0x00409660,57,ported,hide_all_409660,(thiscall): `if (field_108)` for each window in the list at +0xfc
 0x00409d90,348,todo,,
 0x00409ef0,253,todo,,
-0x00409ff0,152,todo,,
+0x00409ff0,152,ported,open_409ff0,(thiscall): leaves the current screen (0x40c920) and opens the panel at
 0x0040a090,36,ported,destroy_7c,(thiscall): `field_7c->fn_435daa(0); delete field_7c; field_7c = 0`
 0x0040a0c0,783,todo,,
 0x0040a3d0,357,todo,,
@@ -151,7 +151,7 @@ address,size,status,name,notes
 0x0040a900,108,ported,dtor_40a900,"(thiscall): destructor: vtable 0x4416b8, deletes fields 8c and 90, base 0x41a4a0."
 0x0040a970,300,todo,,
 0x0040aaa0,8,ported,returns 1,returns 1; ignores its 3 stack argument(s) (callee pops 12 bytes; `this` unused).
-0x0040aab0,146,todo,,
+0x0040aab0,146,ported,wndproc_40aab0,"(thiscall, ret 12): window procedure override: WM_ACTIVATEAPP is passed to the"
 0x0040ab50,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441788 (MFC GetRuntimeClass).
 0x0040ab60,235,todo,,
 0x0040ac50,30,ported,sdd_0040ac50,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40ac70,"
@@ -310,7 +310,7 @@ address,size,status,name,notes
 0x00412ee0,1151,todo,,
 0x00413360,1792,todo,,
 0x00413a61,95,junk,,not a function start (analysis leftover)
-0x00413ac0,147,todo,,
+0x00413ac0,147,ported,open_413ac0,(thiscall): opens the panel at field_48 (created with 0x4124e0 from the app
 0x00413b60,11,ported,child48_435daa,(thiscall): `this->field_48->fn_435daa(0)`.
 0x00413b70,1331,todo,,
 0x004140b0,113,ported,open_4140b0,(thiscall): opens this panel: resets the hunter's state (field_40->field_08
@@ -341,7 +341,7 @@ address,size,status,name,notes
 0x00415bb0,136,ported,setup_ctrl_415bb0,"(thiscall, ret 16): sets up this control window around sprite `sprite`"
 0x00415c40,125,ported,dtor_415c40,"(thiscall): destructor: vtable 0x442198 (frees +0x48, owned window +0x44)."
 0x00415cc0,227,todo,,
-0x00415db0,144,todo,,
+0x00415db0,144,ported,show_view_state,"(thiscall, ret 4): maps view state `s` (0..8) to a frame of this indicator"
 0x00415e40,40,ported,set_frame_redraw,"(thiscall, ret 4): `if (field_44 && field_44->field_78 != a)"
 0x00415e70,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x442260 (MFC GetRuntimeClass).
 0x00415e80,102,ported,init_415e80,"(thiscall): init: two new zeroed 16-byte blocks at field_0c / field_10, a"
@@ -414,7 +414,7 @@ address,size,status,name,notes
 0x004189b0,235,todo,,
 0x00418aa0,55,ported,child34_v5c,"(thiscall, ret 8): `if (!field_34 || !field_34->vfunc_5c(a, b)) return 0;"
 0x00418ae0,222,todo,,
-0x00418bc0,144,todo,,
+0x00418bc0,144,ported,make_frames,"(thiscall, ret 4): gives this sprite `n` empty frames: deletes the old ones,"
 0x00418c50,61,ported,delete_array_38,"(thiscall): deletes every object in the array at +0x38 (data field_3c, count"
 0x00418c90,9,ported,sum_1c_2c,(thiscall): returns `this->field_1c + this->field_2c` (a right or bottom
 0x00418ca0,9,ported,sum_20_30,(thiscall): returns `this->field_20 + this->field_30`.
@@ -469,7 +469,7 @@ address,size,status,name,notes
 0x0041a3e0,45,ported,clear_41a3e0,(thiscall): clears fields 3c..88.
 0x0041a410,98,ported,ctor_41a410,"(thiscall): window constructor: base 0x41bd50, a CPtrList member at +0x54"
 0x0041a480,30,ported,sdd_0041a480,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x41a4a0,"
-0x0041a4a0,150,todo,,
+0x0041a4a0,150,ported,dtor_41a4a0,"(thiscall): destructor: vtable 0x442500, empties the list at +0x54, deletes"
 0x0041a540,332,todo,,
 0x0041a690,880,todo,,
 0x0041aa00,198,todo,,
