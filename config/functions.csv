@@ -217,7 +217,7 @@ address,size,status,name,notes
 0x0040ca10,233,ported,ctor_screen_40ca10,"(thiscall, ret 16): screen constructor: window base 0x41a410, list at +0xb8"
 0x0040cb00,30,ported,sdd_0040cb00,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x40cb20,"
 0x0040cb20,266,ported,dtor_screen_40cb20,(thiscall): destructor for the screen built by `ctor_screen_40ca10`
-0x0040cc30,307,todo,,
+0x0040cc30,307,ported,open_panel_40cc30,"(thiscall, ret 16): opens the 320 x 329 panel: image from bitmap resource"
 0x0040cd70,83,ported,fwd_syskey,"(thiscall, ret 12): message handler that also forwards WM_SYSKEYDOWN to the"
 0x0040cdd0,434,todo,,
 0x0040cf90,1783,todo,,
@@ -252,7 +252,7 @@ address,size,status,name,notes
 0x0040f4a0,459,todo,,
 0x0040f670,856,todo,,
 0x0040f9d0,48,ported,show_state_40f9d0,(thiscall): `v = field_40->field_04->fn_40bfc0(); field_50->fn_418130(v == 25 ? 0
-0x0040fa00,307,todo,,
+0x0040fa00,307,ported,begin_map_drag,"(thiscall, ret 8): starts dragging the hunter marker on the map when (x, y)"
 0x0040fb40,357,todo,,
 0x0040fcb0,596,todo,,
 0x0040ff10,272,ported,end_map_drag,(thiscall): ends a drag on the map (unless field_6c): redraws the map view
@@ -457,7 +457,7 @@ address,size,status,name,notes
 0x00419da0,233,ported,redraw_part,"(thiscall, ret 4): redraws the part of `rc` inside this view: marks it dirty,"
 0x00419e90,229,ported,copy_rect,"(thiscall, ret 12): copies `src` of the source surface (field_04 -> +8) to"
 0x00419f80,310,todo,,
-0x0041a0c0,300,todo,,
+0x0041a0c0,300,ported,draw_view,(thiscall): draws this scrolling view into its target at the destination
 0x0041a1f0,24,ported,child70_v14,"(thiscall): `if (this->field_70) this->field_70->vfunc_14(0, 2, this->field_0c, this->field_0c)`."
 0x0041a210,166,ported,scroll_by,"(thiscall, ret 8): scrolls this view by (dx, dy) unless the bitmap (field_04)"
 0x0041a2c0,88,ported,set_rect_41a2c0,"(thiscall, ret 4): sets this window's rectangle (+0x98) to `*rc`, keeping the"

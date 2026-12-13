@@ -6677,3 +6677,141 @@ pub unsafe extern "thiscall" fn open_dialog_40a970(this: *mut u8, a: u32, b: u32
     }
     1
 }
+
+// --- batch 49 --------------------------------------------------------------------------
+
+/// 0x0041a0c0 (thiscall): draws this scrolling view into its target at the destination
+/// corner (field_0c): the source is split into up to four rects (+0x1c, +0x2c, +0x3c,
+/// +0x4c) where it wraps; field_64 says how many are valid (0 means recompute them with
+/// 0x419f80 and look again, 1 one rect, 2 wrapped sideways, 3 wrapped down, 4 both).
+pub unsafe extern "thiscall" fn draw_view(this: *mut u8) {
+    unsafe {
+        if rd::<u32>(this, 4) == 0 {
+            return;
+        }
+        loop {
+            if rd::<u32>(this, 8) == 0 {
+                return;
+            }
+            let d: *const i32 = rd(this, 0x0c);
+            if d.is_null() {
+                return;
+            }
+            let x = *d;
+            let y = *d.add(1);
+            let a = this.add(0x1c) as *const i32;
+            let w = || *a.add(2) - *a;
+            let h = || *a.add(3) - *a.add(1);
+            match rd::<u32>(this, 0x64) {
+                0 => {
+                    orig::thiscall0(0x0041_9f80, this);
+                    if rd::<u32>(this, 4) == 0 {
+                        return;
+                    }
+                }
+                1 => return copy_rect(this, a, x, y),
+                2 => {
+                    copy_rect(this, a, x, y);
+                    return copy_rect(this, this.add(0x2c) as *const i32, w() + x, y);
+                }
+                3 => {
+                    copy_rect(this, a, x, y);
+                    return copy_rect(this, this.add(0x3c) as *const i32, x, h() + y);
+                }
+                4 => {
+                    copy_rect(this, a, x, y);
+                    copy_rect(this, this.add(0x2c) as *const i32, w() + x, y);
+                    copy_rect(this, this.add(0x3c) as *const i32, x, h() + y);
+                    return copy_rect(this, this.add(0x4c) as *const i32, w() + x, h() + y);
+                }
+                _ => return,
+            }
+        }
+    }
+}
+
+/// 0x0040cc30 (thiscall, ret 16): opens the 320 x 329 panel: image from bitmap resource
+/// 0x9f at field_90 with its sprite at field_8c, the window (0x41a540(a, b, rect, 1, 0)),
+/// the panel setup 0x40cf90(a, c, d), leaves the previous screen (0x40c920), shows it
+/// (0x4358f5(0)) and makes the sprite its background (field_4c). Returns 1.
+pub unsafe extern "thiscall" fn open_panel_40cc30(this: *mut u8, a: u32, b: u32, c: u32, d: u32) -> u32 {
+    unsafe {
+        let rc: [i32; 4] = [0, 0, 0x140, 0x149];
+        let m = orig::cdecl1(0x0043_31a5, 8) as *mut u8;
+        let img = if m.is_null() { 0 } else { orig::thiscall0(0x0041_c750, m) };
+        wr(this, 0x90, img);
+        let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
+        let ms = state();
+        load_bitmap_res(rd(this, 0x90), 0x9f, rd(ms, 8));
+        orig::thiscall1(0x0041_c9b0, rd(this, 0x90), 1);
+        let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
+        let s = if m.is_null() { 0 } else { orig::thiscall3(0x0041_bf00, m, a, rd(this, 0x90), 0) };
+        wr(this, 0x8c, s);
+        let create: unsafe extern "thiscall" fn(*mut u8, u32, u32, *const i32, u32, u32) -> u32 = transmute(0x0041_a540usize);
+        create(this, a, b, rc.as_ptr(), 1, 0);
+        orig::thiscall3(0x0040_cf90, this, a, c, d);
+        orig::thiscall0(0x0040_c920, this);
+        orig::thiscall1(0x0043_58f5, this, 0);
+        let s: u32 = rd(this, 0x8c);
+        if s != 0 {
+            wr(this, 0x4c, s);
+        }
+    }
+    1
+}
+
+/// 0x0040fa00 (thiscall, ret 8): starts dragging the hunter marker on the map when (x, y)
+/// is inside the map view (owner field_40 -> +0x118), unless field_6c: hides the cursor,
+/// clips it to the view inset by 30, clamps the point into that box (field_70/74), keeps
+/// the marker's map position (field_78/7c, marker field_4c plus the view origin), sets the
+/// drag flag field_68 and moves to the point (0x40fb40).
+pub unsafe extern "thiscall" fn begin_map_drag(this: *mut u8, x: i32, y: i32) {
+    unsafe {
+        if rd::<u32>(this, 0x6c) != 0 {
+            return;
+        }
+        let mut rc = [0i32; 4];
+        let o: *const u8 = rd(this, 0x40);
+        orig::thiscall1(0x0041_99f0, rd(o, 0x118), rc.as_mut_ptr() as u32);
+        let (ox, oy) = (rc[0], rc[1]);
+        let pt_in: unsafe extern "system" fn(*const i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a40));
+        if pt_in(rc.as_ptr(), x, y) == 0 {
+            return;
+        }
+        rc[0] += 30;
+        rc[1] += 30;
+        rc[3] -= 30;
+        rc[2] -= 30;
+        let show: unsafe extern "system" fn(i32) -> i32 = transmute(orig::import(0x0045_39f4));
+        if show(0) >= 0 {
+            while show(0) >= 0 {}
+        }
+        let clip: unsafe extern "system" fn(*const i32) -> i32 = transmute(orig::import(0x0045_39f8));
+        clip(rc.as_ptr());
+        let (mut x, mut y) = (x, y);
+        if pt_in(rc.as_ptr(), x, y) == 0 {
+            if y < rc[1] {
+                y = rc[1];
+            } else if y > rc[3] {
+                y = rc[3];
+            }
+            if x < rc[0] {
+                x = rc[0];
+            } else if x > rc[2] {
+                x = rc[2];
+            }
+        }
+        wr(this, 0x70, x);
+        wr(this, 0x74, y);
+        let m: *mut u8 = rd(this, 0x4c);
+        let gy: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(m, 0x98));
+        let my = gy(m);
+        let m: *mut u8 = rd(this, 0x4c);
+        let gx: unsafe extern "thiscall" fn(*mut u8) -> i32 = transmute(vfn(m, 0x94));
+        let mx = gx(m);
+        wr(this, 0x78, mx.wrapping_add(ox));
+        wr(this, 0x7c, my.wrapping_add(oy));
+        wr(this, 0x68, 1u32);
+        orig::thiscall2(0x0040_fb40, this, x as u32, y as u32);
+    }
+}
