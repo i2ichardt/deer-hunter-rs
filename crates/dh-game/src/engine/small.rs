@@ -9969,3 +9969,184 @@ pub unsafe extern "thiscall" fn open_hunt_view(this: *mut u8) -> u32 {
     }
     1
 }
+
+// --- batch 69 --------------------------------------------------------------------------
+
+/// 0x00415630 (thiscall): draws the trophy room: the room view, then the five place
+/// labels ("First" .. "Fifth", 0x415150) in 14-px Times on the back buffer's DC, then
+/// every trophy sprite in the room list (game +0xac) draws itself; field_5c = -1.
+/// 0 without a game or when the DC is not available.
+pub unsafe extern "thiscall" fn draw_trophy_room(this: *mut u8) -> u32 {
+    unsafe {
+        let g: *const u8 = rd(this, 0x44);
+        if g.is_null() {
+            return 0;
+        }
+        draw_view(rd(g, 0x118));
+        let g: *const u8 = rd(this, 0x44);
+        let disp: *const u8 = rd(g, 0x80);
+        let mut hdc: u32 = 0;
+        if orig::thiscall1(0x0041_c6a0, rd(disp, 0x2e8), &mut hdc as *mut u32 as u32) != 0 {
+            return 0;
+        }
+        let bk: unsafe extern "system" fn(u32, i32) -> i32 = transmute(orig::import(0x0045_3634));
+        bk(hdc, 1);
+        let mut face: u32 = 0;
+        orig::thiscall1(0x0043_61fb, &mut face as *mut u32 as *mut u8, 0x0044_b4fc);
+        let create: unsafe extern "system" fn(i32, i32, i32, i32, i32, u32, u32, u32, u32, u32, u32, u32, u32, u32) -> u32 =
+            transmute(orig::import(0x0045_3630));
+        let font = create(0xe, 0, 0, 0, 0x190, 0, 0, 0, 1, 0, 0, 2, 0, face);
+        orig::thiscall0(0x0043_61d2, &mut face as *mut u32 as *mut u8);
+        let select: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_362c));
+        let old = select(hdc, font);
+        // 0x415150 takes the label as a CString by value and frees it itself.
+        let label: unsafe extern "thiscall" fn(*mut u8, u32, u32, i32, i32, i32, i32) -> u32 = transmute(0x0041_5150usize);
+        for (text, l, t, r, b) in [
+            (0x0044_b390u32, 0xfa, 0x64, 0x104, 0x12c),
+            (0x0044_b378, 5, 5, 0x8c, 0x28),
+            (0x0044_b370, 0x1f4, 5, 0x186, 0x28),
+            (0x0044_b368, 5, 0xdc, 0x8c, 0xff),
+            (0x0044_b360, 0x1f4, 0xdc, 0x186, 0xff),
+        ] {
+            let mut cs: u32 = 0;
+            orig::thiscall1(0x0043_61fb, &mut cs as *mut u32 as *mut u8, text);
+            label(this, hdc, cs, l, t, r, b);
+        }
+        select(hdc, old);
+        let del: unsafe extern "system" fn(u32) -> i32 = transmute(orig::import(0x0045_3628));
+        del(font);
+        orig::thiscall1(0x0041_c6c0, rd(disp, 0x2e8), hdc);
+        let g: *const u8 = rd(this, 0x44);
+        let mut node: *const u8 = rd(g, 0xb0);
+        while !node.is_null() {
+            let s: *mut u8 = rd(node, 8);
+            node = rd(node, 0);
+            if !s.is_null() {
+                let draw: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(s, 0x84));
+                draw(s);
+            }
+        }
+        wr(this, 0x5c, -1i32);
+    }
+    1
+}
+
+/// 0x00405a50 (thiscall): how squarely the hunter faces this deer: the cosine between the
+/// hunter's facing (one of 8 compass directions, hunter +0x68) and the line from him to
+/// the deer; -5 when the deer is more than 1000 away or the direction is unknown.
+pub unsafe extern "thiscall" fn facing_cosine(this: *mut u8) -> f64 {
+    unsafe {
+        let dist: unsafe extern "thiscall" fn(*mut u8) -> f64 = transmute(0x0040_4da0usize);
+        let d = dist(this);
+        let far = *(0x0044_1508usize as *const f64);
+        if !(d < *(0x0044_1410usize as *const f64) || d == *(0x0044_1410usize as *const f64) || d.is_nan()) {
+            return far;
+        }
+        let mut v1 = [0u32; 6];
+        let mut v2 = [0u32; 6];
+        orig::thiscall0(0x0041_e140, v1.as_mut_ptr() as *mut u8);
+        v1[0] = 0x0044_1548;
+        orig::thiscall0(0x0041_e140, v2.as_mut_ptr() as *mut u8);
+        v2[0] = 0x0044_1548;
+        let free = |v1: &mut [u32; 6], v2: &mut [u32; 6]| {
+            v2[0] = 0x0044_1548;
+            orig::thiscall0(0x0042_0f30, v2.as_mut_ptr() as *mut u8);
+            v1[0] = 0x0044_1548;
+            orig::thiscall0(0x0042_0f30, v1.as_mut_ptr() as *mut u8);
+        };
+        let h: *const u8 = rd(rd::<*const u8>(this, 0x58), 0x9c);
+        let vy = rd::<f64>(this, 0x18) - rd::<f64>(h, 0x18);
+        let vx = rd::<f64>(this, 0x10) - rd::<f64>(h, 0x10);
+        let z = *(0x0044_1408usize as *const f64);
+        let one = *(0x0044_1510usize as *const f64);
+        let m1 = *(0x0044_1450usize as *const f64);
+        let (x, y) = match rd::<u32>(h, 0x68) {
+            0 => (one, z),
+            1 => (one, one),
+            2 => (z, one),
+            3 => (m1, one),
+            4 => (m1, z),
+            5 => (m1, m1),
+            6 => (z, m1),
+            7 => (one, m1),
+            _ => {
+                free(&mut v1, &mut v2);
+                return far;
+            }
+        };
+        let r = (x * vx + y * vy) / ((vx * vx + vy * vy).sqrt() * (x * x + y * y).sqrt());
+        free(&mut v1, &mut v2);
+        r
+    }
+}
+
+/// 0x0040bc20 (thiscall, ret 8): draws the map's points with a marker sprite (field_1c,
+/// remade from bank `bank` image 7 on layer 0x2f0 of `surf`): every point of the first
+/// list (0x40b930 / 0x40b950) at its map position, with the picture for its kind (0..7 =
+/// 0x24, 0x25, 0x26, 0x27, none, 0x1d, 0x1e, 0x1f); points of the second list (0x40b970 /
+/// 0x40b990) are only placed, kind 0x14 becoming a random 0x15..0x19.
+pub unsafe extern "thiscall" fn draw_map_points(this: *mut u8, bank: *const u8, surf: u32) {
+    unsafe {
+        let old: *mut u8 = rd(this, 0x1c);
+        if !old.is_null() {
+            vdelete(old);
+        }
+        let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+        let s = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, *const u8, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+            f(m, 100, 100, 0, bank, 7, rd(bank, 0x10))
+        };
+        wr(this, 0x1c, s as u32);
+        wr(s, 0xd4, 10u32);
+        let s: *mut u8 = rd(this, 0x1c);
+        wr(s, 0xd8, 0u32);
+        let g: *const u8 = rd(this, 0x24);
+        let d: *const u8 = rd(g, 0x80);
+        orig::thiscall2(0x0041_7c60, rd(this, 0x1c), surf, rd(d, 0x2f0));
+        let k1 = *(0x0044_17f0usize as *const f64);
+        let k2 = *(0x0044_17f8usize as *const f64);
+        let place = |p: *const u8| {
+            let y = ftol(k1 - rd::<f64>(p, 0x18) * k1 * k2);
+            let x = ftol(rd::<f64>(p, 0x10) * k1 * k2);
+            move_sprite_to(rd(this, 0x1c), x, y);
+        };
+        let mut p = orig::thiscall0(0x0040_b930, this) as *const u8;
+        while !p.is_null() {
+            place(p);
+            let img = match rd::<u32>(p, 0x28) {
+                0 => Some(0x24),
+                1 => Some(0x25),
+                2 => Some(0x26),
+                3 => Some(0x27),
+                5 => Some(0x1d),
+                6 => Some(0x1e),
+                7 => Some(0x1f),
+                _ => None,
+            };
+            if let Some(i) = img {
+                orig::thiscall1(0x0041_8200, rd(this, 0x1c), i);
+                let s: *mut u8 = rd(this, 0x1c);
+                let draw: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(s, 0x84));
+                draw(s);
+            }
+            p = orig::thiscall0(0x0040_b950, this) as *const u8;
+        }
+        let mut p = orig::thiscall0(0x0040_b970, this) as *mut u8;
+        while !p.is_null() {
+            place(p);
+            if rd::<u32>(p, 0x28) == 0x14 {
+                let k = match crt_rand() % 10 {
+                    0 => 0x15u32,
+                    1 => 0x16,
+                    2 => 0x17,
+                    3 => 0x18,
+                    _ => 0x19,
+                };
+                wr(p, 0x28, k);
+            }
+            p = orig::thiscall0(0x0040_b990, this) as *mut u8;
+        }
+    }
+}

@@ -95,7 +95,7 @@ address,size,status,name,notes
 0x00405540,580,todo,,
 0x00405790,73,ported,drop_sprite_405790,(thiscall): removes this object's sprite (field_5c) from the scene list
 0x004057e0,624,todo,,
-0x00405a50,556,todo,,
+0x00405a50,556,ported,facing_cosine,(thiscall): how squarely the hunter faces this deer: the cosine between the
 0x00405c80,54,ported,anim_done_405c80,"(thiscall): true when state field_74 is 4, the animation at field_5c is on its"
 0x00405cc0,296,ported,load_deer_art,"(cdecl): loads the deer art: remembers the app (global 0x44f6ec), makes the"
 0x00405df0,35,ported,delete_globals_405df0,(cdecl): deletes the two global objects at 0x44f6f4 and 0x44f6f0.
@@ -192,7 +192,7 @@ address,size,status,name,notes
 0x0040ba10,11,ported,destructor (vtable reset),"`*this = vtable 0x4418c8`, then the base destructor at 0x41f3a0."
 0x0040ba20,470,ported,load_area_points,"(thiscall, ret 4): loads the points of hunting area `area` (field_d4; 1..3 ="
 0x0040bc00,20,ported,member14_reset,(thiscall): runs 0x42fb50 then 0x42f9c0 on the member at +0x14.
-0x0040bc20,564,todo,,
+0x0040bc20,564,ported,draw_map_points,"(thiscall, ret 8): draws the map's points with a marker sprite (field_1c,"
 0x0040be60,339,ported,draw_map_markers,(thiscall): draws the map markers with the shared marker sprite (field_1c)
 0x0040bfc0,213,ported,nearest_sign,"(thiscall): kind (+0x28, 21..24) of the nearest such object (iterated with"
 0x0040c0a0,309,ported,spawn_deer,(thiscall): spawns the deer for a hunt into the list at +0x2c: by
@@ -331,7 +331,7 @@ address,size,status,name,notes
 0x00415246,255,junk,,not a function start (analysis leftover)
 0x00415345,16,junk,,not a function start (tail of the preceding function)
 0x00415355,723,junk,,not a function start (analysis leftover)
-0x00415630,555,todo,,
+0x00415630,555,ported,draw_trophy_room,"(thiscall): draws the trophy room: the room view, then the five place"
 0x00415860,453,ported,trophy_room_wndproc,"(thiscall, ret 12): window procedure of the trophy room (until field_3c is"
 0x00415a30,157,ported,open_415a30,"(thiscall): opens this dialog (field_3c = 1, shown); when 0x4145f0 accepts,"
 0x00415ad0,51,ported,close_415ad0,(thiscall): hides this window and its children at field_4c and field_50
