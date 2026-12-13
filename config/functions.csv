@@ -81,7 +81,7 @@ address,size,status,name,notes
 0x004044e0,62,ported,SDeer::RandomTimerElapsed,class guessed from AI state machine caller 0x4038d0
 0x00404520,111,ported,random_spot,(thiscall): puts this deer at a random spot: y (double +0x18) from the first
 0x00404590,332,ported,pick_wander_spot,(thiscall): picks where this deer wanders next (target +0xa0/+0xa8): one
-0x004046e0,864,todo,,
+0x004046e0,864,ported,deer_steer,(thiscall): steers and moves the deer: (after 0x404be0) running or
 0x00404a40,110,ported,set_length,"(thiscall, ret 8): sets this vector's length to `len` (normalize, then scale;"
 0x00404ab0,86,ported,normalize,"(thiscall): normalizes this 2D vector (doubles +0x08, +0x10); a zero-length"
 0x00404b10,105,ported,point_assign_441548,"(thiscall, ret 8): `*out = (*this = *src)` for vectors of vtable 0x441548."
@@ -299,7 +299,7 @@ address,size,status,name,notes
 0x00412590,176,ported,dtor_412590,"(thiscall): panel destructor: vtable 0x441e88, deletes the children at"
 0x00412640,412,ported,trophy_panel_wndproc,"(thiscall, ret 12): window procedure of the trophy panel: WM_ERASEBKGND is"
 0x004127dd,243,junk,,not a function start (analysis leftover)
-0x004128d0,862,todo,,
+0x004128d0,862,ported,build_trophy_bar,"(thiscall, ret 12): builds the trophy panel's bottom bar on display `d`"
 0x00412c30,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x441f58 (MFC GetRuntimeClass).
 0x00412c40,30,ported,clear_412c40,(thiscall): clears the state fields 3c..6c (`= 0`).
 0x00412c60,73,ported,ctor_412c60,"(thiscall): constructor: base 0x41bd50, vtable 0x441fd8, init 0x412c40."

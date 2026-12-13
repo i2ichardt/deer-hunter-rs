@@ -11754,3 +11754,132 @@ pub unsafe extern "thiscall" fn show_map_screen(this: *mut u8) -> u32 {
     }
     1
 }
+
+// --- batch 77 --------------------------------------------------------------------------
+
+/// A bottom-bar button of kind `kind` made by the `size`-byte constructor `ctor` over
+/// picture `s`, with id `id`, kept at `field` and added to this panel (0x41b200);
+/// `second` also sets the release sound (4, 0x8c).
+#[allow(clippy::too_many_arguments)]
+unsafe fn bar_button_ex(this: *mut u8, d: *mut u8, s: *mut u8, ctor: usize, size: u32, kind: u32, id: u32, snd: u32, field: usize, second: bool) {
+    unsafe {
+        let m = orig::cdecl1(0x0043_31a5, size) as *mut u8;
+        let b = if m.is_null() {
+            m
+        } else {
+            let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut u8, *mut u8, u32, u32, u32) -> *mut u8 = transmute(ctor);
+            f(m, d, kind, s, this, id, snd, 0)
+        };
+        wr(this, field, b as u32);
+        orig::thiscall2(0x0041_b4e0, b, 8, 0x8d);
+        if second {
+            orig::thiscall2(0x0041_b4e0, rd(this, field), 4, 0x8c);
+        }
+        let b: *mut u8 = rd(this, field);
+        wr(b, 0x58, 0u32);
+        orig::thiscall1(0x0041_b200, this, rd(this, field));
+    }
+}
+
+/// 0x004128d0 (thiscall, ret 12): builds the trophy panel's bottom bar on display `d`
+/// from bank `bank`: two toggle buttons (0x41da90: image 0xf at x 3 in field_98, image 4
+/// at x 238 in field_94) and two push buttons (0x41b300: image 0x14 at x 119 in
+/// field_a0, image 0x12 at x 555 in field_9c). Returns 1.
+pub unsafe extern "thiscall" fn build_trophy_bar(this: *mut u8, d: *mut u8, bank: *mut u8, snd: u32) -> u32 {
+    unsafe {
+        let s = bar_sprite(this, d, bank, 3, 0xf);
+        bar_button_ex(this, d, s, 0x0041_da90, 0x80, 0xa, 0xf, snd, 0x98, false);
+        let s = bar_sprite(this, d, bank, 0x77, 0x14);
+        bar_button_ex(this, d, s, 0x0041_b300, 0x7c, 6, 0x14, snd, 0xa0, true);
+        let s = bar_sprite(this, d, bank, 0xee, 4);
+        bar_button_ex(this, d, s, 0x0041_da90, 0x80, 0xa, 4, snd, 0x94, true);
+        let s = bar_sprite(this, d, bank, 0x22b, 0x12);
+        bar_button_ex(this, d, s, 0x0041_b300, 0x7c, 6, 0x12, snd, 0x9c, true);
+    }
+    1
+}
+
+/// A temporary 2-D vector object (vtable 0x441548, x at +8, y at +0x10) built with
+/// 0x41e140, as the original keeps them on the stack.
+unsafe fn vec_new(buf: &mut [u32; 8], x: f64, y: f64) -> *mut u8 {
+    unsafe {
+        let p = buf.as_mut_ptr() as *mut u8;
+        orig::thiscall0(0x0041_e140, p);
+        wr(p, 0, 0x0044_1548u32);
+        wr(p, 8, x);
+        wr(p, 0x10, y);
+        p
+    }
+}
+
+/// Drops a vector returned by one of the vector helpers (vtable 0x441548, 0x420f30).
+unsafe fn vec_drop(p: *mut u8) {
+    unsafe {
+        wr(p, 0, 0x0044_1548u32);
+        orig::thiscall0(0x0042_0f30, p);
+    }
+}
+
+/// 0x004046e0 (thiscall): steers and moves the deer: (after 0x404be0) running or
+/// fleeing (field_90) deer head straight for their target (+0xa0/+0xa8); others blend
+/// the target with a wander point (+0xb8/+0xc0, scaled to the target distance times
+/// the double at 0x441468) and an avoid point (+0xd0/+0xd8, scaled by the distance
+/// times 0x441470) into the velocity (+0x20, 0x404b10); the velocity is then limited to
+/// frame time * speed factors (0x404a40) and added to the position (+0x10/+0x18).
+pub unsafe extern "thiscall" fn deer_steer(this: *mut u8) {
+    unsafe {
+        orig::thiscall0(0x0040_4be0, this);
+        let px: f64 = rd(this, 0x10);
+        let py: f64 = rd(this, 0x18);
+        let mut ab = [0u32; 8];
+        let a = vec_new(&mut ab, rd::<f64>(this, 0xa0) - px, rd::<f64>(this, 0xa8) - py);
+        let vel = this.add(0x20);
+        let toward: unsafe extern "thiscall" fn(*mut u8, *mut u8, *mut u8) -> *mut u8 = transmute(0x0040_4b10usize);
+        if rd::<u32>(this, 0x74) == 3 || rd::<u32>(this, 0x90) != 0 {
+            let mut r = [0u32; 8];
+            let rp = r.as_mut_ptr() as *mut u8;
+            toward(vel, rp, a);
+            vec_drop(rp);
+        } else {
+            let mut bb = [0u32; 8];
+            let b = vec_new(&mut bb, rd::<f64>(this, 0xb8) - px, rd::<f64>(this, 0xc0) - py);
+            let mut cb = [0u32; 8];
+            let c = vec_new(&mut cb, rd::<f64>(this, 0xd0) - rd::<f64>(this, 0x10), rd::<f64>(this, 0xd8) - rd::<f64>(this, 0x18));
+            let ax: f64 = rd(a, 8);
+            let ay: f64 = rd(a, 0x10);
+            let s = (ax * ax + ay * ay).sqrt() * *(0x0044_1468usize as *const f64);
+            orig::thiscall0(0x0040_4ab0, b);
+            let s2 = (ax * ax + ay * ay).sqrt() * *(0x0044_1470usize as *const f64);
+            wr(b, 8, s * rd::<f64>(b, 8));
+            wr(b, 0x10, s * rd::<f64>(b, 0x10));
+            orig::thiscall0(0x0040_4ab0, c);
+            wr(c, 8, s2 * rd::<f64>(c, 8));
+            wr(c, 0x10, s2 * rd::<f64>(c, 0x10));
+            let add: unsafe extern "C" fn(*mut u8, *mut u8, *mut u8) -> *mut u8 = transmute(0x0040_4b80usize);
+            let mut t1 = [0u32; 8];
+            let t1p = t1.as_mut_ptr() as *mut u8;
+            let r1 = add(t1p, b, c);
+            let mut t2 = [0u32; 8];
+            let t2p = t2.as_mut_ptr() as *mut u8;
+            let r2 = add(t2p, r1, a);
+            let mut r = [0u32; 8];
+            let rp = r.as_mut_ptr() as *mut u8;
+            toward(vel, rp, r2);
+            vec_drop(rp);
+            vec_drop(t2p);
+            vec_drop(t1p);
+            vec_drop(c);
+            orig::thiscall0(0x0040_36c0, b);
+        }
+        let w: *const u8 = rd(this, 0x58);
+        let step = rd::<u32>(w, 0xd0) as f64 * rd::<f64>(w, 0xc0) * rd::<f64>(this, 0xe0) * *(0x0044_1478usize as *const f64);
+        let limit: unsafe extern "thiscall" fn(*mut u8, f64) -> u32 = transmute(0x0040_4a40usize);
+        limit(vel, step);
+        let x = rd::<f64>(this, 0x10) + rd::<f64>(this, 0x28);
+        let y = rd::<f64>(this, 0x18) + rd::<f64>(this, 0x30);
+        wr(this, 0x18, y);
+        wr(this, 0x10, x);
+        orig::thiscall0(0x0040_36c0, a);
+    }
+}
+
