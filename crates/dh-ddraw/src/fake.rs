@@ -1529,6 +1529,28 @@ unsafe fn exclude_native_controls(hwnd: HWND, dc: HDC) {
     unsafe { EnumChildWindows(hwnd, Some(each), &ctx as *const _ as isize) };
 }
 
+/// Draws the frame with `draw`, then the F9 overlay over it. With the overlay showing,
+/// both go to an off-screen bitmap first and reach the window in one copy, so the
+/// window never shows the frame without the overlay (it flickered).
+unsafe fn with_overlay(dc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC), k: i32) {
+    use windows_sys::Win32::Graphics::Gdi::{BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, SelectObject, SRCCOPY};
+    unsafe {
+        if !crate::settings::overlay_open() {
+            draw(dc);
+            return;
+        }
+        let mem = CreateCompatibleDC(dc);
+        let bmp = CreateCompatibleBitmap(dc, w, h);
+        let old = SelectObject(mem, bmp as _);
+        draw(mem);
+        crate::settings::draw(mem, k);
+        BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+        SelectObject(mem, old);
+        DeleteObject(bmp as _);
+        DeleteDC(mem);
+    }
+}
+
 fn present(src: *mut Surface) {
     if src.is_null() {
         return;
@@ -1564,9 +1586,10 @@ fn present(src: *mut Surface) {
             bmi.h.biClrUsed = 256;
             let dc = GetDC(hwnd);
             exclude_native_controls(hwnd, dc);
-            SetDIBitsToDevice(dc, 0, 0, s.width, s.height, 0, 0, 0, s.height, s.bits as *const c_void,
-                &bmi as *const Bmi as *const _, DIB_RGB_COLORS);
-            crate::settings::draw(dc, 1);
+            with_overlay(dc, s.width as i32, s.height as i32, |d| {
+                SetDIBitsToDevice(d, 0, 0, s.width, s.height, 0, 0, 0, s.height, s.bits as *const c_void,
+                    &bmi as *const Bmi as *const _, DIB_RGB_COLORS);
+            }, 1);
             ReleaseDC(hwnd, dc);
             return;
         }
@@ -1622,12 +1645,13 @@ fn present(src: *mut Surface) {
         bmi.biBitCount = 32;
         bmi.biCompression = BI_RGB;
         let dc = GetDC(hwnd);
-        SetDIBitsToDevice(dc, 0, 0, fw as u32, fh as u32, 0, 0, 0, fh as u32, frame.as_ptr() as *const c_void,
-            &bmi as *const BITMAPINFOHEADER as *const _, DIB_RGB_COLORS);
-        if is_main_thread() {
-            draw_native_controls_scaled(hwnd, dc, k as i32);
-        }
-        crate::settings::draw(dc, k as i32);
+        with_overlay(dc, fw as i32, fh as i32, |d| {
+            SetDIBitsToDevice(d, 0, 0, fw as u32, fh as u32, 0, 0, 0, fh as u32, frame.as_ptr() as *const c_void,
+                &bmi as *const BITMAPINFOHEADER as *const _, DIB_RGB_COLORS);
+            if is_main_thread() {
+                draw_native_controls_scaled(hwnd, d, k as i32);
+            }
+        }, k as i32);
         ReleaseDC(hwnd, dc);
         if is_main_thread() {
             fullscreen_zorder(hwnd);
