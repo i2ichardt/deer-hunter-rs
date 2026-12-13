@@ -76,6 +76,7 @@ pub fn ports() -> Vec<Port> {
         Port { addr: 0x00402870, name: "sdd_00402870", func: engine::lifetime::sdd_00402870 as *const () },
         Port { addr: 0x00402890, name: "dtor_402890", func: engine::small::dtor_402890 as *const () },
         Port { addr: 0x004029a0, name: "open_panel_4029a0", func: engine::small::open_panel_4029a0 as *const () },
+        Port { addr: 0x00402ad0, name: "build_hunt_bar", func: engine::small::build_hunt_bar as *const () },
         Port { addr: 0x004031c0, name: "hunt_panel_wndproc", func: engine::small::hunt_panel_wndproc as *const () },
         Port { addr: 0x00403440, name: "GetRuntimeClass", func: engine::glue::runtime_class_00403440 as *const () },
         Port { addr: 0x00403450, name: "ctor_animal", func: engine::small::ctor_animal as *const () },

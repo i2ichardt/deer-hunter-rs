@@ -13732,3 +13732,68 @@ pub unsafe extern "thiscall" fn set_screen(this: *mut u8, next: u32) -> u32 {
     }
     1
 }
+
+// --- batch 88 --------------------------------------------------------------------------
+
+/// 0x00402ad0 (thiscall, ret 12): builds the hunt screen's bottom bar on display `d` from
+/// bank `bank` (all at y 2, front layer, owned by the list at +0x50): push buttons Map
+/// (x 5, 0x10, field_94), Call (59, 8, field_9c), Rattle (125, 0x13, field_a0); toggle
+/// buttons Look (188, 0xf, field_a4) and Raise/Aim (248, 4, field_a8); the compass
+/// (367, 0x1d, 0x402540, field_b0) and wind (444, 0x26, 0x415b40, field_b4) gauges; push
+/// buttons Help (506, 0x18, field_b8) and Quit (565, 0x12, field_98). Push buttons sound
+/// 0x8d on press and 0x8c on release, toggles 0x8d. Returns 1.
+pub unsafe extern "thiscall" fn build_hunt_bar(this: *mut u8, d: *mut u8, bank: *mut u8, snd: u32) -> u32 {
+    unsafe {
+        let picture = |x: u32, img: u32| -> *mut u8 {
+            let m = orig::cdecl1(0x0043_31a5, 0xf4) as *mut u8;
+            let s = if m.is_null() {
+                m
+            } else {
+                let f: unsafe extern "thiscall" fn(*mut u8, u32, u32, u32, *mut u8, u32, u32) -> *mut u8 = transmute(0x0041_7ad0usize);
+                f(m, x, 2, 0, bank, img, rd(bank, 0x10))
+            };
+            orig::thiscall2(0x0041_7c60, s, rd(d, 0x2e4), rd(this, 0x50));
+            s
+        };
+        let button = |x: u32, id: u32, field: usize, toggle: bool| {
+            let s = picture(x, id);
+            let (size, ctor, kind) = if toggle { (0x80u32, 0x0041_da90usize, 0xau32) } else { (0x7c, 0x0041_b300, 6) };
+            let m = orig::cdecl1(0x0043_31a5, size) as *mut u8;
+            let b = if m.is_null() {
+                m
+            } else {
+                let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, u32, *mut u8, *mut u8, u32, u32, u32) -> *mut u8 = transmute(ctor);
+                f(m, d, kind, s, this, id, snd, 0)
+            };
+            wr(this, field, b as u32);
+            orig::thiscall2(0x0041_b4e0, b, 8, 0x8d);
+            if !toggle {
+                orig::thiscall2(0x0041_b4e0, rd(this, field), 4, 0x8c);
+            }
+            wr(rd::<*mut u8>(this, field), 0x58, 0u32);
+            orig::thiscall1(0x0041_b200, this, rd(this, field));
+        };
+        let gauge = |x: u32, id: u32, ctor: usize, field: usize| {
+            let s = picture(x, id);
+            let m = orig::cdecl1(0x0043_31a5, 0x4c) as *mut u8;
+            let g = if m.is_null() {
+                m
+            } else {
+                let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, *mut u8, *mut u8, u32) -> *mut u8 = transmute(ctor);
+                f(m, d, s, this, id)
+            };
+            wr(this, field, g as u32);
+            orig::thiscall1(0x0041_b200, this, g as u32);
+        };
+        button(5, 0x10, 0x94, false);
+        button(0x3b, 8, 0x9c, false);
+        button(0x7d, 0x13, 0xa0, false);
+        button(0xbc, 0xf, 0xa4, true);
+        button(0xf8, 4, 0xa8, true);
+        gauge(0x16f, 0x1d, 0x0040_2540, 0xb0);
+        gauge(0x1bc, 0x26, 0x0041_5b40, 0xb4);
+        button(0x1fa, 0x18, 0xb8, false);
+        button(0x235, 0x12, 0x98, false);
+    }
+    1
+}

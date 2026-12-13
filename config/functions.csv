@@ -47,7 +47,7 @@ address,size,status,name,notes
 0x00402870,30,ported,sdd_00402870,"(thiscall, ret 4): scalar deleting destructor: runs the destructor at 0x402890,"
 0x00402890,261,ported,dtor_402890,"(thiscall): screen destructor: vtable 0x441320, deletes the owned"
 0x004029a0,291,ported,open_panel_4029a0,"(thiscall, ret 16): opens the full-screen (640 x 480 below y 425) panel"
-0x00402ad0,1761,todo,,
+0x00402ad0,1761,ported,build_hunt_bar,"(thiscall, ret 12): builds the hunt screen's bottom bar on display `d` from"
 0x004031c0,400,ported,hunt_panel_wndproc,"(thiscall, ret 12): window procedure of the hunt screen's panel: WM_SHOWWINDOW"
 0x00403440,6,ported,GetRuntimeClass,returns the class's static descriptor at 0x4413f0 (MFC GetRuntimeClass).
 0x00403450,444,ported,ctor_animal,"(thiscall, ret 4): animal constructor for hunt `hunt` (field_58): position"
