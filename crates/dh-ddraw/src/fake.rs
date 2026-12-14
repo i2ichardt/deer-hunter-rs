@@ -931,7 +931,7 @@ fn hd_sync(s: &mut Surface) {
     if x0 < x1 {
         for y in y0 * k..y1 * k {
             for v in &mut hd[y * w * k + x0 * k..y * w * k + x1 * k] {
-                if *v >> 24 == 0xFE {
+                if *v != HD_CLEAR && (2..=0xFE).contains(&(*v >> 24)) {
                     *v = 0;
                 }
             }
@@ -1074,6 +1074,12 @@ fn screen_pal32() -> [u32; 256] {
 
 /// Writes the k x k HD pixels behind the 8-bit pixel (tx, ty) that a blit just wrote.
 /// `pos` is the pixel's place in the blit (x, y of dw x dh); `sr` the source rectangle.
+///
+/// HD art is composited with its own per-pixel alpha ("over"), whatever the 8-bit
+/// sprite's outline says: the 8-bit pixel only decides whether the game wrote there.
+/// Layer values: 0 = no HD (the 8-bit pixel shows), HD_CLEAR = see-through, otherwise
+/// alpha in the top byte (0xFF opaque, 0xFE opaque spill past the 8-bit outline,
+/// 2..0xFD partly see-through) over straight RGB.
 #[allow(clippy::too_many_arguments)]
 fn hd_block(
     dst: &mut [u32], dst_w: usize, tx: i32, ty: i32, src: Option<(&[u32], usize, usize)>,
@@ -1084,79 +1090,90 @@ fn hd_block(
     let dwk = dst_w * k;
     let (x, y, dw, dh) = pos;
     let (sw, sh) = ((sr.2 - sr.0) as i64, (sr.3 - sr.1) as i64);
+    // Shrinking a sprite: average a few samples so far-away art doesn't sparkle.
+    let shrink = sw > dw as i64 * 3 / 2 || sh > dh as i64 * 3 / 2;
     for j in 0..k {
         let row = (ty as usize * k + j) * dwk + tx as usize * k;
         for i in 0..k {
             let di = row + i;
             let Some((sbuf, s_w, s_h)) = src else {
-                dst[di] = 0;
+                if keyed == 0 {
+                    dst[di] = 0;
+                }
                 continue;
             };
-            let hx = sr.0 as i64 * k as i64 + (x as i64 * k as i64 + i as i64) * sw / dw as i64;
-            let hy = sr.1 as i64 * k as i64 + (y as i64 * k as i64 + j as i64) * sh / dh as i64;
-            let hx = hx.clamp(0, (s_w * k) as i64 - 1) as usize;
-            let hy = hy.clamp(0, (s_h * k) as i64 - 1) as usize;
-            let v = sbuf[hy * s_w * k + hx];
-            let a = v >> 24;
-            if keyed != 0 {
-                // Over a transparent 8-bit pixel: only HD art from an atlas, or spill
-                // carried along from a surface it was drawn into.
-                if v == 0 || v == HD_CLEAR || !(keyed == 2 || a == 0xFE) {
-                    continue;
+            let (wk, hk) = ((s_w * k) as i64, (s_h * k) as i64);
+            let at = |fx: i64, fy: i64| {
+                // fx, fy in 1/2 destination-subpixel steps
+                let hx = (sr.0 as i64 * k as i64 * 2 + (x as i64 * k as i64 * 2 + i as i64 * 2 + fx) * sw / dw as i64) / 2;
+                let hy = (sr.1 as i64 * k as i64 * 2 + (y as i64 * k as i64 * 2 + j as i64 * 2 + fy) * sh / dh as i64) / 2;
+                sbuf[hy.clamp(0, hk - 1) as usize * s_w * k + hx.clamp(0, wk - 1) as usize]
+            };
+            let v = at(1, 1);
+            if v == 0 {
+                // No HD art here: the 8-bit pixel shows (or, keyed, nothing was drawn).
+                if keyed == 0 {
+                    dst[di] = 0;
                 }
-                let below = if dst[di] >> 24 >= 0xFE {
-                    Some(dst[di])
-                } else if dst[di] == HD_CLEAR || dst_key.is_some_and(|(lo, hi)| old >= lo && old <= hi) {
-                    None
+                continue;
+            }
+            // Over a see-through 8-bit pixel: HD art from an atlas, or art carried along
+            // from a surface it was drawn into (anything there is spill).
+            if keyed != 0 && (v == HD_CLEAR || (keyed == 1 && v >> 24 == 0xFF)) {
+                continue;
+            }
+            // Source colour and alpha, averaged when shrinking.
+            let (mut sa, mut sr_, mut sg, mut sb) = (0u32, 0u32, 0u32, 0u32);
+            let samples: &[(i64, i64)] = if shrink { &[(0, 0), (2, 0), (0, 2), (2, 2)] } else { &[(1, 1)] };
+            for &(fx, fy) in samples {
+                let p = if shrink { at(fx, fy) } else { v };
+                let a = match p { 0 | HD_CLEAR => 0, _ => (p >> 24).max(2).min(0xFF) };
+                let a = if a >= 0xFE { 0xFF } else { a };
+                sa += a;
+                sr_ += ((p >> 16) & 0xFF) * a;
+                sg += ((p >> 8) & 0xFF) * a;
+                sb += (p & 0xFF) * a;
+            }
+            let n = samples.len() as u32;
+            let a = sa / n;
+            // What is under it.
+            let d = dst[di];
+            let (ua, ur, ug, ub) = if d == HD_CLEAR {
+                (0, 0, 0, 0)
+            } else if d == 0 {
+                if dst_key.is_some_and(|(lo, hi)| old >= lo && old <= hi) {
+                    (0, 0, 0, 0)
                 } else {
-                    Some(0xFF00_0000 | pal[old as usize])
-                };
-                let c = match below {
-                    Some(b) if a < 0xFE => {
-                        let mix = |sh: u32| {
-                            let (f, g) = ((v >> sh) & 0xFF, (b >> sh) & 0xFF);
-                            ((f * a + g * (255 - a) + 127) / 255) << sh
-                        };
-                        mix(16) | mix(8) | mix(0)
-                    }
-                    _ if a >= 128 => v & 0xFF_FFFF,
-                    _ => continue,
-                };
-                dst[di] = 0xFE00_0000 | c;
-                continue;
-            }
-            if a == 0xFF || v == 0 {
-                // HD art, or (0) the 8-bit pixel shows: copy it as it is.
-                dst[di] = v;
-                continue;
-            }
-            // What is under this pixel: HD art already there, else the 8-bit pixel that
-            // was there, unless that is the destination's own transparent colour (a
-            // scratch surface the game composes sprites in): then it stays see-through
-            // and the 8-bit sprite pixel must not show (its palette colour is the
-            // magenta key, which made pink edges).
-            let below = if dst[di] >> 24 >= 0xFE {
-                Some(dst[di])
-            } else if dst[di] == HD_CLEAR || dst_key.is_some_and(|(lo, hi)| old >= lo && old <= hi) {
-                None
-            } else {
-                Some(0xFF00_0000 | pal[old as usize])
-            };
-            if v == HD_CLEAR {
-                dst[di] = below.unwrap_or(HD_CLEAR);
-                continue;
-            }
-            // A soft edge pixel of the HD art: blend it over what is under it.
-            dst[di] = match below {
-                Some(b) => {
-                    let mix = |sh: u32| {
-                        let (f, g) = ((v >> sh) & 0xFF, (b >> sh) & 0xFF);
-                        ((f * a + g * (255 - a) + 127) / 255) << sh
-                    };
-                    0xFF00_0000 | mix(16) | mix(8) | mix(0)
+                    let c = pal[old as usize];
+                    (0xFF, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF)
                 }
-                None if a >= 128 => 0xFF00_0000 | (v & 0xFF_FFFF),
-                None => HD_CLEAR,
+            } else {
+                let da = d >> 24;
+                (if da >= 0xFE { 0xFF } else { da }, (d >> 16) & 0xFF, (d >> 8) & 0xFF, d & 0xFF)
+            };
+            if a == 0 {
+                // See-through art: what was there stays (the 8-bit pixel under changed,
+                // so pin it down as HD).
+                if keyed == 0 {
+                    dst[di] = if ua == 0 { HD_CLEAR } else { (ua.min(0xFF) << 24) | (ur << 16) | (ug << 8) | ub };
+                    if ua >= 0xFE { dst[di] |= 0xFF00_0000; }
+                }
+                continue;
+            }
+            // Straight-alpha "over".
+            let inv = 255 - a;
+            let oa = a + (ua * inv + 127) / 255;
+            let mix = |s_pm: u32, u: u32| -> u32 {
+                let num = s_pm / n + (u * ua * inv + 127) / 255;
+                (num / oa.max(1)).min(255)
+            };
+            let c = (mix(sr_, ur) << 16) | (mix(sg, ug) << 8) | mix(sb, ub);
+            dst[di] = if oa >= 0xFE {
+                (if keyed != 0 { 0xFE00_0000 } else { 0xFF00_0000 }) | c
+            } else if oa < 2 {
+                HD_CLEAR
+            } else {
+                (oa << 24) | c
             };
         }
     }
@@ -1662,12 +1679,18 @@ fn present(src: *mut Surface) {
                     let hrow = &hd[y * fw..(y + 1) * fw];
                     for x in 0..fw {
                         let v = hrow[x];
-                        row[x] = if v >> 24 >= 0xFE {
+                        let a = v >> 24;
+                        row[x] = if a >= 0xFE {
                             v & 0xFF_FFFF
-                        } else if let Some(b) = base {
-                            b[y * fw + x] & 0xFF_FFFF
                         } else {
-                            pal32[low[x / k] as usize]
+                            let b = if let Some(b) = base { b[y * fw + x] & 0xFF_FFFF } else { pal32[low[x / k] as usize] };
+                            if a >= 2 {
+                                // A soft edge of HD art: blend it over the background.
+                                let mix = |sh: u32| (((v >> sh) & 0xFF) * a + ((b >> sh) & 0xFF) * (255 - a) + 127) / 255 << sh;
+                                mix(16) | mix(8) | mix(0)
+                            } else {
+                                b
+                            }
                         };
                     }
                 }
