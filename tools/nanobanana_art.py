@@ -83,7 +83,9 @@ def reference(sprite, size=768):
     s = s.resize((round(s.width * k), round(s.height * k)), Image.LANCZOS)
     ref = Image.new("RGB", (size, size), BG)
     ref.paste(s, ((size - s.width) // 2, (size - s.height) // 2), s)
-    return ref
+    # Soften it: it is only a pose guide, and a sharp low-detail frame gets copied
+    # pixel for pixel instead of redrawn.
+    return ref.filter(ImageFilter.GaussianBlur(size / 256))
 
 
 def key_out(img):
@@ -190,8 +192,18 @@ def main():
             print(f"{n}: kept")
             continue
         orig = Image.open(src / f"{n}.png").convert("RGBA")
-        prompt = (f"Image 1 is a low-detail frame from an old game showing a deer. Image 2 shows the deer to draw. "
-                  f"Draw the deer from image 2 ({STYLE}) in exactly the pose of image 1: the same direction it faces "
+        if n == "STANDE01":
+            # The hero is drawn in this pose.
+            hd = fit(key_out(hero), orig)
+            hd_out.parent.mkdir(parents=True, exist_ok=True)
+            hd.save(hd_out)
+            lo = low_res(hd, src / f"{n}.png")
+            if lo is not None:
+                lo.save((work / f"{n}_8bit.png") if a.out else (pack / "DEER" / f"{n}.png"), transparency=1)
+            print(f"{n}: {hd_out} (the hero)")
+            continue
+        prompt = (f"Image 1 is a blurry low-detail frame from an old game showing a deer. Image 2 shows the deer to draw. "
+                  f"Draw the deer from image 2 ({STYLE}) in exactly the pose of image 1 (use it only as a pose guide; do not copy its blur or texture): the same direction it faces "
                   f"and walks, the same camera angle, the same position of every leg, the same head and neck "
                   f"position. If image 1 shows the deer from the front or from behind, draw it from the front or "
                   f"from behind. Whole deer visible, nothing cropped, centred. Background: perfectly flat solid "
