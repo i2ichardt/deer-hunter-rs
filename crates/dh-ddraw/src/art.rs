@@ -33,8 +33,10 @@ struct State {
     sprite_maps: HashMap<usize, usize>,
     /// HGLOBAL from LoadResource -> (module, HRSRC).
     loaded: HashMap<usize, (usize, usize)>,
-    /// Module -> the patched copy we hand out (kept for the life of the process).
-    patched: HashMap<usize, &'static [u8]>,
+    /// (module, DLL name) -> the patched copy we hand out (kept for the life of the
+    /// process). The name is part of the key because the game frees an art DLL and the
+    /// next one can load at the same address (CTRLS, then a map's DLL).
+    patched: HashMap<(usize, String), &'static [u8]>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -85,17 +87,17 @@ unsafe extern "system" fn lock_resource(h: usize) -> *const u8 {
     if orig.is_null() {
         return orig;
     }
-    if let Some(p) = with(|s| s.patched.get(&m).copied()) {
-        return p.as_ptr();
-    }
+    let stem = module_stem(m);
     let size = unsafe { SizeofResource(m as _, r as _) } as usize;
     let data = unsafe { std::slice::from_raw_parts(orig, size) };
-    let stem = module_stem(m);
     remember_layout(&stem, data);
+    if let Some(p) = with(|s| s.patched.get(&(m, stem.clone())).copied()) {
+        return p.as_ptr();
+    }
     let out = match patch(&stem, data) {
         Some(copy) => {
             let leaked: &'static [u8] = Box::leak(copy.into_boxed_slice());
-            with(|s| s.patched.insert(m, leaked));
+            with(|s| s.patched.insert((m, stem.clone()), leaked));
             leaked.as_ptr()
         }
         None => orig,
@@ -240,7 +242,7 @@ fn remember_layout(stem: &str, data: &[u8]) {
 /// of its sprites. Each picture is resized to k times the sprite's size.
 pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
     let layouts = LAYOUTS.lock().unwrap();
-    let l = layouts.iter().find(|l| l.atlas == (w, h))?;
+    let l = layouts.iter().rev().find(|l| l.atlas == (w, h))?;
     let dir = pack_dir()?.join(&l.stem).join("hd");
     if !dir.is_dir() {
         return None;
