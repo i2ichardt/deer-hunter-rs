@@ -6593,6 +6593,19 @@ pub unsafe extern "C" fn load_deer_art(app: *mut u8) {
 
 // --- batch 48 --------------------------------------------------------------------------
 
+/// When set, the mod's breath state, asked at each sway step: 0 breathing normally, 1
+/// holding the breath (steadier), 2 out of breath (shakier).
+pub static BREATH_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+fn breath() -> u32 {
+    let hook = BREATH_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+    if hook == 0 {
+        return 0;
+    }
+    let f: fn() -> u32 = unsafe { transmute(hook) };
+    f()
+}
+
 /// Shared body of the scope-jiggle steps (0x410c40, 0x411d60): every `period` ticks the
 /// sprite (field_04) moves by its drift (field_24/28), bouncing inside a box: `calm` when
 /// the owner (field_40) has neither +0x190 nor +0x194 set, else the wider `shaky` box, in
@@ -6620,6 +6633,13 @@ unsafe fn jiggle_with(this: *mut u8, pick: impl Fn() -> (u32, [i32; 4], [i32; 4]
         let o: *const u8 = rd(this, 0x40);
         let shake = rd::<u32>(o, 0x190) != 0 || rd::<u32>(o, 0x194) != 0;
         let (period, calm, shaky) = pick();
+        // Mod: holding the breath (Shift) makes the sway four times slower; running out of
+        // breath makes it twice as fast for a while.
+        let period = match breath() {
+            1 => period * 4,
+            2 => (period / 2).max(1),
+            _ => period,
+        };
         wr(this, 0x14, period);
         let b = if shake { shaky } else { calm };
         if x < b[0] {

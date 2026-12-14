@@ -30,6 +30,7 @@ mod settings;
 mod vsr;
 mod log;
 mod deer_check;
+mod breath;
 
 use core::ffi::c_void;
 use std::sync::OnceLock;
@@ -86,6 +87,7 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
         std::panic::set_hook(Box::new(|p| log::line(&format!("PANIC: {p}"))));
         hook::install_all();
         deer_check::install();
+        breath::install();
         input::install_iat();
         input::start_watchdog();
     }
