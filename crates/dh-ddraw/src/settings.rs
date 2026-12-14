@@ -26,6 +26,8 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 static SEL: AtomicU32 = AtomicU32::new(0);
 /// NVIDIA RTX Video Super Resolution on the whole screen (see vsr.rs).
 static RTX: AtomicBool = AtomicBool::new(false);
+/// Hold your breath with Shift (breath.rs).
+static BREATH: AtomicBool = AtomicBool::new(true);
 /// Texture pack chosen in the window; used at the next start.
 static PACK: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 /// The pack the game started with (the art in use now).
@@ -50,6 +52,9 @@ pub fn load() {
         if let Some(v) = l.strip_prefix("pack=") {
             *PACK.lock().unwrap() = v.trim().to_string();
             *LOADED.lock().unwrap() = v.trim().to_string();
+        }
+        if let Some(v) = l.strip_prefix("hold_breath=") {
+            BREATH.store(v.trim() != "0", Ordering::Relaxed);
         }
         if let Some(v) = l.strip_prefix("rtx_vsr=") {
             RTX.store(v.trim() == "1", Ordering::Relaxed);
@@ -77,8 +82,9 @@ fn save() {
     let _ = std::fs::write(
         ini(),
         format!(
-            "scroll_speed={}\npack={}\nrtx_vsr={}\ndisplay={}\nwindow_size={}\n",
+            "scroll_speed={}\nhold_breath={}\npack={}\nrtx_vsr={}\ndisplay={}\nwindow_size={}\n",
             SCROLL_PCT.load(Ordering::Relaxed),
+            BREATH.load(Ordering::Relaxed) as u8,
             pack,
             RTX.load(Ordering::Relaxed) as u8,
             if FULL.load(Ordering::Relaxed) { "fullscreen" } else { "windowed" },
@@ -113,6 +119,12 @@ pub fn scale() -> usize {
     let full = FULL.load(Ordering::Relaxed);
     let want = if full { 4 } else { SIZE.load(Ordering::Relaxed) };
     want.min(max_size(full)) as usize
+}
+
+/// Whether holding Shift holds the breath (steadies the aim).
+pub fn hold_breath() -> bool {
+    load_once();
+    BREATH.load(Ordering::Relaxed)
 }
 
 /// The texture pack in mods/settings.ini ("" or "Original" for the original art).
@@ -235,6 +247,7 @@ unsafe extern "thiscall" fn edge_scroll(this: *mut u8) {
 enum Row {
     Head(&'static str),
     Scroll,
+    Breath,
     Display,
     Size,
     Rtx,
@@ -246,9 +259,10 @@ enum Row {
     Close,
 }
 
-const LAYOUT: [Row; 14] = [
+const LAYOUT: [Row; 15] = [
     Row::Head("Controls"),
     Row::Scroll,
+    Row::Breath,
     Row::Head("Video"),
     Row::Display,
     Row::Size,
@@ -265,9 +279,9 @@ const LAYOUT: [Row; 14] = [
 
 /// Panel and row layout in game pixels (640x480).
 const PX: i32 = 100;
-const PY: i32 = 16;
+const PY: i32 = 3;
 const PW: i32 = 440;
-const PH: i32 = 448;
+const PH: i32 = 474;
 const TOP: i32 = PY + 44;
 const ROW_H: i32 = 26;
 const HEAD_H: i32 = 22;
@@ -441,6 +455,9 @@ fn change(row: usize, dir: i32) {
         Row::Rtx => {
             RTX.fetch_xor(true, Ordering::Relaxed);
         }
+        Row::Breath => {
+            BREATH.fetch_xor(true, Ordering::Relaxed);
+        }
         r @ (Row::Doe | Row::Stealth | Row::MapDeer) => unsafe {
             let Some(p) = cheat_flag(r) else { return };
             *p = (*p == 0) as u32;
@@ -569,6 +586,11 @@ fn row_text(r: Row) -> (String, String, u32) {
                 (format!("{k}x  {}x{}", 640 * k, 480 * k), "The window's size. Applies on restart.".into(), DIM)
             }
         }
+        Row::Breath => (
+            on_off(BREATH.load(Ordering::Relaxed)),
+            "Hold Shift while aiming to steady the sway, for up to 5 seconds.".into(),
+            DIM,
+        ),
         Row::Rtx => {
             let (n, c) = rtx_status();
             (on_off(RTX.load(Ordering::Relaxed)), n, c)
@@ -656,6 +678,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
             }
             let label = match r {
                 Row::Scroll => "Hunt view scroll speed",
+                Row::Breath => "Hold breath (Shift)",
                 Row::Display => "Display",
                 Row::Size => "Window size",
                 Row::Rtx => "RTX Video Super Resolution",

@@ -1,4 +1,4 @@
-# Deer Hunter HD (deer-hunter-rs)
+﻿# Deer Hunter HD (deer-hunter-rs)
 
 A mod for **Deer Hunter** (Sunstorm Interactive, 1997, Windows) that runs the game in a
 modern window, at higher resolution, with replaceable art, and with its game code rebuilt
@@ -121,6 +121,7 @@ Press **F9** at any time in the game. Click a row or use the mouse wheel to chan
 
 | Setting | What it does |
 |---|---|
+| Hold breath (Shift) | On or off: holding Shift while aiming steadies the sway for up to 5 seconds |
 | Hunt view scroll speed | How fast the view turns when the mouse is at a screen edge, from 10% to 400% of the original |
 | Display | Windowed, or full screen (a borderless window over a black backdrop) |
 | Window size | 1x (640x480) up to the largest size that fits your screen |

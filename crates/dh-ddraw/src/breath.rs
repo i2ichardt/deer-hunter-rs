@@ -38,6 +38,9 @@ fn shift_held() -> bool {
 
 /// 0 breathing, 1 holding the breath, 2 winded.
 fn state() -> u32 {
+    if !crate::settings::hold_breath() {
+        return 0;
+    }
     let Ok(mut b) = STATE.lock() else { return 0 };
     let now = Instant::now();
     let dt = b.last.map_or(0.0, |t| now.duration_since(t).as_secs_f32()).min(0.5);

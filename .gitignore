@@ -13,3 +13,4 @@
 /mods/packs/*
 !/mods/packs/Grok/
 /dist/
+*.lnk
