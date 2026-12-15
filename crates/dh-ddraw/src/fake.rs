@@ -209,6 +209,11 @@ struct Surface {
     /// Per 8-bit pixel: the draw number of the last plain (non-sprite) write, so a later
     /// overlay covers the sprites under it. None until needed.
     stamp: Option<Vec<u32>>,
+    /// Sprites a plain background copy just painted over, still drawn (without the stamp
+    /// test) until the game draws them again or a moment passes: the game repaints a
+    /// panel's background first and its buttons after, and a frame shown in between
+    /// should not lose them.
+    ghosts: Vec<(Rec, Instant)>,
 }
 
 /// A sprite the game drew from an art atlas: where it went, in this surface's pixels.
@@ -302,6 +307,9 @@ impl Surface {
         n as f32 / ((b.2 - b.0) * (b.3 - b.1)) as f32
     }
     fn push_rec(&mut self, r: Rec) {
+        if !self.ghosts.is_empty() {
+            self.ghosts.retain(|(g, t)| t.elapsed() < GHOST_LIFE && !(g.sr == r.sr && g.clip == r.clip));
+        }
         if self.recs.len() >= 8000 {
             self.recs.drain(..2000);
         }
@@ -466,6 +474,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             live_asked: false,
             recs: Vec::new(),
             stamp: None,
+            ghosts: Vec::new(),
         }))
     }
 }
@@ -916,6 +925,12 @@ unsafe fn copy_rect_clipped(
     dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, sr: (i32, i32, i32, i32), key: Option<(u8, u8)>,
     clip: &[(i32, i32, i32, i32)],
 ) {
+    unsafe { copy_rect_clipped_(dst, dr, src, sr, key, clip) };
+}
+unsafe fn copy_rect_clipped_(
+    dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, sr: (i32, i32, i32, i32), key: Option<(u8, u8)>,
+    clip: &[(i32, i32, i32, i32)],
+) {
     let (dw, dh) = (dr.2 - dr.0, dr.3 - dr.1);
     let (sw, sh) = (sr.2 - sr.0, sr.3 - sr.1);
     if dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0 {
@@ -948,15 +963,40 @@ unsafe fn copy_rect_clipped(
     let same = core::ptr::eq(dst as *const Surface, src as *const Surface);
     // Only sprites with PNG art are drawn at present; the rest (map dots, ...) take the
     // old path, so a screen full of tiny markers costs nothing extra.
-    let record = k > 1 && !same && (src.atlas || crate::art::is_atlas_size(src.width, src.height)) && (sr.2 - sr.0) * (sr.3 - sr.1) >= 144 && art_for(src, sr).is_some();
+    // Only the hunt scene (sprites scaled into its scratch and world surfaces, both
+    // bigger than the screen) takes the new path; menus, the map and the toolbar keep
+    // the proven one.
+    let scene = dst.width * dst.height > 640 * 480;
+    let record = k > 1 && !same && scene && (src.atlas || crate::art::is_atlas_size(src.width, src.height)) && (sr.2 - sr.0) * (sr.3 - sr.1) >= 144 && art_for(src, sr).is_some();
     let carry = k > 1 && !same && !record && !src.recs.is_empty();
     let bounds = (0, 0, dst.width as i32, dst.height as i32);
     let clips: Vec<(i32, i32, i32, i32)> = if clip.is_empty() { vec![bounds] } else { clip.to_vec() };
     if key.is_none() {
+        let full = contains(dr, bounds);
+        if full {
+            dst.ghosts.clear();
+        }
         for c in &clips {
             let cl = isect(isect(dr, bounds), *c);
+            if !full && !carry && !dst.recs.is_empty() {
+                let now = Instant::now();
+                let gone: Vec<Rec> = dst.recs.iter().filter(|x| contains(cl, x.clip)).cloned().collect();
+                dst.ghosts.retain(|(_, t)| t.elapsed() < GHOST_LIFE);
+                dst.ghosts.extend(gone.into_iter().map(|g| (g, now)));
+                if dst.ghosts.len() > 64 {
+                    let n = dst.ghosts.len() - 64;
+                    dst.ghosts.drain(..n);
+                }
+            }
             dst.cover(cl);
             dst.stamp_rect(cl);
+        }
+        // A copy split by a clip list (other windows over the game) covers a sprite piece
+        // by piece: drop the ones now mostly painted over.
+        if !dst.recs.is_empty() {
+            let area = isect(dr, bounds);
+            let recs = core::mem::take(&mut dst.recs);
+            dst.recs = recs.into_iter().filter(|r| empty(isect(r.clip, area)) || dst.covered_part(r) < 0.7).collect();
         }
     }
     // HD pixels are left alone for sprites (drawn at present) and for keyed copies of
@@ -1529,6 +1569,7 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
                 (fh, bh) => *fh = bh.clone(),
             }
             (*front).recs = (*back).recs.clone();
+            (*front).ghosts = (*back).ghosts.clone();
             (*front).stamp = (*back).stamp.clone();
         }
     }
@@ -1873,10 +1914,13 @@ unsafe fn with_overlay(dc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC), k: i32) 
 /// Draws the recorded sprites over the frame at full resolution: each one's own PNG,
 /// mipmapped and bilinear filtered, alpha blended over whatever is under it. Pixels the
 /// game later covered with something else are left alone.
+const GHOST_LIFE: Duration = Duration::from_millis(300);
+
 unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usize, pal32: &[u32; 256]) {
     let kf = k as f32;
     let sw_ = s.width as usize;
-    for r in &s.recs {
+    let ghosts = s.ghosts.iter().filter(|(_, t)| t.elapsed() < GHOST_LIFE).map(|(r, _)| (r, true));
+    for (r, ghost) in ghosts.chain(s.recs.iter().map(|r| (r, false))) {
         let a = unsafe { &*r.src };
         let (dw, dh) = (r.dr.2 - r.dr.0, r.dr.3 - r.dr.1);
         let (sw, sh) = ((r.sr.2 - r.sr.0) as f32, (r.sr.3 - r.sr.1) as f32);
@@ -1900,7 +1944,7 @@ unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usi
             let srow = oy / k * sw_;
             let row = &mut frame[oy * fw..(oy + 1) * fw];
             for ox in cx0..cx1 {
-                if let Some(st) = &s.stamp {
+                if let (Some(st), false) = (&s.stamp, ghost) {
                     if st[srow + ox / k] >= r.id {
                         continue;
                     }
