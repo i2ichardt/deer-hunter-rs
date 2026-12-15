@@ -104,10 +104,11 @@ struct Screen {
     back: usize,
     dirty: bool,
     last_present: Option<Instant>,
+    last_dirty: Option<Instant>,
 }
 
 static SCREEN: Mutex<Screen> =
-    Mutex::new(Screen { hwnd: 0, width: 640, height: 480, front: 0, back: 0, dirty: false, last_present: None });
+    Mutex::new(Screen { hwnd: 0, width: 640, height: 480, front: 0, back: 0, dirty: false, last_present: None, last_dirty: None });
 
 static UNSUPPORTED_SEEN: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None);
 
@@ -203,6 +204,109 @@ struct Surface {
     stable_uses: u32,
     /// A live upscale was asked for this picture.
     live_asked: bool,
+    /// Sprites drawn here, in order, for the full-resolution composite at present().
+    recs: Vec<Rec>,
+    /// Per 8-bit pixel: the draw number of the last plain (non-sprite) write, so a later
+    /// overlay covers the sprites under it. None until needed.
+    stamp: Option<Vec<u32>>,
+}
+
+/// A sprite the game drew from an art atlas: where it went, in this surface's pixels.
+/// present() draws the sprite's own full-resolution PNG there, alpha blended over the
+/// background, instead of the 8-bit pixels.
+#[derive(Clone)]
+struct Rec {
+    src: *const Surface,
+    sr: (i32, i32, i32, i32),
+    dr: (f32, f32, f32, f32),
+    clip: (i32, i32, i32, i32),
+    key: Option<(u8, u8)>,
+    id: u32,
+    art: Option<std::sync::Arc<crate::art::SpriteArt>>,
+}
+
+/// The sprite art for an atlas rectangle, looked up once.
+fn art_for(src: &Surface, sr: (i32, i32, i32, i32)) -> Option<std::sync::Arc<crate::art::SpriteArt>> {
+    type Key = (usize, u32, u32, i32, i32, i32, i32);
+    static CACHE: Mutex<Option<std::collections::HashMap<Key, Option<std::sync::Arc<crate::art::SpriteArt>>>>> = Mutex::new(None);
+    // The size too: a freed surface's address can come back as another atlas.
+    let key = (src as *const Surface as usize, src.width, src.height, sr.0, sr.1, sr.2, sr.3);
+    let mut c = CACHE.lock().unwrap();
+    let c = c.get_or_insert_with(Default::default);
+    if c.len() > 20000 {
+        c.clear();
+    }
+    c.entry(key).or_insert_with(|| crate::art::sprite_art(src.width, src.height, ((sr.0 + sr.2) / 2).max(0) as u32, ((sr.1 + sr.3) / 2).max(0) as u32)).clone()
+}
+
+/// Draw numbers: records and plain writes are ordered by them.
+static DRAW_NO: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+fn next_draw() -> u32 {
+    DRAW_NO.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+fn isect(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> (i32, i32, i32, i32) {
+    (a.0.max(b.0), a.1.max(b.1), a.2.min(b.2), a.3.min(b.3))
+}
+fn empty(r: (i32, i32, i32, i32)) -> bool {
+    r.0 >= r.2 || r.1 >= r.3
+}
+fn contains(outer: (i32, i32, i32, i32), r: (i32, i32, i32, i32)) -> bool {
+    r.0 >= outer.0 && r.1 >= outer.1 && r.2 <= outer.2 && r.3 <= outer.3
+}
+
+impl Surface {
+    /// The game wrote plain pixels over r: sprites wholly under it are gone.
+    fn cover(&mut self, r: (i32, i32, i32, i32)) {
+        if !self.recs.is_empty() {
+            self.recs.retain(|x| !contains(r, x.clip));
+        }
+    }
+    fn stamp_buf(&mut self) -> &mut Vec<u32> {
+        let n = (self.width * self.height) as usize;
+        self.stamp.get_or_insert_with(|| vec![0; n])
+    }
+    /// Marks r as overwritten by an opaque draw: earlier sprites there no longer show.
+    fn stamp_rect(&mut self, r: (i32, i32, i32, i32)) {
+        let b = isect(r, (0, 0, self.width as i32, self.height as i32));
+        if empty(b) || (self.recs.is_empty() && self.stamp.is_none()) {
+            return;
+        }
+        let (no, w) = (next_draw(), self.width as usize);
+        let st = self.stamp_buf();
+        for y in b.1 as usize..b.3 as usize {
+            st[y * w + b.0 as usize..y * w + b.2 as usize].fill(no);
+        }
+    }
+    /// Whether all of the record's area inside r was overwritten after it.
+    fn rec_hidden(&self, rec: &Rec, r: (i32, i32, i32, i32)) -> bool {
+        let Some(st) = &self.stamp else { return false };
+        let b = isect(isect(rec.clip, r), (0, 0, self.width as i32, self.height as i32));
+        if empty(b) {
+            return false;
+        }
+        let w = self.width as usize;
+        (b.1.max(0) as usize..b.3.max(0) as usize).all(|y| st[y * w + b.0.max(0) as usize..y * w + b.2.max(0) as usize].iter().all(|&v| v >= rec.id))
+    }
+    /// How much of the record's area was overwritten after it (0..1).
+    fn covered_part(&self, rec: &Rec) -> f32 {
+        let Some(st) = &self.stamp else { return 0.0 };
+        let b = isect(rec.clip, (0, 0, self.width as i32, self.height as i32));
+        if empty(b) {
+            return 1.0;
+        }
+        let w = self.width as usize;
+        let mut n = 0usize;
+        for y in b.1 as usize..b.3 as usize {
+            n += st[y * w + b.0 as usize..y * w + b.2 as usize].iter().filter(|&&v| v >= rec.id).count();
+        }
+        n as f32 / ((b.2 - b.0) * (b.3 - b.1)) as f32
+    }
+    fn push_rec(&mut self, r: Rec) {
+        if self.recs.len() >= 8000 {
+            self.recs.drain(..2000);
+        }
+        self.recs.push(r);
+    }
 }
 
 #[repr(C)]
@@ -360,6 +464,8 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             content_hash: 0,
             stable_uses: 0,
             live_asked: false,
+            recs: Vec::new(),
+            stamp: None,
         }))
     }
 }
@@ -837,6 +943,61 @@ unsafe fn copy_rect_clipped(
     }
     let pal = if dst_hd.is_some() { screen_pal32() } else { [0; 256] };
     let dst_key = dst.src_key;
+    // Full-resolution composite: a sprite from an art atlas is recorded and drawn at
+    // present(); a surface holding recorded sprites passes them on where it is copied.
+    let same = core::ptr::eq(dst as *const Surface, src as *const Surface);
+    // Only sprites with PNG art are drawn at present; the rest (map dots, ...) take the
+    // old path, so a screen full of tiny markers costs nothing extra.
+    let record = k > 1 && !same && (src.atlas || crate::art::is_atlas_size(src.width, src.height)) && (sr.2 - sr.0) * (sr.3 - sr.1) >= 144 && art_for(src, sr).is_some();
+    let carry = k > 1 && !same && !record && !src.recs.is_empty();
+    let bounds = (0, 0, dst.width as i32, dst.height as i32);
+    let clips: Vec<(i32, i32, i32, i32)> = if clip.is_empty() { vec![bounds] } else { clip.to_vec() };
+    if key.is_none() {
+        for c in &clips {
+            let cl = isect(isect(dr, bounds), *c);
+            dst.cover(cl);
+            dst.stamp_rect(cl);
+        }
+    }
+    // HD pixels are left alone for sprites (drawn at present) and for keyed copies of
+    // surfaces holding them (the sprite composite); a plain copy carries the background.
+    let skip_hd = record || (carry && key.is_some());
+    if record {
+        for c in &clips {
+            let cl = isect(isect(dr, bounds), *c);
+            if !empty(cl) {
+                dst.push_rec(Rec {
+                    src: src as *const Surface, sr, dr: (dr.0 as f32, dr.1 as f32, dr.2 as f32, dr.3 as f32),
+                    clip: cl, key, id: next_draw(), art: art_for(src, sr),
+                });
+            }
+        }
+    } else if carry {
+        let (fx, fy) = (dw as f32 / sw as f32, dh as f32 / sh as f32);
+        let mx = |x: f32| dr.0 as f32 + (x - sr.0 as f32) * fx;
+        let my = |y: f32| dr.1 as f32 + (y - sr.1 as f32) * fy;
+        let src_recs = src.recs.clone();
+        for r in src_recs {
+            let inter = isect(r.clip, sr);
+            // Partly painted over in the source (a scratch surface reused for the next
+            // sprite): stale.
+            let (e, h) = (empty(inter), !empty(inter) && src.rec_hidden(&r, sr));
+            if e || h {
+                continue;
+            }
+            let mapped = (mx(inter.0 as f32).round() as i32, my(inter.1 as f32).round() as i32,
+                mx(inter.2 as f32).round() as i32, my(inter.3 as f32).round() as i32);
+            for c in &clips {
+                let cl = isect(isect(isect(mapped, dr), bounds), *c);
+                if !empty(cl) {
+                    dst.push_rec(Rec { dr: (mx(r.dr.0), my(r.dr.1), mx(r.dr.2), my(r.dr.3)), clip: cl, id: next_draw(), ..r.clone() });
+                }
+            }
+        }
+    }
+    let plain_no = if record || carry { 0 } else { next_draw() };
+    let dst_w = dst.width as usize;
+    let mut stamp = if plain_no != 0 && (!dst.recs.is_empty() || dst.stamp.is_some()) { Some(core::mem::take(dst.stamp_buf())) } else { None };
     for y in 0..dh {
         let ty = dr.1 + y;
         if ty < 0 || ty >= dst.height as i32 {
@@ -868,6 +1029,9 @@ unsafe fn copy_rect_clipped(
                 // outline. Drawn as "spill" (alpha byte 0xFE), which the next direct
                 // redraw of that area clears (hd_sync), as the 8-bit pixel underneath
                 // never changed.
+                if skip_hd {
+                    continue;
+                }
                 if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
                     hd_block(dh_buf, dst.width as usize, tx, ty, Some((b, src.width as usize, src.height as usize)),
                         (x, y, dw, dh), sr, old, dst_key, &pal, if src.atlas { 2 } else { 1 });
@@ -875,11 +1039,21 @@ unsafe fn copy_rect_clipped(
                 continue;
             }
             unsafe { *drow.add(tx as usize) = px };
+            if let Some(st) = stamp.as_mut() {
+                st[ty as usize * dst_w + tx as usize] = plain_no;
+            }
+            if skip_hd {
+                // The sprite itself is drawn at present(); the HD background stays.
+                continue;
+            }
             if let Some(dh_buf) = dst_hd.as_deref_mut() {
                 hd_block(dh_buf, dst.width as usize, tx, ty, src_hd.as_deref().map(|b| (b, src.width as usize, src.height as usize)),
                     (x, y, dw, dh), sr, old, dst_key, &pal, 0);
             }
         }
+    }
+    if let Some(st) = stamp {
+        dst.stamp = Some(st);
     }
     if let Some(h) = dst_hd {
         dst.hd = Some(h);
@@ -900,7 +1074,7 @@ fn hd_clear_rect(s: &mut Surface, r: (i32, i32, i32, i32)) {
 
 /// Before the game draws into a surface's memory or DC: remember its pixels.
 fn hd_snapshot(s: &mut Surface) {
-    if s.hd.is_some() && !s.hd_checked_atlas() {
+    if (s.hd.is_some() || !s.recs.is_empty()) && !s.hd_checked_atlas() {
         let n = (s.pitch * s.height) as usize;
         s.snap = Some(unsafe { std::slice::from_raw_parts(s.bits, n) }.to_vec());
     }
@@ -912,6 +1086,29 @@ fn hd_sync(s: &mut Surface) {
     let k = scale();
     let (w, pitch) = (s.width as usize, s.pitch as usize);
     let now = unsafe { std::slice::from_raw_parts(s.bits, snap.len()) };
+    // Pixels the game wrote directly cover recorded sprites under them.
+    if !s.recs.is_empty() || s.stamp.is_some() {
+        let _g = hd_lock();
+        let no = next_draw();
+        let h = s.height as usize;
+        let mut st = core::mem::take(s.stamp_buf());
+        let (mut bx0, mut by0, mut bx1, mut by1) = (usize::MAX, usize::MAX, 0, 0);
+        for y in 0..h {
+            for x in 0..w {
+                if now[y * pitch + x] != snap[y * pitch + x] {
+                    st[y * w + x] = no;
+                    (bx0, by0, bx1, by1) = (bx0.min(x), by0.min(y), bx1.max(x + 1), by1.max(y + 1));
+                }
+            }
+        }
+        s.stamp = Some(st);
+        if bx0 < bx1 {
+            // Sprites the game wholly painted over are gone.
+            let bb = (bx0 as i32, by0 as i32, bx1 as i32, by1 as i32);
+            let recs = core::mem::take(&mut s.recs);
+            s.recs = recs.into_iter().filter(|r| empty(isect(r.clip, bb)) || s.covered_part(r) < 0.3).collect();
+        }
+    }
     let _g = hd_lock();
     let Some(hd) = s.hd.as_mut() else { return };
     let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
@@ -928,10 +1125,11 @@ fn hd_sync(s: &mut Surface) {
     }
     // HD art that spilled past a sprite's 8-bit outline is redrawn by whatever the game
     // draws there next: in the area the game just redrew, drop it.
-    if x0 < x1 {
+    static KEEP: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("DH_KEEP_SPILL").is_some());
+    if x0 < x1 && !*KEEP {
         for y in y0 * k..y1 * k {
             for v in &mut hd[y * w * k + x0 * k..y * w * k + x1 * k] {
-                if *v != HD_CLEAR && (2..=0xFE).contains(&(*v >> 24)) {
+                if *v >> 24 != 0xFF {
                     *v = 0;
                 }
             }
@@ -1107,7 +1305,12 @@ fn hd_block(
                 // fx, fy in 1/2 destination-subpixel steps
                 let hx = (sr.0 as i64 * k as i64 * 2 + (x as i64 * k as i64 * 2 + i as i64 * 2 + fx) * sw / dw as i64) / 2;
                 let hy = (sr.1 as i64 * k as i64 * 2 + (y as i64 * k as i64 * 2 + j as i64 * 2 + fy) * sh / dh as i64) / 2;
-                sbuf[hy.clamp(0, hk - 1) as usize * s_w * k + hx.clamp(0, wk - 1) as usize]
+                // Stay inside this sprite's own rectangle: past it lies the next sprite.
+                let (lx, rx) = ((sr.0.min(sr.2) as i64 * k as i64).max(0), (sr.0.max(sr.2) as i64 * k as i64 - 1).min(wk - 1));
+                let (ly, ry) = ((sr.1.min(sr.3) as i64 * k as i64).max(0), (sr.1.max(sr.3) as i64 * k as i64 - 1).min(hk - 1));
+                let hy = hy.clamp(ly, ry.max(ly)).clamp(0, hk - 1);
+                let hx = hx.clamp(lx, rx.max(lx)).clamp(0, wk - 1);
+                sbuf[hy as usize * s_w * k + hx as usize]
             };
             let v = at(1, 1);
             if v == 0 {
@@ -1124,24 +1327,58 @@ fn hd_block(
             }
             // Source colour and alpha, averaged when shrinking.
             let (mut sa, mut sr_, mut sg, mut sb) = (0u32, 0u32, 0u32, 0u32);
-            let samples: &[(i64, i64)] = if shrink { &[(0, 0), (2, 0), (0, 2), (2, 2)] } else { &[(1, 1)] };
-            for &(fx, fy) in samples {
-                let p = if shrink { at(fx, fy) } else { v };
-                let a = match p { 0 | HD_CLEAR => 0, _ => (p >> 24).max(2).min(0xFF) };
-                let a = if a >= 0xFE { 0xFF } else { a };
-                sa += a;
-                sr_ += ((p >> 16) & 0xFF) * a;
-                sg += ((p >> 8) & 0xFF) * a;
-                sb += (p & 0xFF) * a;
+            // Shrinking: average 4 samples. Enlarging: bilinear, so close-up art is
+            // smooth instead of blocky.
+            let mut taps: [(u32, u32); 4] = [(0, 0); 4];
+            if shrink {
+                for (t, &(fx, fy)) in [(0, 0), (2, 0), (0, 2), (2, 2)].iter().enumerate() {
+                    taps[t] = (at(fx, fy), 64);
+                }
+            } else {
+                let (lx, rx) = ((sr.0.min(sr.2) as i64 * k as i64).max(0), (sr.0.max(sr.2) as i64 * k as i64 - 1).min(wk - 1));
+                let (ly, ry) = ((sr.1.min(sr.3) as i64 * k as i64).max(0), (sr.1.max(sr.3) as i64 * k as i64 - 1).min(hk - 1));
+                // Position in 1/256 source pixels, pixel centres at +128.
+                let px = sr.0 as i64 * k as i64 * 256 + ((x as i64 * k as i64 + i as i64) * 256 + 128) * sw / dw as i64 - 128;
+                let py = sr.1 as i64 * k as i64 * 256 + ((y as i64 * k as i64 + j as i64) * 256 + 128) * sh / dh as i64 - 128;
+                let (x0, y0) = (px.div_euclid(256), py.div_euclid(256));
+                let (wx, wy) = (px.rem_euclid(256) as u32, py.rem_euclid(256) as u32);
+                let get = |xx: i64, yy: i64| {
+                    let xx = xx.clamp(lx, rx.max(lx)).clamp(0, wk - 1);
+                    let yy = yy.clamp(ly, ry.max(ly)).clamp(0, hk - 1);
+                    sbuf[yy as usize * s_w * k + xx as usize]
+                };
+                taps = [
+                    (get(x0, y0), (256 - wx) * (256 - wy) / 256),
+                    (get(x0 + 1, y0), wx * (256 - wy) / 256),
+                    (get(x0, y0 + 1), (256 - wx) * wy / 256),
+                    (get(x0 + 1, y0 + 1), wx * wy / 256),
+                ];
             }
-            let n = samples.len() as u32;
+            let mut wsum = 0u32;
+            for &(p, w) in &taps {
+                // Nearly clear pixels are dropped: faint keying leftovers otherwise
+                // pile up into grey lines where sprites are composed.
+                let a = match p { 0 | HD_CLEAR => 0, _ if p >> 24 < 24 => 0, _ => (p >> 24).min(0xFF) };
+                let a = if a >= 0xFE { 0xFF } else { a };
+                wsum += w;
+                sa += a * w;
+                sr_ += ((p >> 16) & 0xFF) * a * w;
+                sg += ((p >> 8) & 0xFF) * a * w;
+                sb += (p & 0xFF) * a * w;
+            }
+            let n = wsum.max(1);
             let a = sa / n;
             // What is under it.
             let d = dst[di];
             let (ua, ur, ug, ub) = if d == HD_CLEAR {
                 (0, 0, 0, 0)
             } else if d == 0 {
-                if dst_key.is_some_and(|(lo, hi)| old >= lo && old <= hi) {
+                // No HD under it, only an 8-bit pixel: often a scratch surface's fill
+                // colour (black), which must not darken the edges. Keep the art's own
+                // alpha; it is blended when that surface is drawn out, or at present.
+                // Pure black is the fill of the scratch surfaces the game composes
+                // sprites in: treat it as nothing.
+                if keyed != 0 || dst_key.is_some_and(|(lo, hi)| old >= lo && old <= hi) || pal[old as usize] & 0xFF_FFFF == 0 {
                     (0, 0, 0, 0)
                 } else {
                     let c = pal[old as usize];
@@ -1155,8 +1392,8 @@ fn hd_block(
                 // See-through art: what was there stays (the 8-bit pixel under changed,
                 // so pin it down as HD).
                 if keyed == 0 {
-                    dst[di] = if ua == 0 { HD_CLEAR } else { (ua.min(0xFF) << 24) | (ur << 16) | (ug << 8) | ub };
-                    if ua >= 0xFE { dst[di] |= 0xFF00_0000; }
+                    dst[di] = if ua == 0 || d == 0 { HD_CLEAR } else { (ua.min(0xFF) << 24) | (ur << 16) | (ug << 8) | ub };
+                    if d != 0 && ua >= 0xFE { dst[di] |= 0xFF00_0000; }
                 }
                 continue;
             }
@@ -1181,6 +1418,16 @@ fn hd_block(
 
 unsafe fn fill_rect(dst: &mut Surface, r: (i32, i32, i32, i32), color: u8) {
     hd_clear_rect(dst, r);
+    let b = isect(r, (0, 0, dst.width as i32, dst.height as i32));
+    let _g = hd_lock();
+    dst.cover(b);
+    if !empty(b) && (!dst.recs.is_empty() || dst.stamp.is_some()) {
+        let (no, w) = (next_draw(), dst.width as usize);
+        let st = dst.stamp_buf();
+        for y in b.1 as usize..b.3 as usize {
+            st[y * w + b.0 as usize..y * w + b.2 as usize].fill(no);
+        }
+    }
     let l = r.0.clamp(0, dst.width as i32);
     let rr = r.2.clamp(0, dst.width as i32);
     for y in r.1.clamp(0, dst.height as i32)..r.3.clamp(0, dst.height as i32) {
@@ -1281,6 +1528,8 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
                 (Some(fh), Some(bh)) if fh.len() == bh.len() => fh.copy_from_slice(bh),
                 (fh, bh) => *fh = bh.clone(),
             }
+            (*front).recs = (*back).recs.clone();
+            (*front).stamp = (*back).stamp.clone();
         }
     }
     present(front);
@@ -1504,7 +1753,10 @@ fn mark_dirty(force: bool) {
     let due = {
         let mut s = SCREEN.lock().unwrap();
         s.dirty = true;
-        force || s.last_present.is_none_or(|t| t.elapsed() >= Duration::from_millis(15))
+        s.last_dirty = Some(Instant::now());
+        // Not mid-way through the game's drawing (a toolbar redrawn icon by icon would
+        // flash empty): the watchdog presents once drawing pauses.
+        force
     };
     if due {
         let f = SCREEN.lock().unwrap().front as *mut Surface;
@@ -1521,7 +1773,9 @@ pub fn redraw() {
 pub fn tick() {
     let (dirty, f) = {
         let s = SCREEN.lock().unwrap();
-        (s.dirty && s.last_present.is_none_or(|t| t.elapsed() >= Duration::from_millis(15)), s.front)
+        let quiet = s.last_dirty.is_none_or(|t| t.elapsed() >= Duration::from_millis(3));
+        let late = s.last_present.is_none_or(|t| t.elapsed() >= Duration::from_millis(40));
+        (s.dirty && s.last_present.is_none_or(|t| t.elapsed() >= Duration::from_millis(12)) && (quiet || late), s.front)
     };
     if dirty {
         present(f as *mut Surface);
@@ -1616,6 +1870,91 @@ unsafe fn with_overlay(dc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC), k: i32) 
     }
 }
 
+/// Draws the recorded sprites over the frame at full resolution: each one's own PNG,
+/// mipmapped and bilinear filtered, alpha blended over whatever is under it. Pixels the
+/// game later covered with something else are left alone.
+unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usize, pal32: &[u32; 256]) {
+    let kf = k as f32;
+    let sw_ = s.width as usize;
+    for r in &s.recs {
+        let a = unsafe { &*r.src };
+        let (dw, dh) = (r.dr.2 - r.dr.0, r.dr.3 - r.dr.1);
+        let (sw, sh) = ((r.sr.2 - r.sr.0) as f32, (r.sr.3 - r.sr.1) as f32);
+        if dw <= 0.0 || dh <= 0.0 || sw <= 0.0 || sh <= 0.0 {
+            continue;
+        }
+        let art = &r.art;
+        let (cx0, cy0) = (r.clip.0.max(0) as usize * k, r.clip.1.max(0) as usize * k);
+        let (cx1, cy1) = ((r.clip.2.max(0) as usize * k).min(fw), (r.clip.3.max(0) as usize * k).min(fh));
+        // Atlas pixels per output pixel.
+        let (ux, uy) = (sw / dw / kf, sh / dh / kf);
+        let lvl_info = art.as_ref().map(|art| {
+            let (w0, h0) = (art.mips[0].0 as f32, art.mips[0].1 as f32);
+            let (ix, iy) = (w0 / art.rect.2 as f32, h0 / art.rect.3 as f32); // image px per atlas px
+            let foot = (ux * ix).max(uy * iy);
+            let lvl = if foot > 1.0 { (foot.log2().floor() as usize).min(art.mips.len() - 1) } else { 0 };
+            (ix, iy, lvl)
+        });
+        for oy in cy0..cy1 {
+            let v = r.sr.1 as f32 + ((oy as f32 + 0.5) / kf - r.dr.1) / dh * sh;
+            let srow = oy / k * sw_;
+            let row = &mut frame[oy * fw..(oy + 1) * fw];
+            for ox in cx0..cx1 {
+                if let Some(st) = &s.stamp {
+                    if st[srow + ox / k] >= r.id {
+                        continue;
+                    }
+                }
+                let u = r.sr.0 as f32 + ((ox as f32 + 0.5) / kf - r.dr.0) / dw * sw;
+                // Premultiplied colour of the sprite here.
+                let p: [u32; 4] = match (art, lvl_info) {
+                    (Some(art), Some((ix, iy, lvl))) => {
+                        let (mw, mh, px) = (&art.mips[lvl].0, &art.mips[lvl].1, &art.mips[lvl].2);
+                        let sc = (1u32 << lvl) as f32;
+                        let fx = (u - art.rect.0 as f32) * ix / sc - 0.5;
+                        let fy = (v - art.rect.1 as f32) * iy / sc - 0.5;
+                        let (x0, y0) = (fx.floor(), fy.floor());
+                        let (ax, ay) = (fx - x0, fy - y0);
+                        let mut acc = [0f32; 4];
+                        for (dx, dy, wgt) in [(0, 0, (1.0 - ax) * (1.0 - ay)), (1, 0, ax * (1.0 - ay)), (0, 1, (1.0 - ax) * ay), (1, 1, ax * ay)] {
+                            let (xx, yy) = (x0 as i64 + dx, y0 as i64 + dy);
+                            if xx < 0 || yy < 0 || xx >= *mw as i64 || yy >= *mh as i64 {
+                                continue;
+                            }
+                            let q = px[yy as usize * mw + xx as usize];
+                            for c in 0..4 {
+                                acc[c] += q[c] as f32 * wgt;
+                            }
+                        }
+                        [acc[0] as u32, acc[1] as u32, acc[2] as u32, acc[3] as u32]
+                    }
+                    _ => {
+                        // No PNG for this sprite: its 8-bit pixels, enlarged.
+                        let (xi, yi) = (u.floor() as i32, v.floor() as i32);
+                        if xi < 0 || yi < 0 || xi >= a.width as i32 || yi >= a.height as i32 {
+                            continue;
+                        }
+                        let c = unsafe { *a.bits.add(yi as usize * a.pitch as usize + xi as usize) };
+                        if r.key.is_some_and(|(lo, hi)| c >= lo && c <= hi) {
+                            continue;
+                        }
+                        let q = pal32[c as usize];
+                        [(q >> 16) & 0xFF, (q >> 8) & 0xFF, q & 0xFF, 255]
+                    }
+                };
+                let al = p[3].min(255);
+                if al == 0 {
+                    continue;
+                }
+                let d = row[ox];
+                let inv = 255 - al;
+                let ch = |sh: u32, pc: u32| (pc + (((d >> sh) & 0xFF) * inv + 127) / 255).min(255) << sh;
+                row[ox] = ch(16, p[0]) | ch(8, p[1]) | ch(0, p[2]);
+            }
+        }
+    }
+}
+
 fn present(src: *mut Surface) {
     if src.is_null() {
         return;
@@ -1684,7 +2023,10 @@ fn present(src: *mut Surface) {
                             v & 0xFF_FFFF
                         } else {
                             let b = if let Some(b) = base { b[y * fw + x] & 0xFF_FFFF } else { pal32[low[x / k] as usize] };
-                            if a >= 2 {
+                            static DBG: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("DH_HD_DEBUG").is_some());
+                            if *DBG && v != 0 {
+                                if v == HD_CLEAR { 0x0000FF } else if a >= 2 { 0xFF00FF } else { 0xFFFF00 }
+                            } else if a >= 2 {
                                 // A soft edge of HD art: blend it over the background.
                                 let mix = |sh: u32| (((v >> sh) & 0xFF) * a + ((b >> sh) & 0xFF) * (255 - a) + 127) / 255 << sh;
                                 mix(16) | mix(8) | mix(0)
@@ -1708,6 +2050,7 @@ fn present(src: *mut Surface) {
                 },
             }
         }
+        draw_recs(s, &mut frame, fw, fh, k, &pal32);
         let mut bmi: BITMAPINFOHEADER = core::mem::zeroed();
         bmi.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
         bmi.biWidth = fw as i32;

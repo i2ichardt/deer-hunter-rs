@@ -258,6 +258,9 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
         let (tw, th) = (*sw as usize * k, *sh as usize * k);
         match load_rgba(&file) {
             Ok((iw, ih, px)) => {
+                // Shrink big art with an area average first: one bilinear tap per pixel
+                // of a picture ten times larger skips most of it and makes jagged edges.
+                let (iw, ih, px) = if iw > tw * 2 || ih > th * 2 { (tw, th, area_resize(&px, iw, ih, tw, th)) } else { (iw, ih, px) };
                 for ty in 0..th {
                     let ay = *y as usize * k + ty;
                     if ay >= h as usize * k {
@@ -375,6 +378,32 @@ pub fn dump_texture(dir: &std::path::Path, name: &str, w: usize, h: usize, px: &
 }
 
 /// Bilinear sample at (u, v) in 0..1.
+/// Alpha-weighted area average down to tw x th.
+fn area_resize(px: &[[u8; 4]], w: usize, h: usize, tw: usize, th: usize) -> Vec<[u8; 4]> {
+    let mut out = vec![[0u8; 4]; tw * th];
+    for ty in 0..th {
+        let (y0, y1) = (ty * h / th, ((ty + 1) * h / th).max(ty * h / th + 1).min(h));
+        for tx in 0..tw {
+            let (x0, x1) = (tx * w / tw, ((tx + 1) * w / tw).max(tx * w / tw + 1).min(w));
+            let (mut sum, mut a, mut n) = ([0u64; 3], 0u64, 0u64);
+            for y in y0..y1 {
+                for p in &px[y * w + x0..y * w + x1] {
+                    let pa = p[3] as u64;
+                    a += pa;
+                    for c in 0..3 {
+                        sum[c] += p[c] as u64 * pa;
+                    }
+                    n += 1;
+                }
+            }
+            if a > 0 {
+                out[ty * tw + tx] = [(sum[0] / a) as u8, (sum[1] / a) as u8, (sum[2] / a) as u8, (a / n) as u8];
+            }
+        }
+    }
+    out
+}
+
 fn sample(px: &[[u8; 4]], w: usize, h: usize, u: f32, v: f32) -> [u8; 4] {
     let fx = (u * w as f32 - 0.5).clamp(0.0, (w - 1) as f32);
     let fy = (v * h as f32 - 0.5).clamp(0.0, (h - 1) as f32);
@@ -479,4 +508,73 @@ fn load_indexed(path: &std::path::Path, w: usize, h: usize, pal: &[[u8; 3]]) -> 
         return Err("use 8-bit colour".into());
     }
     Ok((0..w * h).map(|i| { let c = px(i); if c[3] < 128 { KEY } else { nearest([c[0], c[1], c[2]]) } }).collect())
+}
+
+/// A sprite's full-resolution HD art for the final composite: premultiplied RGBA with a
+/// chain of halved copies (mipmaps), so it can be drawn at any size without jagged or
+/// sparkling edges. `rect` is the sprite's place in its 8-bit atlas.
+pub struct SpriteArt {
+    pub rect: (u32, u32, u32, u32),
+    pub mips: Vec<(usize, usize, Vec<[u8; 4]>)>,
+}
+
+type ArtKey = (u32, u32, u32, u32, u32, u32);
+static SPRITE_ART: Mutex<Option<std::collections::HashMap<ArtKey, Option<std::sync::Arc<SpriteArt>>>>> = Mutex::new(None);
+
+/// The HD art of the sprite at atlas pixel (x, y) of an atlas of this size, if the pack has it.
+pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<SpriteArt>> {
+    let (stem, name, rect) = {
+        let layouts = LAYOUTS.lock().unwrap();
+        let l = layouts.iter().rev().find(|l| l.atlas == (w, h))?;
+        let (n, sx, sy, sw, sh) = l.sprites.iter().find(|(_, sx, sy, sw, sh)| x >= *sx && x < sx + sw && y >= *sy && y < sy + sh)?;
+        (l.stem.clone(), n.clone(), (*sx, *sy, *sw, *sh))
+    };
+    let key = (w, h, rect.0, rect.1, rect.2, rect.3);
+    let mut cache = SPRITE_ART.lock().unwrap();
+    let cache = cache.get_or_insert_with(Default::default);
+    if let Some(v) = cache.get(&key) {
+        return v.clone();
+    }
+    let file = pack_dir().map(|d| d.join(&stem).join("hd").join(format!("{name}.png")));
+    let art = file.filter(|f| f.is_file()).and_then(|f| match load_rgba(&f) {
+        Ok((iw, ih, px)) => {
+            // Capped: a 32-bit game has little memory, and the screen is only so big.
+            const CAP: usize = 768;
+            let (iw, ih, px) = if iw.max(ih) > CAP {
+                let (tw, th) = if iw >= ih { (CAP, (ih * CAP / iw).max(1)) } else { ((iw * CAP / ih).max(1), CAP) };
+                (tw, th, area_resize(&px, iw, ih, tw, th))
+            } else {
+                (iw, ih, px)
+            };
+            let pm: Vec<[u8; 4]> = px.iter().map(|p| {
+                let a = p[3] as u32;
+                [(p[0] as u32 * a / 255) as u8, (p[1] as u32 * a / 255) as u8, (p[2] as u32 * a / 255) as u8, p[3]]
+            }).collect();
+            let mut mips = vec![(iw, ih, pm)];
+            while let Some((w0, h0, last)) = mips.last().filter(|(w0, h0, _)| *w0 > 1 || *h0 > 1) {
+                let (w1, h1) = ((w0 / 2).max(1), (h0 / 2).max(1));
+                let mut next = vec![[0u8; 4]; w1 * h1];
+                for y1 in 0..h1 {
+                    for x1 in 0..w1 {
+                        let mut s = [0u32; 4];
+                        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                            let p = last[(y1 * 2 + dy).min(h0 - 1) * w0 + (x1 * 2 + dx).min(w0 - 1)];
+                            for c in 0..4 {
+                                s[c] += p[c] as u32;
+                            }
+                        }
+                        next[y1 * w1 + x1] = [(s[0] / 4) as u8, (s[1] / 4) as u8, (s[2] / 4) as u8, (s[3] / 4) as u8];
+                    }
+                }
+                mips.push((w1, h1, next));
+            }
+            Some(std::sync::Arc::new(SpriteArt { rect, mips }))
+        }
+        Err(e) => {
+            log::line(&format!("mods: {}: {e}", f.display()));
+            None
+        }
+    });
+    cache.insert(key, art.clone());
+    art
 }
