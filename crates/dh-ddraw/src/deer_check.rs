@@ -83,6 +83,8 @@ unsafe fn drop_deer(hunt: *mut u8) {
     // 850 in front to 450, straight at the hunter (the poses that face the hunter).
     let behind = req.as_deref() == Some("behind");
     let toward = req.as_deref() == Some("toward");
+    // "away": it walks from 300 in front to 900, straight away from the hunter (north walk).
+    let away = req.as_deref() == Some("away");
     let asked = DROP_NOW.swap(false, std::sync::atomic::Ordering::Relaxed) | std::fs::remove_file("dh_deer.req").is_ok();
     if !asked {
         return;
@@ -178,7 +180,7 @@ unsafe fn drop_deer(hunt: *mut u8) {
         }
         let (bx, by, side) = if behind {
             (tx + fx * 150.0, ty + fy * 150.0, 150.0)
-        } else if toward {
+        } else if toward || away {
             (cx + fx * 450.0, cy + fy * 450.0, 0.0)
         } else if bring_tree { (cx + fx * 800.0, cy + fy * 800.0, 150.0) } else { (cx + fx * 500.0, cy + fy * 500.0, 120.0) };
         // Deer only show within 1000 of the hunter, and trees are farther: the deer walks
@@ -186,6 +188,8 @@ unsafe fn drop_deer(hunt: *mut u8) {
         let (px, py) = (fy, -fx);
         let (x0, y0, ex, ey) = if toward {
             (cx + fx * 850.0, cy + fy * 850.0, cx + fx * 450.0, cy + fy * 450.0)
+        } else if away {
+            (cx + fx * 300.0, cy + fy * 300.0, cx + fx * 900.0, cy + fy * 900.0)
         } else {
             (bx - px * side, by - py * side, bx + px * side, by + py * side)
         };
