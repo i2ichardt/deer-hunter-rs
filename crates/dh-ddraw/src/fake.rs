@@ -1089,6 +1089,15 @@ unsafe fn copy_rect_clipped_(
                                     if let Some((lo, hi)) = key {
                                         let px = unsafe { *src.bits.add((sy * src.pitch as i32 + sx) as usize) };
                                         shown = !(px >= lo && px <= hi);
+                                        // Keyed only because the 8-bit sprite itself is see-through
+                                        // there (nothing drew over it since): the HD art's own alpha
+                                        // decides. Otherwise the art is cut to the game's low-res
+                                        // outline, blocky and without thin antlers, when a far deer
+                                        // is shrunk to a few game pixels.
+                                        if !shown && r.art.is_some() && !src_covered(sx, sy, r.id)
+                                            && sx >= inter.0 && sy >= inter.1 && sx < inter.2 && sy < inter.3 {
+                                            shown = true;
+                                        }
                                     }
                                     if shown {
                                         if let Some(v) = &r.vis {
