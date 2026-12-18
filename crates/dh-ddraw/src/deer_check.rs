@@ -1,4 +1,4 @@
-﻿//! Test: does each deer show the animation for the way it is really moving?
+//! Test: does each deer show the animation for the way it is really moving?
 //! (DH_CHECK_DEER=1, `run.ps1 -CheckDeer`.)
 //!
 //! After every hunt frame (hook in 0x40c3b0), each deer that is walking (mode 2) or
@@ -42,8 +42,119 @@ static STATE: Mutex<Option<State>> = Mutex::new(None);
 pub fn install() {
     dh_game::engine::small::SHOT_HOOK.store(shot as unsafe fn(*mut u8, u32) as usize, std::sync::atomic::Ordering::Relaxed);
     if std::env::var("DH_CHECK_DEER").is_ok_and(|v| v == "1") {
-        dh_game::engine::small::FRAME_HOOK.store(check as unsafe fn(*mut u8) as usize, std::sync::atomic::Ordering::Relaxed);
+        CHECK_ON.store(true, std::sync::atomic::Ordering::Relaxed);
         log::line("deer check: on (does each deer show the animation for the way it moves?)");
+    }
+    dh_game::engine::small::FRAME_HOOK.store(frame as unsafe fn(*mut u8) as usize, std::sync::atomic::Ordering::Relaxed);
+}
+
+static CHECK_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// After every hunt frame: the deer check when it is on, and the deer drop test.
+unsafe fn frame(hunt: *mut u8) {
+    unsafe {
+        if CHECK_ON.load(std::sync::atomic::Ordering::Relaxed) {
+            check(hunt);
+        }
+        drop_deer(hunt);
+    }
+}
+
+/// Test helper: `dh_deer.req` in the game folder brings a deer 500 in front of the hunter,
+/// in line with the tree nearest the middle of the view, and has it walk across in front
+/// of that tree, so how a deer and a tree overlap can be seen on demand.
+pub static DROP_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LAST_LOOK: Mutex<Option<Instant>> = Mutex::new(None);
+
+unsafe fn drop_deer(hunt: *mut u8) {
+    {
+        let mut l = LAST_LOOK.lock().unwrap();
+        let due = l.is_none_or(|t| t.elapsed() >= Duration::from_millis(300));
+        if !due && !DROP_NOW.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        *l = Some(Instant::now());
+    }
+    // The file may say "tree": the tree is first brought 700 in front of the hunter too.
+    let req = std::fs::read_to_string("dh_deer.req").ok();
+    let bring_tree = req.as_deref().is_some_and(|t| t.trim().eq_ignore_ascii_case("tree"));
+    let asked = DROP_NOW.swap(false, std::sync::atomic::Ordering::Relaxed) | std::fs::remove_file("dh_deer.req").is_ok();
+    if !asked {
+        return;
+    }
+    unsafe {
+        let node: *const u8 = rd(hunt, 0x30);
+        if node.is_null() {
+            log::line("deer drop: no deer in this hunt");
+            return;
+        }
+        let deer = rd::<*mut u8>(node, 8);
+        let world: *mut u8 = rd(deer, 0x58);
+        let cam: *const u8 = rd(world, 0x9c);
+        let (cx, cy) = (rd::<f64>(cam, 0x10), rd::<f64>(cam, 0x18));
+        // What is in view: each object's bearing projected into the panorama (as the deer
+        // sprites are placed), against the view's left edge there.
+        let vx = crate::fake::VIEW_X.load(std::sync::atomic::Ordering::Relaxed);
+        if vx < 0 {
+            log::line("deer drop: no hunt view yet");
+            return;
+        }
+        let app = *(0x0044_f6ecusize as *const *const u8);
+        let project: unsafe extern "thiscall" fn(*const u8, f64, f64, *mut f64, *mut i32) -> u32 = core::mem::transmute(0x0041_1770usize);
+        let screen_x = |x: f64, y: f64| -> (i32, f64) {
+            let (dx, dy) = (x - cx, y - cy);
+            let d = (dx * dx + dy * dy).sqrt();
+            let mut sc = 0f64;
+            let mut pt = [0i32; 2];
+            project(rd(app, 0xc), dy.atan2(dx), d, &mut sc, pt.as_mut_ptr());
+            ((pt[0] - vx).rem_euclid(PANO), d)
+        };
+        let first: unsafe extern "thiscall" fn(*mut u8) -> *const u8 = core::mem::transmute(0x0040_b970usize);
+        let next: unsafe extern "thiscall" fn(*mut u8) -> *const u8 = core::mem::transmute(0x0040_b990usize);
+        let mut best: Option<(f64, f64, f64, u32, i32)> = None;
+        let mut o = first(world);
+        while !o.is_null() {
+            let kind: u32 = rd(o, 0x28);
+            let (ox, oy) = (rd::<f64>(o, 0x10), rd::<f64>(o, 0x18));
+            let (sx, d) = screen_x(ox, oy);
+            if std::env::var_os("DH_TRACE").is_some() {
+                log::line(&format!("deer drop: object kind {kind:#x} at distance {d:.0}, screen x {sx} (view {vx})"));
+            }
+            // Trees, bushes and rocks are kinds 0x15..0x19 (0x12 stands, 0x13 signs).
+            if (0x15..=0x19).contains(&kind) && (100..540).contains(&sx) && best.is_none_or(|b| (sx - 320).abs() < (b.4 - 320).abs()) {
+                best = Some((ox, oy, d, kind, sx));
+            }
+            o = next(world);
+        }
+        let Some((tx, ty, d, kind, sx)) = best else {
+            log::line("deer drop: no tree in view");
+            return;
+        };
+        let (fx, fy) = ((tx - cx) / d, (ty - cy) / d);
+        let mut o = first(world);
+        while bring_tree && !o.is_null() {
+            if (rd::<f64>(o, 0x10) - tx).abs() < 0.5 && (rd::<f64>(o, 0x18) - ty).abs() < 0.5 {
+                (o.add(0x10) as *mut f64).write_unaligned(cx + fx * 700.0);
+                (o.add(0x18) as *mut f64).write_unaligned(cy + fy * 700.0);
+                log::line("deer drop: tree brought to 700 in front");
+                break;
+            }
+            o = next(world);
+        }
+        let (bx, by, side) = if bring_tree { (cx + fx * 800.0, cy + fy * 800.0, 150.0) } else { (cx + fx * 500.0, cy + fy * 500.0, 120.0) };
+        // Deer only show within 1000 of the hunter, and trees are farther: the deer walks
+        // across the line to the tree 500 away, so it passes in front of it on screen.
+        let (px, py) = (fy, -fx);
+        let (x0, y0) = (bx - px * side, by - py * side);
+        let (ex, ey) = (bx + px * side, by + py * side);
+        (deer.add(0x10) as *mut f64).write_unaligned(x0);
+        (deer.add(0x18) as *mut f64).write_unaligned(y0);
+        (deer.add(0xa0) as *mut f64).write_unaligned(ex);
+        (deer.add(0xa8) as *mut f64).write_unaligned(ey);
+        (deer.add(0x78) as *mut u32).write_unaligned(2);
+        log::line(&format!(
+            "deer drop: deer {deer:p} to ({x0:.0}, {y0:.0}) walking to ({ex:.0}, {ey:.0}), past object kind {kind:#x} at distance {d:.0}, screen x {sx}"
+        ));
     }
 }
 

@@ -992,11 +992,14 @@ unsafe fn copy_rect_clipped_(
             dst.stamp_rect(cl);
         }
         // A copy split by a clip list (other windows over the game) covers a sprite piece
-        // by piece: drop the ones now mostly painted over.
+        // by piece: drop the ones now wholly painted over. Not ones only mostly painted
+        // over: the per-pixel stamp already hides the covered part, and dropping them lost
+        // the rest. A deer walking in front of a tree restores the background under it a
+        // pixel further on every frame, and the tree was erased along its trail.
         if !dst.recs.is_empty() {
             let area = isect(dr, bounds);
             let recs = core::mem::take(&mut dst.recs);
-            dst.recs = recs.into_iter().filter(|r| empty(isect(r.clip, area)) || dst.covered_part(r) < 0.7).collect();
+            dst.recs = recs.into_iter().filter(|r| empty(isect(r.clip, area)) || dst.covered_part(r) < 1.0).collect();
         }
     }
     // HD pixels are left alone for sprites (drawn at present) and for keyed copies of
@@ -1639,6 +1642,9 @@ unsafe extern "system" fn s_blt(this: P, dr: *const RECT, src: P, sr: *const REC
 unsafe extern "system" fn s_blt_batch(_this: P, _a: P, _n: u32, _f: u32) -> i32 {
     unsupported("BltBatch")
 }
+/// The hunt view's left edge in the 2560-wide panorama, from its last copy to the screen.
+pub static VIEW_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+
 unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const RECT, trans: u32) -> i32 {
     trace(|| format!("BltFast {} {x},{y} <- {} {:?} {trans:x}", surf_name(this), surf_name(src), clip_rect(sr, 0, 0)));
     if src.is_null() {
@@ -1652,6 +1658,9 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
         let (x, y) = (x as i32, y as i32);
         let drect = (x, y, x + srect.2 - srect.0, y + srect.3 - srect.1);
         let key = if trans & DDBLTFAST_SRCCOLORKEY != 0 { s.src_key } else { None };
+        if s.width == 2560 && is_screen(d) {
+            VIEW_X.store(srect.0, std::sync::atomic::Ordering::Relaxed);
+        }
         copy_rect(d, drect, s, srect, key);
     }
     if is_front(this) {
