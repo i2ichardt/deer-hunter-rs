@@ -31,6 +31,7 @@ mod vsr;
 mod log;
 mod deer_check;
 mod breath;
+mod dib;
 
 use core::ffi::c_void;
 use std::sync::OnceLock;
@@ -88,6 +89,7 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
         hook::install_all();
         deer_check::install();
         breath::install();
+        dib::install();
         input::install_iat();
         input::start_watchdog();
     }

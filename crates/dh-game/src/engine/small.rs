@@ -1238,11 +1238,23 @@ pub unsafe extern "thiscall" fn draw_dib(this: *const u8, dc: *const u8, x: i32,
         let h: i32 = rd(bmi, 8);
         let w: i32 = rd(bmi, 4);
         let hdc = if dc.is_null() { 0 } else { rd::<u32>(dc, 4) };
+        let hook = DIB_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+        if hook != 0 {
+            let hook: unsafe fn(u32, i32, i32, i32, i32, *const u8, *const u8, u32) -> bool = transmute(hook);
+            if hook(hdc, x, y, w, h, bits as *const u8, bmi, rop) {
+                return h.abs();
+            }
+        }
         let f: unsafe extern "system" fn(u32, i32, i32, i32, i32, i32, i32, i32, i32, u32, *const u8, u32, u32) -> i32 =
             transmute(orig::import(0x0045_3644));
         f(hdc, x, y, w, h, 0, 0, w, h, bits, bmi, 0, rop)
     }
 }
+
+/// When set, draw_dib (0x4208a0, pictures drawn straight onto a window, such as the title
+/// splash) asks it first: (dc, x, y, w, h, bits, header, rop), true when it drew the
+/// picture itself (the mod's HD version).
+pub static DIB_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 /// 0x00419190 (thiscall, ret 4): `if (field_38) { field_34 = a; if (!a)` calls COM slot 0x48
 /// on the surface (+0x20) of every item in the array at field_18 (count field_28) `}`.
