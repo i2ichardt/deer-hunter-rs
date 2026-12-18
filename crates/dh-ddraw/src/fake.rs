@@ -1158,7 +1158,13 @@ unsafe fn copy_rect_clipped_(
                 continue;
             }
             unsafe { *drow.add(tx as usize) = px };
-            if let Some(st) = stamp.as_mut() {
+            // Where a sprite's HD art is see-through (the new art is narrower than the old
+            // sprite), what is behind it must keep showing: no stamp there.
+            let art_clear = src.atlas && src_hd.as_deref().is_some_and(|b| {
+                let i = (sy as usize * k + k / 2) * src.width as usize * k + sx as usize * k + k / 2;
+                b.get(i) == Some(&HD_CLEAR)
+            });
+            if let (Some(st), false) = (stamp.as_mut(), art_clear) {
                 st[ty as usize * dst_w + tx as usize] = plain_no;
             }
             if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3 && !src_covered(sx, sy, c.4) && !src_has_hd(sx, sy))) {
