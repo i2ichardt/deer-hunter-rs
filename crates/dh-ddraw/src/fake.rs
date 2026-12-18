@@ -1005,6 +1005,11 @@ unsafe fn copy_rect_clipped_(
     // HD pixels are left alone for sprites (drawn at present) and for keyed copies of
     // surfaces holding them (the sprite composite); a plain copy carries the background.
     let skip_hd = record || (carry && key.is_some());
+    // Source parts the carried records stand for. Elsewhere in the source the game drew
+    // without HD art (a sprite pose the pack has no picture for): those pixels must show
+    // as 8-bit, not stay hidden under the HD background. A deer walking towards the
+    // hunter vanished that way.
+    let mut carried: Vec<(i32, i32, i32, i32)> = Vec::new();
     if record {
         for c in &clips {
             let cl = isect(isect(dr, bounds), *c);
@@ -1017,6 +1022,7 @@ unsafe fn copy_rect_clipped_(
         }
     } else if carry {
         let (fx, fy) = (dw as f32 / sw as f32, dh as f32 / sh as f32);
+        carried.reserve(src.recs.len());
         let mx = |x: f32| dr.0 as f32 + (x - sr.0 as f32) * fx;
         let my = |y: f32| dr.1 as f32 + (y - sr.1 as f32) * fy;
         let src_recs = src.recs.clone();
@@ -1028,6 +1034,7 @@ unsafe fn copy_rect_clipped_(
             if e || h {
                 continue;
             }
+            carried.push(inter);
             let mapped = (mx(inter.0 as f32).round() as i32, my(inter.1 as f32).round() as i32,
                 mx(inter.2 as f32).round() as i32, my(inter.3 as f32).round() as i32);
             for c in &clips {
@@ -1085,7 +1092,7 @@ unsafe fn copy_rect_clipped_(
             if let Some(st) = stamp.as_mut() {
                 st[ty as usize * dst_w + tx as usize] = plain_no;
             }
-            if skip_hd {
+            if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3)) {
                 // The sprite itself is drawn at present(); the HD background stays.
                 continue;
             }

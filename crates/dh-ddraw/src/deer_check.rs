@@ -78,6 +78,11 @@ unsafe fn drop_deer(hunt: *mut u8) {
     // The file may say "tree": the tree is first brought 700 in front of the hunter too.
     let req = std::fs::read_to_string("dh_deer.req").ok();
     let bring_tree = req.as_deref().is_some_and(|t| t.trim().eq_ignore_ascii_case("tree"));
+    let req = req.map(|t| t.trim().to_ascii_lowercase());
+    // "behind": the deer walks across 150 behind a near tree. "toward": it walks from
+    // 850 in front to 450, straight at the hunter (the poses that face the hunter).
+    let behind = req.as_deref() == Some("behind");
+    let toward = req.as_deref() == Some("toward");
     let asked = DROP_NOW.swap(false, std::sync::atomic::Ordering::Relaxed) | std::fs::remove_file("dh_deer.req").is_ok();
     if !asked {
         return;
@@ -92,6 +97,31 @@ unsafe fn drop_deer(hunt: *mut u8) {
         let world: *mut u8 = rd(deer, 0x58);
         let cam: *const u8 = rd(world, 0x9c);
         let (cx, cy) = (rd::<f64>(cam, 0x10), rd::<f64>(cam, 0x18));
+        // "goto": move the hunter next to the nearest tree instead (leave the hunt for the
+        // map and come back to see the view from there).
+        if req.as_deref().is_some_and(|t| t.trim().eq_ignore_ascii_case("goto")) {
+            let first: unsafe extern "thiscall" fn(*mut u8) -> *const u8 = core::mem::transmute(0x0040_b970usize);
+            let next: unsafe extern "thiscall" fn(*mut u8) -> *const u8 = core::mem::transmute(0x0040_b990usize);
+            let mut best: Option<(f64, f64, f64)> = None;
+            let mut o = first(world);
+            while !o.is_null() {
+                let kind: u32 = rd(o, 0x28);
+                let (ox, oy) = (rd::<f64>(o, 0x10), rd::<f64>(o, 0x18));
+                let d = ((ox - cx).powi(2) + (oy - cy).powi(2)).sqrt();
+                if (0x15..=0x19).contains(&kind) && best.is_none_or(|b| d < b.2) {
+                    best = Some((ox, oy, d));
+                }
+                o = next(world);
+            }
+            if let Some((tx, ty, d)) = best {
+                let (nx, ny) = (tx + (cx - tx) / d * 350.0, ty + (cy - ty) / d * 350.0);
+                let c = cam as *mut u8;
+                (c.add(0x10) as *mut f64).write_unaligned(nx);
+                (c.add(0x18) as *mut f64).write_unaligned(ny);
+                log::line(&format!("deer drop: hunter moved from ({cx:.0}, {cy:.0}) to ({nx:.0}, {ny:.0}), 350 from the nearest tree (was {d:.0} away)"));
+            }
+            return;
+        }
         // What is in view: each object's bearing projected into the panorama (as the deer
         // sprites are placed), against the view's left edge there.
         let vx = crate::fake::VIEW_X.load(std::sync::atomic::Ordering::Relaxed);
@@ -121,7 +151,12 @@ unsafe fn drop_deer(hunt: *mut u8) {
                 log::line(&format!("deer drop: object kind {kind:#x} at distance {d:.0}, screen x {sx} (view {vx})"));
             }
             // Trees, bushes and rocks are kinds 0x15..0x19 (0x12 stands, 0x13 signs).
-            if (0x15..=0x19).contains(&kind) && (100..540).contains(&sx) && best.is_none_or(|b| (sx - 320).abs() < (b.4 - 320).abs()) {
+            // "behind": the nearest tree in view, if near enough for a deer behind it to
+            // show (under 850).
+            let near_ok = !behind || d < 850.0;
+            let better = if behind { best.is_none_or(|b| d < b.2) } else { best.is_none_or(|b| (sx - 320).abs() < (b.4 - 320).abs()) };
+            let span = if behind { 30..610 } else { 100..540 };
+            if (0x15..=0x19).contains(&kind) && near_ok && span.contains(&sx) && better {
                 best = Some((ox, oy, d, kind, sx));
             }
             o = next(world);
@@ -141,12 +176,19 @@ unsafe fn drop_deer(hunt: *mut u8) {
             }
             o = next(world);
         }
-        let (bx, by, side) = if bring_tree { (cx + fx * 800.0, cy + fy * 800.0, 150.0) } else { (cx + fx * 500.0, cy + fy * 500.0, 120.0) };
+        let (bx, by, side) = if behind {
+            (tx + fx * 150.0, ty + fy * 150.0, 150.0)
+        } else if toward {
+            (cx + fx * 450.0, cy + fy * 450.0, 0.0)
+        } else if bring_tree { (cx + fx * 800.0, cy + fy * 800.0, 150.0) } else { (cx + fx * 500.0, cy + fy * 500.0, 120.0) };
         // Deer only show within 1000 of the hunter, and trees are farther: the deer walks
         // across the line to the tree 500 away, so it passes in front of it on screen.
         let (px, py) = (fy, -fx);
-        let (x0, y0) = (bx - px * side, by - py * side);
-        let (ex, ey) = (bx + px * side, by + py * side);
+        let (x0, y0, ex, ey) = if toward {
+            (cx + fx * 850.0, cy + fy * 850.0, cx + fx * 450.0, cy + fy * 450.0)
+        } else {
+            (bx - px * side, by - py * side, bx + px * side, by + py * side)
+        };
         (deer.add(0x10) as *mut f64).write_unaligned(x0);
         (deer.add(0x18) as *mut f64).write_unaligned(y0);
         (deer.add(0xa0) as *mut f64).write_unaligned(ex);
