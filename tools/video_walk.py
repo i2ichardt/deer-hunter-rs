@@ -59,17 +59,22 @@ def make_video(anim, pack, out, model, seconds):
     if not key:
         sys.exit("Set GEMINI_API_KEY first.")
     src = Image.open(pack / "DEER" / "hd" / f"{anim}01.png").convert("RGBA")
-    bg = Image.new("RGB", (1080, 1920), GREEN)
+    # Side-on and angled deer are long: landscape, and the deer at most 60% of the width,
+    # so the nose and tail never leave the picture.
+    wide = direction(anim) in ("E", "NE", "SE")
+    VW, VH = (1920, 1080) if wide else (1080, 1920)
+    bg = Image.new("RGB", (VW, VH), GREEN)
     s = src.crop(src.getbbox())
-    k = 1000 / s.height
+    k = min((VH * 0.55) / s.height, (VW * 0.6) / s.width)
     s = s.resize((round(s.width * k), round(s.height * k)), Image.LANCZOS)
-    bg.paste(s, ((1080 - s.width) // 2, (1920 - s.height) // 2 + 150), s)
+    bg.paste(s, ((VW - s.width) // 2, (VH - s.height) // 2), s)
     out.parent.mkdir(parents=True, exist_ok=True)
     bg.save(out.with_suffix(".start.png"))
     gait = "running at a steady gallop" if anim.upper().startswith("RUN") else "at a steady, natural, relaxed walking pace"
     prompt = (f"Realistic wildlife footage. Starting from this picture: the white-tailed deer buck "
               f"{MOTION[direction(anim)]}, {gait}. The camera tracks it at a constant distance, so the deer "
-              "stays centred and exactly the same size in frame. Plain flat chroma-key green background, no "
+              "stays centred and exactly the same size in frame, with its whole body, nose to tail and hooves to "
+              "antler tips, always well inside the picture with empty space all around it. Plain flat chroma-key green background, no "
               "ground, no shadows, no grass, no other objects, even lighting, locked framing, no camera shake, "
               "no cuts. Show several full step cycles of all four legs with a clear, regular gait.")
     import io
@@ -78,7 +83,7 @@ def make_video(anim, pack, out, model, seconds):
     body = {"model": model,
             "input": [{"type": "image", "data": base64.b64encode(buf.getvalue()).decode(), "mime_type": "image/png"},
                       {"type": "text", "text": prompt}],
-            "response_format": {"type": "video", "aspect_ratio": "9:16", "resolution": "1080p", "duration": f"{seconds}s"}}
+            "response_format": {"type": "video", "aspect_ratio": "16:9" if wide else "9:16", "resolution": "1080p", "duration": f"{seconds}s"}}
     req = urllib.request.Request(API, data=json.dumps(body).encode(), method="POST",
                                  headers={"x-goog-api-key": key, "Content-Type": "application/json"})
     t = time.time()
@@ -194,7 +199,12 @@ def main():
     if a.start is not None:
         s0 = a.start
     else:
-        cands = [s for s in range(skip, int(len(vf) - P - 2))]
+        # A cycle whose frames all keep the deer off the picture's edges (else it is cut).
+        edge = [bool(m[:, :4].sum() > 20 or m[:, -4:].sum() > 20 or m[:4].sum() > 20) for m in masks]
+        cands = [s for s in range(skip, int(len(vf) - P - 2))
+                 if not any(edge[int(round(s + P * k / n)) % len(vf)] for k in range(n))]
+        if not cands:
+            sys.exit(f"the deer touches the edge of the video in every cycle: make a new video (--make)")
         s0 = min(cands, key=lambda s: np.abs(sig[s] - lerp_sig(sig, s + P)).mean())
     print(f"{len(vf)} frames, step cycle {P:.2f} frames, cycle from frame {s0}")
 
