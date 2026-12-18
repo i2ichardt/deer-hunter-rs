@@ -115,11 +115,12 @@ static UNSUPPORTED_SEEN: Mutex<Option<HashSet<&'static str>>> = Mutex::new(None)
 static TRACE_NOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Debug trace (DH_TRACE=1, or a `dh_trace.req` file): the first 4000 interesting calls.
+static TRACE_N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 fn trace(msg: impl FnOnce() -> String) {
-    static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = &TRACE_N;
     static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("DH_TRACE").is_ok_and(|v| v == "1"));
     if (*ON || TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed))
-        && N.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4000
+        && n.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 4000
     {
         log::line(&msg());
     }
@@ -1009,7 +1010,20 @@ unsafe fn copy_rect_clipped_(
     // without HD art (a sprite pose the pack has no picture for): those pixels must show
     // as 8-bit, not stay hidden under the HD background. A deer walking towards the
     // hunter vanished that way.
-    let mut carried: Vec<(i32, i32, i32, i32)> = Vec::new();
+    let mut carried: Vec<(i32, i32, i32, i32, u32)> = Vec::new();
+    // Whether the source drew something over the carried sprite (draw number `rid`) at
+    // this source pixel: there the source's own art shows, not the sprite.
+    let src_covered = |sx: i32, sy: i32, rid: u32| -> bool {
+        src.stamp.as_ref().is_some_and(|st| sx >= 0 && sy >= 0 && sx < src.width as i32 && sy < src.height as i32 && st[sy as usize * src.width as usize + sx as usize] >= rid)
+    };
+    // A copy that carries sprites passes on what the source drew over them too, and its
+    // own opaque pixels hide the sprites already in the destination (the binoculars and
+    // scope: the ring and hands are drawn over the magnified view in a scratch surface,
+    // which is then copied, keyed, over the hunt view with its own trees). `carry_base`
+    // is older than the carried sprites, newer than everything else.
+    let carry_base = if carry { next_draw() } else { 0 };
+    // (the source sprite's draw number, its number here, where it landed)
+    let mut occlusion: Vec<(u32, u32, (i32, i32, i32, i32))> = Vec::new();
     if record {
         for c in &clips {
             let cl = isect(isect(dr, bounds), *c);
@@ -1034,18 +1048,22 @@ unsafe fn copy_rect_clipped_(
             if e || h {
                 continue;
             }
-            carried.push(inter);
+            carried.push((inter.0, inter.1, inter.2, inter.3, r.id));
             let mapped = (mx(inter.0 as f32).round() as i32, my(inter.1 as f32).round() as i32,
                 mx(inter.2 as f32).round() as i32, my(inter.3 as f32).round() as i32);
             for c in &clips {
                 let cl = isect(isect(isect(mapped, dr), bounds), *c);
                 if !empty(cl) {
-                    dst.push_rec(Rec { dr: (mx(r.dr.0), my(r.dr.1), mx(r.dr.2), my(r.dr.3)), clip: cl, id: next_draw(), ..r.clone() });
+                    let nid = next_draw();
+                    if src.stamp.is_some() {
+                        occlusion.push((r.id, nid, cl));
+                    }
+                    dst.push_rec(Rec { dr: (mx(r.dr.0), my(r.dr.1), mx(r.dr.2), my(r.dr.3)), clip: cl, id: nid, ..r.clone() });
                 }
             }
         }
     }
-    let plain_no = if record || carry { 0 } else { next_draw() };
+    let plain_no = if record { 0 } else if carry { carry_base } else { next_draw() };
     let dst_w = dst.width as usize;
     let mut stamp = if plain_no != 0 && (!dst.recs.is_empty() || dst.stamp.is_some()) { Some(core::mem::take(dst.stamp_buf())) } else { None };
     for y in 0..dh {
@@ -1092,7 +1110,7 @@ unsafe fn copy_rect_clipped_(
             if let Some(st) = stamp.as_mut() {
                 st[ty as usize * dst_w + tx as usize] = plain_no;
             }
-            if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3)) {
+            if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3 && !src_covered(sx, sy, c.4))) {
                 // The sprite itself is drawn at present(); the HD background stays.
                 continue;
             }
@@ -1104,6 +1122,31 @@ unsafe fn copy_rect_clipped_(
     }
     if let Some(st) = stamp {
         dst.stamp = Some(st);
+    }
+    if !occlusion.is_empty() {
+        // Where the source drew over a carried sprite after it, the sprite stays hidden here.
+        if let Some(sst) = &src.stamp {
+            let (sw_px, dw_px) = (src.width as i32, dst.width as usize);
+            let dstamp = dst.stamp_buf();
+            for (rid, nid, cl) in &occlusion {
+                for ty in cl.1..cl.3 {
+                    let sy = sr.1 + ((ty - dr.1) as i64 * sh as i64 / dh as i64) as i32;
+                    if sy < 0 || sy >= src.height as i32 {
+                        continue;
+                    }
+                    for tx in cl.0..cl.2 {
+                        let sx = sr.0 + ((tx - dr.0) as i64 * sw as i64 / dw as i64) as i32;
+                        if sx < 0 || sx >= sw_px {
+                            continue;
+                        }
+                        if sst[(sy * sw_px + sx) as usize] >= *rid {
+                            let d = &mut dstamp[ty as usize * dw_px + tx as usize];
+                            *d = (*d).max(*nid);
+                        }
+                    }
+                }
+            }
+        }
     }
     if let Some(h) = dst_hd {
         dst.hd = Some(h);
@@ -1972,6 +2015,7 @@ pub fn tick() {
     if std::fs::remove_file("dh_trace.req").is_ok() {
         log::line("--- trace on");
         TRACE_NOW.store(true, std::sync::atomic::Ordering::Relaxed);
+        TRACE_N.store(0, std::sync::atomic::Ordering::Relaxed);
     }
     if f != 0 && std::fs::remove_file("dh_snap.req").is_ok() {
         let _ = snapshot(f as *const Surface, "dh_snap.bmp");
@@ -2276,7 +2320,9 @@ fn present(src: *mut Surface) {
                 },
             }
         }
-        draw_recs(s, &mut frame, fw, fh, k, &pal32);
+        if std::env::var_os("DH_NO_RECS").is_none() {
+            draw_recs(s, &mut frame, fw, fh, k, &pal32);
+        }
         let mut bmi: BITMAPINFOHEADER = core::mem::zeroed();
         bmi.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
         bmi.biWidth = fw as i32;
@@ -2369,7 +2415,9 @@ unsafe fn draw_native_controls_scaled(hwnd: HWND, dc: HDC, k: i32) {
             // Hide the real, unscaled control; we show its enlarged copy instead.
             let mut rg = [0u8; 64];
             if GetWindowRgnBox(child, rg.as_mut_ptr() as *mut RECT) == 0 {
-                SetWindowRgn(child, CreateRectRgn(0, 0, 0, 0), 1);
+                // No redraw (last argument 0): redrawing made the game repaint the options board
+                // background, wiping the buttons it had just drawn on it.
+                SetWindowRgn(child, CreateRectRgn(0, 0, 0, 0), 0);
                 // Edit controls draw with their parent's DC (CS_PARENTDC), which ignores the
                 // region: give the class its own DCs so typing and the caret stay hidden too.
                 let st = windows_sys::Win32::UI::WindowsAndMessaging::GetClassLongA(child, -26);

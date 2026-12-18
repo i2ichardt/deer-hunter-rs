@@ -95,8 +95,24 @@ fn to_game(p: POINT) -> POINT {
     POINT { x: (p.x - o.x).div_euclid(k()), y: (p.y - o.y).div_euclid(k()) }
 }
 
+/// Tests (DH_FAKE_CURSOR=1): the game sees the mouse where the last posted mouse message
+/// put it, not the real cursor, so a test can run while someone uses the PC.
+fn fake_cursor() -> Option<POINT> {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("DH_FAKE_CURSOR").is_ok_and(|v| v == "1"));
+    if !*ON {
+        return None;
+    }
+    let v = FAKE_POS.load(std::sync::atomic::Ordering::Relaxed);
+    (v != u64::MAX).then(|| POINT { x: (v >> 32) as i32, y: v as u32 as i32 })
+}
+static FAKE_POS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+
 unsafe extern "system" fn get_cursor_pos(p: *mut POINT) -> i32 {
     unsafe {
+        if let (Some(f), false) = (fake_cursor(), p.is_null()) {
+            *p = f;
+            return 1;
+        }
         let r = GetCursorPos(p);
         if r != 0 && !dd::game_hwnd().is_null() {
             *p = to_game(*p);
@@ -150,6 +166,7 @@ unsafe fn remap_mouse(m: *mut Msg) {
         let mut phys = POINT { x: (msg.lparam & 0xffff) as i16 as i32, y: ((msg.lparam >> 16) & 0xffff) as i16 as i32 };
         ClientToScreen(msg.hwnd, &mut phys);
         let g = to_game(phys);
+        FAKE_POS.store(((g.x as u32 as u64) << 32) | g.y as u32 as u64, std::sync::atomic::Ordering::Relaxed);
         let screen = POINT { x: g.x + o.x, y: g.y + o.y };
         let cap = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetCapture();
         let target = if !cap.is_null() && (cap == main || IsChild(main, cap) != 0) {
@@ -333,6 +350,9 @@ unsafe extern "system" fn get_system_metrics(i: i32) -> i32 {
 }
 
 unsafe extern "system" fn get_message_pos() -> u32 {
+    if let Some(f) = fake_cursor() {
+        return (f.x as u16 as u32) | ((f.y as u16 as u32) << 16);
+    }
     let v = unsafe { GetMessagePos() };
     let g = to_game(POINT { x: (v & 0xffff) as i16 as i32, y: (v >> 16) as i16 as i32 });
     let (x, y) = (g.x, g.y);
