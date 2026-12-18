@@ -1112,9 +1112,109 @@ fn hd_clear_rect(s: &mut Surface, r: (i32, i32, i32, i32)) {
     }
 }
 
+/// A big picture with HD art (the hunt panorama): its 8-bit pixels as they were when
+/// the art was found, and the art. The binoculars and the rifle scope copy pieces of the
+/// panorama into the scratch surface pixel by pixel, which loses the HD layer; such a
+/// piece is found here again by its pixels and gets the panorama's HD art.
+struct TexSrc {
+    w: usize,
+    h: usize,
+    px: Vec<u8>,
+    hd: Vec<u32>,
+}
+static TEX_SRCS: Mutex<Vec<TexSrc>> = Mutex::new(Vec::new());
+
+fn register_tex_src(s: &Surface) {
+    let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
+    if w * h < 1024 * 400 || scale() == 1 {
+        return;
+    }
+    let Some(hd) = s.hd.clone() else { return };
+    let src = unsafe { std::slice::from_raw_parts(s.bits, pitch * h) };
+    let px: Vec<u8> = (0..h).flat_map(|y| src[y * pitch..y * pitch + w].iter().copied()).collect();
+    let mut t = TEX_SRCS.lock().unwrap();
+    t.retain(|x| !(x.w == w && x.h == h));
+    if t.len() >= 3 {
+        t.remove(0);
+    }
+    t.push(TexSrc { w, h, px, hd });
+}
+
+/// Surfaces whose direct writes are checked against TEX_SRCS: the scene scratch surfaces.
+fn tex_match_target(s: &Surface) -> bool {
+    scale() > 1 && !s.atlas && s.width * s.height > 640 * 480 && !TEX_SRCS.lock().unwrap().is_empty()
+}
+
+/// The game wrote bb (8-bit pixels) of `s` directly: where those pixels are a copy of a
+/// registered panorama, give them its HD art.
+fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
+    let k = scale();
+    let (w, pitch) = (s.width as usize, s.pitch as usize);
+    let (bx0, by0, bx1, by1) = bb;
+    let rows = by1 - by0;
+    if bx1 - bx0 < 16 || rows < 4 {
+        return;
+    }
+    let now = unsafe { std::slice::from_raw_parts(s.bits, pitch * s.height as usize) };
+    let srcs = TEX_SRCS.lock().unwrap();
+    let probe_y = by0 + rows / 2;
+    let mut col = bx0;
+    let mut hits = 0usize;
+    while col < bx1 {
+        let n = (bx1 - col).min(32);
+        if n < 8 {
+            break;
+        }
+        let probe = &now[probe_y * pitch + col..probe_y * pitch + col + n];
+        let mut found: Option<(usize, usize, usize, usize)> = None; // (src index, sx, sy0, width)
+        'srcs: for (si, t) in srcs.iter().enumerate() {
+            for py in (probe_y - by0)..t.h.saturating_sub(by1 - probe_y - 1) {
+                let row = &t.px[py * t.w..(py + 1) * t.w];
+                let mut start = 0;
+                while let Some(p) = row[start..].windows(n).position(|win| win == probe) {
+                    let sx = start + p;
+                    start = sx + 1;
+                    let sy0 = py - (probe_y - by0);
+                    // How far right every row of the piece matches from here.
+                    let mut wm = (bx1 - col).min(t.w - sx);
+                    for y in 0..rows {
+                        let a = &now[(by0 + y) * pitch + col..(by0 + y) * pitch + col + wm];
+                        let b = &t.px[(sy0 + y) * t.w + sx..(sy0 + y) * t.w + sx + wm];
+                        wm = a.iter().zip(b).position(|(x, y)| x != y).unwrap_or(wm);
+                        if wm < n {
+                            break;
+                        }
+                    }
+                    if wm >= n {
+                        found = Some((si, sx, sy0, wm));
+                        break 'srcs;
+                    }
+                }
+            }
+        }
+        let Some((si, sx, sy0, wm)) = found else {
+            col += 16;
+            continue;
+        };
+        let t = &srcs[si];
+        let _g = hd_lock();
+        let hd = s.hd.get_or_insert_with(|| vec![0u32; w * k * s.height as usize * k]);
+        for y in 0..rows * k {
+            let d = (by0 * k + y) * w * k + col * k;
+            let o = (sy0 * k + y) * t.w * k + sx * k;
+            hd[d..d + wm * k].copy_from_slice(&t.hd[o..o + wm * k]);
+        }
+        hits += wm;
+        col += wm;
+    }
+    if hits > 0 && TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed) {
+        log::line(&format!("panorama piece {bx0},{by0}-{bx1},{by1}: HD art for {hits} columns"));
+    }
+}
+
 /// Before the game draws into a surface's memory or DC: remember its pixels.
 fn hd_snapshot(s: &mut Surface) {
-    if (s.hd.is_some() || !s.recs.is_empty()) && !s.hd_checked_atlas() {
+    if (s.hd.is_some() || !s.recs.is_empty() || tex_match_target(s)) && !s.hd_checked_atlas() {
         let n = (s.pitch * s.height) as usize;
         s.snap = Some(unsafe { std::slice::from_raw_parts(s.bits, n) }.to_vec());
     }
@@ -1149,8 +1249,25 @@ fn hd_sync(s: &mut Surface) {
             s.recs = recs.into_iter().filter(|r| empty(isect(r.clip, bb)) || s.covered_part(r) < 0.3).collect();
         }
     }
-    let _g = hd_lock();
-    let Some(hd) = s.hd.as_mut() else { return };
+    let target = tex_match_target(s);
+    let g = hd_lock();
+    let Some(hd) = s.hd.as_mut() else {
+        drop(g);
+        if target {
+            let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+            for y in 0..s.height as usize {
+                let (a, b) = (&now[y * pitch..y * pitch + w], &snap[y * pitch..y * pitch + w]);
+                if let Some(f) = a.iter().zip(b).position(|(p, q)| p != q) {
+                    let l = a.iter().zip(b).rposition(|(p, q)| p != q).unwrap_or(f);
+                    (x0, y0, x1, y1) = (x0.min(f), y0.min(y), x1.max(l + 1), y1.max(y + 1));
+                }
+            }
+            if x0 < x1 {
+                tex_match(s, (x0, y0, x1, y1));
+            }
+        }
+        return;
+    };
     let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
     for y in 0..s.height as usize {
         for x in 0..w {
@@ -1174,6 +1291,10 @@ fn hd_sync(s: &mut Surface) {
                 }
             }
         }
+    }
+    drop(g);
+    if target && x0 < x1 {
+        tex_match(s, (x0, y0, x1, y1));
     }
 }
 
@@ -1284,6 +1405,7 @@ fn texture_hd(s: &mut Surface) {
         s.hd = Some(hd);
         s.live_asked = true; // has its art
         crate::log::line(&format!("texture {name}: HD art loaded"));
+        register_tex_src(s);
     } else if let Some(dir) = std::env::var_os("DH_DUMP") {
         let q = palette_rgbquads(effective_palette(s));
         let pal: Vec<[u8; 3]> = q.iter().map(|c| [c.rgbRed, c.rgbGreen, c.rgbBlue]).collect();
