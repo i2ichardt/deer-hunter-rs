@@ -215,6 +215,10 @@ struct Surface {
     /// panel's background first and its buttons after, and a frame shown in between
     /// should not lose them.
     ghosts: Vec<(Rec, Instant)>,
+    /// Where recent pieces of registered pictures sit in this surface: (the picture's
+    /// width and height, its x and y minus ours). A later partial redraw is matched with
+    /// these first.
+    tex_offsets: Vec<(usize, usize, i32, i32)>,
 }
 
 /// A sprite the game drew from an art atlas: where it went, in this surface's pixels.
@@ -229,6 +233,10 @@ struct Rec {
     key: Option<(u8, u8)>,
     id: u32,
     art: Option<std::sync::Arc<crate::art::SpriteArt>>,
+    /// Where a keyed copy left the sprite visible (the lens of the scope: the copy skipped
+    /// the corners of its square): a rectangle in this surface's pixels and, per pixel, 1
+    /// where it shows. None: all of the clip.
+    vis: Option<std::sync::Arc<((i32, i32, i32, i32), Vec<u8>)>>,
 }
 
 /// The sprite art for an atlas rectangle, looked up once.
@@ -476,6 +484,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             recs: Vec::new(),
             stamp: None,
             ghosts: Vec::new(),
+            tex_offsets: Vec::new(),
         }))
     }
 }
@@ -1016,6 +1025,14 @@ unsafe fn copy_rect_clipped_(
     let src_covered = |sx: i32, sy: i32, rid: u32| -> bool {
         src.stamp.as_ref().is_some_and(|st| sx >= 0 && sy >= 0 && sx < src.width as i32 && sy < src.height as i32 && st[sy as usize * src.width as usize + sx as usize] >= rid)
     };
+    // Whether the source has HD art of its own at this pixel (the magnified picture
+    // behind a carried sprite): that background is copied, not the destination's.
+    let src_has_hd = |sx: i32, sy: i32| -> bool {
+        src_hd.as_deref().is_some_and(|b| {
+            let (sw_k, i) = (src.width as usize * k, (sy.max(0) as usize * k) * src.width as usize * k + sx.max(0) as usize * k);
+            sw_k > 0 && b.get(i).is_some_and(|&v| v != 0)
+        })
+    };
     // A copy that carries sprites passes on what the source drew over them too, and its
     // own opaque pixels hide the sprites already in the destination (the binoculars and
     // scope: the ring and hands are drawn over the magnified view in a scratch surface,
@@ -1030,7 +1047,7 @@ unsafe fn copy_rect_clipped_(
             if !empty(cl) {
                 dst.push_rec(Rec {
                     src: src as *const Surface, sr, dr: (dr.0 as f32, dr.1 as f32, dr.2 as f32, dr.3 as f32),
-                    clip: cl, key, id: next_draw(), art: art_for(src, sr),
+                    clip: cl, key, id: next_draw(), art: art_for(src, sr), vis: None,
                 });
             }
         }
@@ -1058,7 +1075,41 @@ unsafe fn copy_rect_clipped_(
                     if src.stamp.is_some() {
                         occlusion.push((r.id, nid, cl));
                     }
-                    dst.push_rec(Rec { dr: (mx(r.dr.0), my(r.dr.1), mx(r.dr.2), my(r.dr.3)), clip: cl, id: nid, ..r.clone() });
+                    // Through a keyed copy the sprite shows only where the copy wrote.
+                    let vis = if key.is_some() || r.vis.is_some() {
+                        let mut m = vec![1u8; ((cl.2 - cl.0) * (cl.3 - cl.1)) as usize];
+                        let mut any_hidden = false;
+                        for ty in cl.1..cl.3 {
+                            let sy = sr.1 + ((ty - dr.1) as i64 * sh as i64 / dh as i64) as i32;
+                            for tx in cl.0..cl.2 {
+                                let sx = sr.0 + ((tx - dr.0) as i64 * sw as i64 / dw as i64) as i32;
+                                let inside = sx >= 0 && sy >= 0 && sx < src.width as i32 && sy < src.height as i32;
+                                let mut shown = inside;
+                                if inside {
+                                    if let Some((lo, hi)) = key {
+                                        let px = unsafe { *src.bits.add((sy * src.pitch as i32 + sx) as usize) };
+                                        shown = !(px >= lo && px <= hi);
+                                    }
+                                    if shown {
+                                        if let Some(v) = &r.vis {
+                                            let (vr, vm) = &**v;
+                                            if sx >= vr.0 && sx < vr.2 && sy >= vr.1 && sy < vr.3 {
+                                                shown = vm[((sy - vr.1) * (vr.2 - vr.0) + (sx - vr.0)) as usize] != 0;
+                                            }
+                                        }
+                                    }
+                                }
+                                if !shown {
+                                    any_hidden = true;
+                                    m[((ty - cl.1) * (cl.2 - cl.0) + (tx - cl.0)) as usize] = 0;
+                                }
+                            }
+                        }
+                        if any_hidden { Some(std::sync::Arc::new((cl, m))) } else { None }
+                    } else {
+                        None
+                    };
+                    dst.push_rec(Rec { dr: (mx(r.dr.0), my(r.dr.1), mx(r.dr.2), my(r.dr.3)), clip: cl, id: nid, vis, ..r.clone() });
                 }
             }
         }
@@ -1110,7 +1161,7 @@ unsafe fn copy_rect_clipped_(
             if let Some(st) = stamp.as_mut() {
                 st[ty as usize * dst_w + tx as usize] = plain_no;
             }
-            if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3 && !src_covered(sx, sy, c.4))) {
+            if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3 && !src_covered(sx, sy, c.4) && !src_has_hd(sx, sy))) {
                 // The sprite itself is drawn at present(); the HD background stays.
                 continue;
             }
@@ -1138,6 +1189,13 @@ unsafe fn copy_rect_clipped_(
                         let sx = sr.0 + ((tx - dr.0) as i64 * sw as i64 / dw as i64) as i32;
                         if sx < 0 || sx >= sw_px {
                             continue;
+                        }
+                        // A keyed copy never wrote its see-through pixels.
+                        if let Some((lo, hi)) = key {
+                            let px = unsafe { *sbits.add((sy * spitch + sx) as usize) };
+                            if px >= lo && px <= hi {
+                                continue;
+                            }
                         }
                         if sst[(sy * sw_px + sx) as usize] >= *rid {
                             let d = &mut dstamp[ty as usize * dw_px + tx as usize];
@@ -1216,13 +1274,74 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
     let probe_y = by0 + rows / 2;
     let mut col = bx0;
     let mut hits = 0usize;
+    // Share of the rows of columns [c, c+n) that equal the texture there.
+    let band = |t: &TexSrc, sx: usize, sy0: usize, c: usize, n: usize| -> f32 {
+        let mut eq = 0usize;
+        for y in 0..rows {
+            let a = &now[(by0 + y) * pitch + c..(by0 + y) * pitch + c + n];
+            let b = &t.px[(sy0 + y) * t.w + sx..(sy0 + y) * t.w + sx + n];
+            eq += a.iter().zip(b).filter(|(p, q)| p == q).count();
+        }
+        eq as f32 / (rows * n) as f32
+    };
+    // The same piece as in an earlier redraw: pixels of this redraw that equal the picture
+    // at a known offset get its art (a redraw of only part of the piece cannot be found
+    // again by searching, and its neighbours kept their art).
+    let known = s.tex_offsets.clone();
+    for (tw, th, dx, dy) in known {
+        let Some(t) = srcs.iter().find(|t| t.w == tw && t.h == th) else { continue };
+        let (mut eq, mut tot) = (0usize, 0usize);
+        for y in by0..by1 {
+            let ty = y as i32 + dy;
+            if ty < 0 || ty >= t.h as i32 {
+                continue;
+            }
+            for x in bx0..bx1 {
+                let tx = x as i32 + dx;
+                if tx < 0 || tx >= t.w as i32 {
+                    continue;
+                }
+                tot += 1;
+                eq += (now[y * pitch + x] == t.px[ty as usize * t.w + tx as usize]) as usize;
+            }
+        }
+        if tot == 0 || (eq as f32) < 0.6 * tot as f32 {
+            continue;
+        }
+        let _g = hd_lock();
+        let hd = s.hd.get_or_insert_with(|| vec![0u32; w * k * s.height as usize * k]);
+        for y in by0..by1 {
+            let ty = y as i32 + dy;
+            if ty < 0 || ty >= t.h as i32 {
+                continue;
+            }
+            for x in bx0..bx1 {
+                let tx = x as i32 + dx;
+                if tx < 0 || tx >= t.w as i32 || now[y * pitch + x] != t.px[ty as usize * t.w + tx as usize] {
+                    continue;
+                }
+                for j in 0..k {
+                    let d = (y * k + j) * w * k + x * k;
+                    let o = (ty as usize * k + j) * t.w * k + tx as usize * k;
+                    hd[d..d + k].copy_from_slice(&t.hd[o..o + k]);
+                }
+            }
+        }
+        s.live_asked = true;
+        if TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed) {
+            log::line(&format!("picture piece (known offset {dx},{dy}) in {}x{} at {bx0},{by0}-{bx1},{by1}: {eq}/{tot} pixels equal", s.width, s.height));
+        }
+        return;
+    }
     while col < bx1 {
         let n = (bx1 - col).min(32);
         if n < 8 {
             break;
         }
         let probe = &now[probe_y * pitch + col..probe_y * pitch + col + n];
-        let mut found: Option<(usize, usize, usize, usize)> = None; // (src index, sx, sy0, width)
+        // The piece may have sprites drawn over it (trees in the binocular view): the best
+        // place where most of the pixels equal the picture's wins, not only a perfect one.
+        let mut best: Option<(usize, usize, usize, f32)> = None; // (src index, sx, sy0, score)
         'srcs: for (si, t) in srcs.iter().enumerate() {
             for py in (probe_y - by0)..t.h.saturating_sub(by1 - probe_y - 1) {
                 let row = &t.px[py * t.w..(py + 1) * t.w];
@@ -1230,35 +1349,64 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
                 while let Some(p) = row[start..].windows(n).position(|win| win == probe) {
                     let sx = start + p;
                     start = sx + 1;
-                    let sy0 = py - (probe_y - by0);
-                    // How far right every row of the piece matches from here.
-                    let mut wm = (bx1 - col).min(t.w - sx);
-                    for y in 0..rows {
-                        let a = &now[(by0 + y) * pitch + col..(by0 + y) * pitch + col + wm];
-                        let b = &t.px[(sy0 + y) * t.w + sx..(sy0 + y) * t.w + sx + wm];
-                        wm = a.iter().zip(b).position(|(x, y)| x != y).unwrap_or(wm);
-                        if wm < n {
-                            break;
-                        }
+                    if sx + n > t.w {
+                        continue;
                     }
-                    if wm >= n {
-                        found = Some((si, sx, sy0, wm));
-                        break 'srcs;
+                    let sy0 = py - (probe_y - by0);
+                    let sc = band(t, sx, sy0, col, n);
+                    if sc >= 0.55 && best.is_none_or(|b| sc > b.3) {
+                        best = Some((si, sx, sy0, sc));
+                        if sc >= 0.97 {
+                            break 'srcs;
+                        }
                     }
                 }
             }
         }
-        let Some((si, sx, sy0, wm)) = found else {
+        let Some((si, sx, sy0, _)) = best else {
+            if TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed) {
+                log::line(&format!("picture piece NOT found in {}x{} at col {col} of {bx0},{by0}-{bx1},{by1}", s.width, s.height));
+            }
             col += 16;
             continue;
         };
         let t = &srcs[si];
+        // How far right the piece goes: until 16 columns in a row are mostly different.
+        let maxw = (bx1 - col).min(t.w - sx);
+        let mut wm = n;
+        let mut bad = 0usize;
+        let mut x = n;
+        while x < maxw {
+            if band(t, sx + x, sy0, col + x, 1) < 0.35 {
+                bad += 1;
+                if bad >= 16 {
+                    break;
+                }
+            } else {
+                bad = 0;
+                wm = x + 1;
+            }
+            x += 1;
+        }
+        let off = (t.w, t.h, sx as i32 - col as i32, sy0 as i32 - by0 as i32);
+        s.tex_offsets.retain(|o| *o != off);
+        s.tex_offsets.insert(0, off);
+        s.tex_offsets.truncate(4);
         let _g = hd_lock();
         let hd = s.hd.get_or_insert_with(|| vec![0u32; w * k * s.height as usize * k]);
-        for y in 0..rows * k {
-            let d = (by0 * k + y) * w * k + col * k;
-            let o = (sy0 * k + y) * t.w * k + sx * k;
-            hd[d..d + wm * k].copy_from_slice(&t.hd[o..o + wm * k]);
+        // Only the pixels that really are the picture get its art; sprites drawn over it
+        // keep theirs (a carried sprite is drawn at present, or the 8-bit pixel shows).
+        for y in 0..rows {
+            for x in 0..wm {
+                if now[(by0 + y) * pitch + col + x] != t.px[(sy0 + y) * t.w + sx + x] {
+                    continue;
+                }
+                for j in 0..k {
+                    let d = ((by0 + y) * k + j) * w * k + (col + x) * k;
+                    let o = ((sy0 + y) * k + j) * t.w * k + (sx + x) * k;
+                    hd[d..d + k].copy_from_slice(&t.hd[o..o + k]);
+                }
+            }
         }
         hits += wm;
         col += wm;
@@ -2175,6 +2323,13 @@ unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usi
                         continue;
                     }
                 }
+                if let Some(v) = &r.vis {
+                    let (vr, vm) = &**v;
+                    let (px, py) = ((ox / k) as i32, (oy / k) as i32);
+                    if px >= vr.0 && px < vr.2 && py >= vr.1 && py < vr.3 && vm[((py - vr.1) * (vr.2 - vr.0) + (px - vr.0)) as usize] == 0 {
+                        continue;
+                    }
+                }
                 let u = r.sr.0 as f32 + ((ox as f32 + 0.5) / kf - r.dr.0) / dw * sw;
                 // Premultiplied colour of the sprite here.
                 let p: [u32; 4] = match (art, lvl_info) {
@@ -2336,6 +2491,10 @@ fn present(src: *mut Surface) {
                 &bmi as *const BITMAPINFOHEADER as *const _, DIB_RGB_COLORS);
             if is_main_thread() {
                 draw_native_controls_scaled(hwnd, d, k as i32);
+            } else {
+                // Another thread can't ask the control to paint (it would wait for the
+                // main thread): show its last picture, or the name box flashes out.
+                draw_cached_controls(d, k as i32);
             }
         }, k as i32);
         ReleaseDC(hwnd, dc);
@@ -2396,6 +2555,26 @@ pub fn scale() -> usize {
     *S
 }
 
+/// The name box as last painted: (left, top, width, height in game pixels, bitmap).
+static CONTROL_PIC: Mutex<Option<(i32, i32, i32, i32, isize)>> = Mutex::new(None);
+
+unsafe fn draw_cached_controls(dc: HDC, k: i32) {
+    unsafe {
+        let Some((l, t, w, h, bm)) = *CONTROL_PIC.lock().unwrap() else { return };
+        // Only while a name box is showing.
+        if !CONTROL_SHOWN.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let mem = CreateCompatibleDC(dc);
+        let old = SelectObject(mem, bm as _);
+        SetStretchBltMode(dc, COLORONCOLOR);
+        StretchBlt(dc, l * k, t * k, w * k, h * k, mem, 0, 0, w, h, SRCCOPY);
+        SelectObject(mem, old);
+        DeleteDC(mem);
+    }
+}
+static CONTROL_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// In a scaled window the game's real child windows stay at their unscaled positions
 /// (input is remapped, see input.rs). Standard controls paint themselves there, so we
 /// copy their picture, enlarged, to where they appear on screen.
@@ -2412,6 +2591,7 @@ unsafe fn draw_native_controls_scaled(hwnd: HWND, dc: HDC, k: i32) {
             GetWindowRect(child, &mut r);
             MapWindowPoints(core::ptr::null_mut(), main, &mut r as *mut RECT as *mut POINT, 2);
             let (w, h) = (r.right - r.left, r.bottom - r.top);
+            CONTROL_SHOWN.store(true, std::sync::atomic::Ordering::Relaxed);
             // Hide the real, unscaled control; we show its enlarged copy instead.
             let mut rg = [0u8; 64];
             if GetWindowRgnBox(child, rg.as_mut_ptr() as *mut RECT) == 0 {
@@ -2433,12 +2613,16 @@ unsafe fn draw_native_controls_scaled(hwnd: HWND, dc: HDC, k: i32) {
             SetStretchBltMode(dc, COLORONCOLOR);
             StretchBlt(dc, r.left * k, r.top * k, w * k, h * k, mem, 0, 0, w, h, SRCCOPY);
             SelectObject(mem, old);
-            DeleteObject(bm);
+            // Keep the picture for frames shown from other threads.
+            if let Some((.., prev)) = CONTROL_PIC.lock().unwrap().replace((r.left, r.top, w, h, bm as isize)) {
+                DeleteObject(prev as _);
+            }
             DeleteDC(mem);
         }
         1
     }
     let ctx = (hwnd, dc, k);
+    CONTROL_SHOWN.store(false, std::sync::atomic::Ordering::Relaxed);
     unsafe { EnumChildWindows(hwnd, Some(each), &ctx as *const _ as isize) };
 }
 
