@@ -47,8 +47,11 @@ MOTION = {
 
 
 def direction(anim):
-    d = anim.upper().lstrip("WALKRUNSCRAPE")
-    return d if d in MOTION else None
+    a = anim.upper()
+    for p in ("WALK", "RUN"):
+        if a.startswith(p) and a[len(p):] in MOTION:
+            return a[len(p):]
+    return None
 
 
 def make_video(anim, pack, out, model, seconds):
