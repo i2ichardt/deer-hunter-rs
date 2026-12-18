@@ -1112,10 +1112,11 @@ fn hd_clear_rect(s: &mut Surface, r: (i32, i32, i32, i32)) {
     }
 }
 
-/// A big picture with HD art (the hunt panorama): its 8-bit pixels as they were when
-/// the art was found, and the art. The binoculars and the rifle scope copy pieces of the
-/// panorama into the scratch surface pixel by pixel, which loses the HD layer; such a
-/// piece is found here again by its pixels and gets the panorama's HD art.
+/// A picture with HD art (the hunt panorama, the toolbar, the options board): its 8-bit
+/// pixels as they were when the art was found, and the art. The game copies pieces of
+/// these into other surfaces pixel by pixel (the binocular and scope view, the toolbar
+/// strip, the options board), which loses the HD layer; such a piece is found here again
+/// by its pixels and gets the picture's HD art.
 struct TexSrc {
     w: usize,
     h: usize,
@@ -1126,7 +1127,7 @@ static TEX_SRCS: Mutex<Vec<TexSrc>> = Mutex::new(Vec::new());
 
 fn register_tex_src(s: &Surface) {
     let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
-    if w * h < 1024 * 400 || scale() == 1 {
+    if w * h < 64 * 64 || scale() == 1 {
         return;
     }
     let Some(hd) = s.hd.clone() else { return };
@@ -1134,15 +1135,17 @@ fn register_tex_src(s: &Surface) {
     let px: Vec<u8> = (0..h).flat_map(|y| src[y * pitch..y * pitch + w].iter().copied()).collect();
     let mut t = TEX_SRCS.lock().unwrap();
     t.retain(|x| !(x.w == w && x.h == h));
-    if t.len() >= 3 {
+    if t.len() >= 16 {
         t.remove(0);
     }
     t.push(TexSrc { w, h, px, hd });
 }
 
-/// Surfaces whose direct writes are checked against TEX_SRCS: the scene scratch surfaces.
+/// Surfaces whose direct writes are checked against TEX_SRCS: any the game builds itself
+/// (the toolbar and the options board are copied from their pictures this way too), not
+/// the screen and not sprite atlases.
 fn tex_match_target(s: &Surface) -> bool {
-    scale() > 1 && !s.atlas && s.width * s.height > 640 * 480 && !TEX_SRCS.lock().unwrap().is_empty()
+    scale() > 1 && !s.atlas && !crate::art::is_atlas_size(s.width, s.height) && s.width * s.height >= 64 * 64 && !is_screen(s) && !TEX_SRCS.lock().unwrap().is_empty()
 }
 
 /// The game wrote bb (8-bit pixels) of `s` directly: where those pixels are a copy of a
@@ -1207,8 +1210,12 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
         hits += wm;
         col += wm;
     }
-    if hits > 0 && TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed) {
-        log::line(&format!("panorama piece {bx0},{by0}-{bx1},{by1}: HD art for {hits} columns"));
+    if hits > 0 {
+        // It has its art: no live upscale of the 8-bit copy over it.
+        s.live_asked = true;
+    }
+    if hits > 0 && (TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed) || std::env::var_os("DH_TRACE").is_some()) {
+        log::line(&format!("picture piece in {}x{} at {bx0},{by0}-{bx1},{by1}: HD art for {hits} columns", s.width, s.height));
     }
 }
 
@@ -1953,6 +1960,43 @@ pub fn tick() {
     if f != 0 && std::fs::remove_file("dh_snap.req").is_ok() {
         let _ = snapshot(f as *const Surface, "dh_snap.bmp");
     }
+    // `dh_frame.req`: the last composed (scaled) frame as dh_frame.bmp.
+    if std::fs::remove_file("dh_frame.req").is_ok() {
+        let _ = frame_snapshot("dh_frame.bmp");
+    }
+}
+
+fn frame_snapshot(path: &str) -> std::io::Result<()> {
+    let k = scale();
+    let (w, h) = {
+        let s = SCREEN.lock().unwrap();
+        if s.front == 0 {
+            return Ok(());
+        }
+        let f = unsafe { &*(s.front as *const Surface) };
+        (f.width as usize * k, f.height as usize * k)
+    };
+    let frame = FRAME.lock().unwrap();
+    if frame.len() < w * h {
+        return Ok(());
+    }
+    let mut b = Vec::with_capacity(54 + w * h * 4);
+    b.extend_from_slice(b"BM");
+    b.extend_from_slice(&((54 + w * h * 4) as u32).to_le_bytes());
+    b.extend_from_slice(&0u32.to_le_bytes());
+    b.extend_from_slice(&54u32.to_le_bytes());
+    for v in [40u32, w as u32, (-(h as i32)) as u32] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    b.extend_from_slice(&1u16.to_le_bytes());
+    b.extend_from_slice(&32u16.to_le_bytes());
+    for v in [0u32, (w * h * 4) as u32, 0, 0, 0, 0] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    for v in &frame[..w * h] {
+        b.extend_from_slice(&v.to_le_bytes());
+    }
+    std::fs::write(path, b)
 }
 
 fn snapshot(src: *const Surface, path: &str) -> std::io::Result<()> {
