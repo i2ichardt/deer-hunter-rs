@@ -52,21 +52,45 @@
   <button id="save">Save mask PNG</button>
   <div class="hint">Saves <b id="saveName">mask.png</b> to Downloads. Move it to <code>mods/&lt;DLL&gt;/hit/</code> (the DLL is the folder the sprite came from).</div>
 
+  <h2>Weapons: sight and lens</h2>
+  <div class="hint">For the gun, crossbow, scope and binocular art: open the HD picture (<code>&lt;pack&gt;/CTRLS/hd/</code>) as the sprite above.</div>
+  <div class="tools">
+    <button data-tool="sight"><span class="sw" style="background:#0f0"></span>Set the sight (click its tip or crosshair)</button>
+    <button data-tool="lens"><span class="sw" style="background:#0cf"></span>Add a lens circle (drag from its centre)</button>
+  </div>
+  <button id="clearAim">Clear sight and lenses</button>
+  <button id="saveAim">Save aim file</button>
+  <div class="hint">Saves <b id="aimName">sprite.txt</b> to Downloads. Move it to <code>&lt;pack&gt;/&lt;DLL&gt;/aim/</code>. The game moves the art so its sight lands where the original sprite's was, and shows the magnified view inside the lens circles (only inside the area the game magnifies). Without the file, the original outlines are used.</div>
+
   <h2>Meaning</h2>
   <div class="hint">Transparent: shots pass through (gaps in branches).<br>Red: a deer's kill zone (heart and lungs).<br>Any other colour: solid; on a deer, a wounding hit.<br>Sprites without a mask work as in the original game.</div>
 </aside>
-<main><div id="stage"><canvas id="spriteC"></canvas><canvas id="maskC"></canvas></div></main>
+<main><div id="stage"><canvas id="spriteC"></canvas><canvas id="maskC"></canvas><canvas id="aimC" style="pointer-events:none"></canvas></div></main>
 <div id="status">Open a sprite to start.</div>
 <script>
 const $ = id => document.getElementById(id);
 const spriteC = $('spriteC'), maskC = $('maskC');
 const sctx = spriteC.getContext('2d'), mctx = maskC.getContext('2d', { willReadFrequently: true });
 let W = 0, H = 0, name = 'mask', tool = 'solid', zoom = 4, painting = false, undo = [], spriteImg = null;
+const aimC = $('aimC'), actx = aimC.getContext('2d');
+let sight = null, lenses = [], dragLens = null;
+function drawAim() {
+  actx.clearRect(0, 0, aimC.width, aimC.height);
+  actx.lineWidth = 2;
+  for (const l of lenses.concat(dragLens ? [dragLens] : [])) {
+    actx.strokeStyle = '#0cf'; actx.beginPath(); actx.arc(l[0] * zoom, l[1] * zoom, l[2] * zoom, 0, 7); actx.stroke();
+  }
+  if (sight) {
+    const [x, y] = [sight[0] * zoom, sight[1] * zoom];
+    actx.strokeStyle = '#0f0'; actx.beginPath(); actx.moveTo(x - 12, y); actx.lineTo(x + 12, y); actx.moveTo(x, y - 12); actx.lineTo(x, y + 12); actx.stroke();
+  }
+}
 const COL = { kill: [255, 0, 0, 255], solid: [128, 128, 128, 255], erase: [0, 0, 0, 0] };
 
 function status(t) { $('status').textContent = t; }
 function setZoom() {
   for (const c of [spriteC, maskC]) { c.style.width = W * zoom + 'px'; c.style.height = H * zoom + 'px'; }
+  aimC.width = W * zoom; aimC.height = H * zoom; drawAim();
   $('stage').style.width = W * zoom + 'px'; $('stage').style.height = H * zoom + 'px';
 }
 function loadImage(file) {
@@ -82,7 +106,8 @@ $('spriteFile').onchange = async e => {
   sctx.drawImage(spriteImg, 0, 0);
   undo = []; mctx.clearRect(0, 0, W, H);
   zoom = Math.max(1, Math.min(12, Math.floor(700 / Math.max(W, H)) || 1)); $('zoom').value = zoom; $('zoomV').textContent = zoom;
-  setZoom(); $('saveName').textContent = name + '.png';
+  sight = null; lenses = [];
+  setZoom(); $('saveName').textContent = name + '.png'; $('aimName').textContent = name + '.txt';
   status(`${name}: ${W}x${H}. Start from the sprite's shape, then paint the kill zone.`);
 };
 
@@ -132,9 +157,26 @@ function dab(e) {
   mctx.putImageData(d, x0, y0);
   status(`${name}  x ${x}  y ${y}`);
 }
-maskC.onpointerdown = e => { if (!W) return; pushUndo(); painting = true; maskC.setPointerCapture(e.pointerId); dab(e); };
-maskC.onpointermove = e => { if (painting) dab(e); else if (W) { const r = maskC.getBoundingClientRect(); status(`${name}  x ${Math.floor((e.clientX - r.left) / zoom)}  y ${Math.floor((e.clientY - r.top) / zoom)}`); } };
-maskC.onpointerup = () => painting = false;
+function at(e) { const r = maskC.getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; }
+maskC.onpointerdown = e => {
+  if (!W) return;
+  if (tool === 'sight') { sight = at(e).map(v => Math.round(v * 2) / 2); drawAim(); status(`sight at ${sight[0]}, ${sight[1]}`); return; }
+  if (tool === 'lens') { const [x, y] = at(e); dragLens = [x, y, 0]; maskC.setPointerCapture(e.pointerId); return; }
+  pushUndo(); painting = true; maskC.setPointerCapture(e.pointerId); dab(e);
+};
+maskC.onpointermove = e => { if (dragLens) { const [x, y] = at(e); dragLens[2] = Math.hypot(x - dragLens[0], y - dragLens[1]); drawAim(); status(`lens radius ${dragLens[2].toFixed(1)}`); } else if (painting) dab(e); else if (W) { const r = maskC.getBoundingClientRect(); status(`${name}  x ${Math.floor((e.clientX - r.left) / zoom)}  y ${Math.floor((e.clientY - r.top) / zoom)}`); } };
+maskC.onpointerup = () => {
+  painting = false;
+  if (dragLens) { if (dragLens[2] > 2) lenses.push(dragLens.map(v => Math.round(v * 10) / 10)); dragLens = null; drawAim(); status(`${lenses.length} lens circle(s)`); }
+};
+$('clearAim').onclick = () => { sight = null; lenses = []; drawAim(); };
+$('saveAim').onclick = () => {
+  if (!W) return;
+  let t = `size=${W},${H}\n`;
+  if (sight) t += `reticle=${sight[0]},${sight[1]}\n`;
+  for (const l of lenses) t += `lens=${l[0]},${l[1]},${l[2]}\n`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = name + '.txt'; a.click();
+};
 
 $('save').onclick = () => {
   if (!W) return;

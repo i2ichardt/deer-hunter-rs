@@ -256,6 +256,9 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
             continue;
         }
         let (tw, th) = (*sw as usize * k, *sh as usize * k);
+        // Moved so its sight sits where the original sprite's is (aim/<SPRITE>.txt).
+        let shift = aim_file(&l.stem, name, *sw as f32, *sh as f32).map_or((0.0, 0.0), |a| a.shift);
+        let (du, dv) = (shift.0 / *sw as f32, shift.1 / *sh as f32);
         match load_rgba(&file) {
             Ok((iw, ih, px)) => {
                 // Shrink big art with an area average first: one bilinear tap per pixel
@@ -271,7 +274,8 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
                         if ax >= aw {
                             break;
                         }
-                        let c = sample(&px, iw, ih, (tx as f32 + 0.5) / tw as f32, (ty as f32 + 0.5) / th as f32);
+                        let (u, v) = ((tx as f32 + 0.5) / tw as f32 - du, (ty as f32 + 0.5) / th as f32 - dv);
+                        let c = if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) { sample(&px, iw, ih, u, v) } else { [0; 4] };
                         let a = match c[3] {
                             0..=7 => 0,
                             248..=255 => 0xFF,
@@ -596,4 +600,93 @@ pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<Sprit
     });
     cache.insert(key, art.clone());
     art
+}
+
+/// Where a weapon sprite's art puts its sight, and where a scope's or the binoculars'
+/// magnified view shows: `<pack>/<DLL>/aim/<SPRITE>.txt` (the hit mask editor writes it).
+/// Lines: `size=W,H` (the art's size the numbers are in; else the HD picture's),
+/// `reticle=X,Y` (the art moves so this lands on the original sprite's sight) and
+/// `lens=X,Y,R` (a circle where the magnified view shows, any number of them). In
+/// sprite pixels here, after the move.
+pub struct Aim {
+    /// The art's offset in sprite pixels.
+    pub shift: (f32, f32),
+    pub lenses: Vec<(f32, f32, f32)>,
+}
+
+/// The original sprites' sights, in sprite pixels.
+fn original_reticle(stem: &str, name: &str) -> Option<(f32, f32)> {
+    if !stem.eq_ignore_ascii_case("CTRLS") {
+        return None;
+    }
+    match name.to_ascii_uppercase().as_str() {
+        "GUN1" | "GUN2" | "GUN3" | "GUN4" => Some((69.0, 3.5)),
+        "RIFLE" => Some((51.5, 52.5)),
+        "CBOW" => Some((78.0, 22.5)),
+        _ => None,
+    }
+}
+
+/// Width and height of a PNG, from its header.
+fn png_size(path: &std::path::Path) -> Option<(f32, f32)> {
+    use std::io::Read;
+    let mut b = [0u8; 24];
+    std::fs::File::open(path).ok()?.read_exact(&mut b).ok()?;
+    (&b[12..16] == b"IHDR").then(|| (u32::from_be_bytes([b[16], b[17], b[18], b[19]]) as f32, u32::from_be_bytes([b[20], b[21], b[22], b[23]]) as f32))
+}
+
+type AimKey = (u32, u32, u32, u32, u32, u32);
+static AIMS: Mutex<Option<std::collections::HashMap<AimKey, Option<(std::sync::Arc<Aim>, (u32, u32, u32, u32))>>>> = Mutex::new(None);
+
+/// The aim settings of the sprite at atlas pixel (x, y) of an atlas of this size, and
+/// the sprite's rectangle in the atlas.
+pub fn aim(w: u32, h: u32, x: u32, y: u32) -> Option<(std::sync::Arc<Aim>, (u32, u32, u32, u32))> {
+    let (stem, name, rect) = {
+        let layouts = LAYOUTS.lock().unwrap();
+        let l = layouts.iter().rev().find(|l| l.atlas == (w, h))?;
+        let (n, sx, sy, sw, sh) = l.sprites.iter().find(|(_, sx, sy, sw, sh)| x >= *sx && x < sx + sw && y >= *sy && y < sy + sh)?;
+        (l.stem.clone(), n.clone(), (*sx, *sy, *sw, *sh))
+    };
+    let key = (w, h, rect.0, rect.1, rect.2, rect.3);
+    let mut cache = AIMS.lock().unwrap();
+    let cache = cache.get_or_insert_with(Default::default);
+    if let Some(v) = cache.get(&key) {
+        return v.clone();
+    }
+    let v = aim_file(&stem, &name, rect.2 as f32, rect.3 as f32).map(|a| (std::sync::Arc::new(a), rect));
+    cache.insert(key, v.clone());
+    v
+}
+
+fn aim_file(stem: &str, name: &str, sw: f32, sh: f32) -> Option<Aim> {
+    let pack = pack_dir()?;
+    let text = std::fs::read_to_string(pack.join(stem).join("aim").join(format!("{name}.txt"))).ok()?;
+    let nums = |v: &str| -> Vec<f32> { v.split(',').filter_map(|n| n.trim().parse().ok()).collect() };
+    let mut size = None;
+    let (mut reticle, mut lenses) = (None, Vec::new());
+    for l in text.lines() {
+        let l = l.trim();
+        if let Some(v) = l.strip_prefix("size=") {
+            if let [a, b] = nums(v)[..] {
+                size = Some((a, b));
+            }
+        } else if let Some(v) = l.strip_prefix("reticle=") {
+            if let [a, b] = nums(v)[..] {
+                reticle = Some((a, b));
+            }
+        } else if let Some(v) = l.strip_prefix("lens=") {
+            if let [a, b, r] = nums(v)[..] {
+                lenses.push((a, b, r));
+            }
+        }
+    }
+    let (aw, ah) = size.or_else(|| png_size(&pack.join(stem).join("hd").join(format!("{name}.png")))).unwrap_or((sw, sh));
+    let (fx, fy) = (sw / aw.max(1.0), sh / ah.max(1.0));
+    let shift = match (reticle, original_reticle(stem, name)) {
+        (Some((rx, ry)), Some((ox, oy))) => (ox - rx * fx, oy - ry * fy),
+        _ => (0.0, 0.0),
+    };
+    let lenses = lenses.into_iter().map(|(x, y, r)| (x * fx + shift.0, y * fy + shift.1, r * (fx + fy) / 2.0)).collect();
+    log::line(&format!("aim {stem}/{name}: art moved by {:.1},{:.1} sprite px", shift.0, shift.1));
+    Some(Aim { shift, lenses })
 }

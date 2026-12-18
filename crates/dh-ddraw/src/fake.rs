@@ -1114,6 +1114,25 @@ unsafe fn copy_rect_clipped_(
             }
         }
     }
+    // A scope or the binoculars with lens circles set in the pack (aim/<SPRITE>.txt),
+    // composed into a scratch surface: the magnified view shows inside the circles, the
+    // art covers it where it is solid, and the rest shows what is behind, whatever the
+    // original sprite's outline was.
+    let lens = if key.is_some() && src.atlas && !is_screen(dst as *const Surface) {
+        crate::art::aim(src.width, src.height, ((sr.0 + sr.2) / 2).max(0) as u32, ((sr.1 + sr.3) / 2).max(0) as u32)
+            .filter(|(a, _)| !a.lenses.is_empty())
+    } else {
+        None
+    };
+    let is_key = |p: u8| key.is_some_and(|(lo, hi)| p >= lo && p <= hi);
+    // The sprite's mask colour (what the next copy treats as see-through): its corners.
+    let lens_mask: Option<u8> = lens.as_ref().and_then(|(_, r)| {
+        let (x0, y0, x1, y1) = (r.0 as i32, r.1 as i32, (r.0 + r.2) as i32 - 1, (r.1 + r.3) as i32 - 1);
+        [(x0, y0), (x1, y0), (x0, y1), (x1, y1)].into_iter()
+            .map(|(x, y)| unsafe { *sbits.add((y * spitch + x) as usize) })
+            .find(|&p| !is_key(p))
+    });
+    let lens_fill: u8 = (0..=255u8).find(|&p| !is_key(p) && Some(p) != lens_mask).unwrap_or(0);
     let plain_no = if record { 0 } else if carry { carry_base } else { next_draw() };
     let dst_w = dst.width as usize;
     let mut stamp = if plain_no != 0 && (!dst.recs.is_empty() || dst.stamp.is_some()) { Some(core::mem::take(dst.stamp_buf())) } else { None };
@@ -1140,7 +1159,23 @@ unsafe fn copy_rect_clipped_(
             if sx < 0 || sx >= src.width as i32 {
                 continue;
             }
-            let px = unsafe { *srow.add(sx as usize) };
+            let mut px = unsafe { *srow.add(sx as usize) };
+            if let Some((aim, r)) = &lens {
+                let (lx, ly) = ((sx - r.0 as i32) as f32 + 0.5, (sy - r.1 as i32) as f32 + 0.5);
+                let in_lens = aim.lenses.iter().any(|&(cx, cy, rr)| (lx - cx).powi(2) + (ly - cy).powi(2) <= rr * rr);
+                let art = src_hd.as_deref().map_or(0, |b| {
+                    let i = (sy as usize * k + k / 2) * src.width as usize * k + sx as usize * k + k / 2;
+                    b.get(i).copied().unwrap_or(0)
+                });
+                let solid = art != 0 && art != HD_CLEAR && art >> 24 >= 0x80;
+                px = if in_lens {
+                    match key { Some((lo, _)) => lo, None => px }
+                } else if solid {
+                    if is_key(px) || Some(px) == lens_mask { lens_fill } else { px }
+                } else {
+                    lens_mask.unwrap_or(match key { Some((lo, _)) => lo, None => px })
+                };
+            }
             let old = unsafe { *drow.add(tx as usize) };
             let keyed = key.is_some_and(|(lo, hi)| px >= lo && px <= hi);
             if keyed {
