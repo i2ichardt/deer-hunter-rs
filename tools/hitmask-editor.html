@@ -35,10 +35,16 @@
   .done { color:var(--ok); }
   label { display:block; }
   .sw { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-1px; margin-right:6px; border:1px solid #0006; }
-  .pics { grid-template-columns:repeat(auto-fill, 88px); gap:8px; padding:16px; align-content:start; }
-  .pics > div { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px; cursor:pointer; text-align:center; font-size:11px; color:var(--dim); }
-  .pics > div:hover { border-color:var(--accent); }
-  .pics img { width:78px; height:78px; object-fit:contain; display:block; }
+  .pics { padding:8px 16px 16px; }
+  .pics h3 { font-size:16px; margin:18px 0 4px; color:var(--accent); }
+  .pics h4 { font-size:14px; margin:10px 0 6px; font-weight:600; display:flex; gap:10px; align-items:center; }
+  .pics h4 button { padding:3px 10px; font-size:13px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, 88px); gap:8px; }
+  .grid > div { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px; cursor:pointer; text-align:center; font-size:11px; color:var(--dim); }
+  .grid > div:hover { border-color:var(--accent); }
+  .grid img { width:78px; height:78px; object-fit:contain; display:block; }
+  #player { position:fixed; right:20px; top:70px; background:var(--panel); border:1px solid var(--accent); border-radius:12px; padding:12px; display:none; z-index:5; text-align:center; box-shadow:0 8px 30px #0008; }
+  #player img { width:300px; height:300px; object-fit:contain; display:block; background: conic-gradient(#2a2c2e 25%, #232527 0 50%, #2a2c2e 0 75%, #232527 0) 0 0/16px 16px; border-radius:8px; }
   main { flex:1; overflow:auto; position:relative; background: conic-gradient(#2a2c2e 25%, #232527 0 50%, #2a2c2e 0 75%, #232527 0) 0 0/16px 16px; }
   #stage { position:relative; margin:20px; display:inline-block; }
   #stage canvas { position:absolute; left:0; top:0; }
@@ -78,6 +84,7 @@
   </aside>
   <main><div id="pics" class="pics" style="display:none"></div><div id="stage"><canvas id="pictureC"></canvas><canvas id="maskC"></canvas><canvas id="markC" style="pointer-events:none"></canvas></div></main>
 </section>
+<div id="player"><div id="playerTitle" style="margin-bottom:8px;font-weight:600"></div><img id="playerImg"><div class="row" style="justify-content:center;margin-top:8px"><span id="playerFrame" class="hint"></span><label class="hint">Speed <input type="range" id="playerSpeed" min="2" max="24" value="10"></label><button id="playerClose">Close</button></div></div>
 <div id="status"></div>
 
 <script>
@@ -192,7 +199,7 @@ function step(no, title, body, tools, nav, hint) {
 function el(html) { const d = document.createElement('div'); d.innerHTML = html; return d; }
 
 for (const c of document.querySelectorAll('[data-mode]')) c.onclick = () => start(c.dataset.mode);
-$('homeBtn').onclick = () => { show('home'); status(''); };
+$('homeBtn').onclick = () => { stopPlay(); show('home'); status(''); };
 
 function start(m) {
   mode = m; aims = {}; frame = 0; W = H = 0; status(''); show('work'); $('stage').style.display = 'none'; drawMarks();
@@ -211,13 +218,51 @@ async function deerPick() {
   if (!d) { status('This pack has no DEER\\hd folder: pick a picture yourself.'); return; }
   const files = []; for await (const [n, h] of d.entries()) if (h.kind === 'file' && /\.png$/i.test(n)) files.push(h);
   files.sort((a, b) => a.name.localeCompare(b.name));
-  grid.style.display = 'grid';
+  // Names are <action><direction><number>: WALKNE03 is walking north-east, picture 3.
+  const ACTIONS = { WALK: 'Walking', RUN: 'Running', STAND: 'Standing', EAT: 'Eating', SCRAPE: 'Scraping', DEAD: 'Falling dead' };
+  const DIRS = { N: 'Facing away (north)', NE: 'Away and to the side (north-east)', E: 'Side on (east)', SE: 'Toward you and to the side (south-east)', S: 'Facing you (south)' };
+  const groups = {};
   for (const h of files) {
-    const url = URL.createObjectURL(await h.getFile()), n = h.name.replace(/\.png$/i, '');
-    const cell = el(`<img src="${url}"><div>${n}</div>`); cell.onclick = async () => { openPicture(await loadImage(url), n); deerStart(); };
-    grid.appendChild(cell);
+    const n = h.name.replace(/\.png$/i, '');
+    const m = n.match(/^(WALK|RUN|STAND|EAT|SCRAPE|DEAD)([A-Z]*?)(\d+)$/);
+    const dir = m && DIRS[m[2]] ? m[2] : 'OTHER', act = m ? m[1] : 'OTHER';
+    ((groups[dir] = groups[dir] || {})[act] = groups[dir][act] || []).push({ h, n });
+  }
+  grid.style.display = 'block';
+  const order = ['N', 'NE', 'E', 'SE', 'S', 'OTHER'];
+  grid.appendChild(el('<div class="hint">Pictures facing the other way are these, mirrored by the game.</div>'));
+  for (const dir of order) {
+    if (!groups[dir]) continue;
+    grid.appendChild(Object.assign(document.createElement('h3'), { textContent: DIRS[dir] || 'Other pictures' }));
+    for (const act of Object.keys(ACTIONS).concat('OTHER')) {
+      const list = groups[dir][act]; if (!list) continue;
+      const urls = [];
+      const h4 = el(''); h4.innerHTML = `<h4>${ACTIONS[act] || 'Other'} <span class="hint">${list.length} picture${list.length > 1 ? 's' : ''}</span></h4>`;
+      const head = h4.firstChild;
+      if (list.length > 1) { const pb = document.createElement('button'); pb.textContent = '▶ Play'; pb.onclick = () => play(`${ACTIONS[act]}: ${(DIRS[dir] || '').toLowerCase()}`, urls, list.map(x => x.n)); head.appendChild(pb); }
+      grid.appendChild(head);
+      const g = document.createElement('div'); g.className = 'grid'; grid.appendChild(g);
+      for (const { h, n } of list) {
+        const url = URL.createObjectURL(await h.getFile()); urls.push(url);
+        const cell = el(`<img src="${url}"><div>${n}</div>`); cell.onclick = async () => { stopPlay(); openPicture(await loadImage(url), n); deerStart(); };
+        g.appendChild(cell);
+      }
+    }
   }
 }
+// The animation player: the pictures of one action, in order, looping.
+let playTimer = null;
+function play(title, urls, names) {
+  stopPlay(); let i = 0;
+  $('playerTitle').textContent = title; $('player').style.display = 'block';
+  const tick = () => {
+    $('playerImg').src = urls[i]; $('playerFrame').textContent = names[i];
+    i = (i + 1) % urls.length; playTimer = setTimeout(tick, 1000 / +$('playerSpeed').value);
+  };
+  tick();
+}
+function stopPlay() { clearTimeout(playTimer); playTimer = null; $('player').style.display = 'none'; }
+$('playerClose').onclick = stopPlay;
 function fromShape() {
   const s = pctx.getImageData(0, 0, W, H).data, d = mctx.createImageData(W, H);
   for (let k = 0; k < s.length; k += 4) d.data.set(s[k + 3] >= 128 ? COL.solid : COL.erase, k);
