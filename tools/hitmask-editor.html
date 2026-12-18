@@ -2,186 +2,346 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Deer Hunter hit mask editor</title>
+<title>Deer Hunter HD: art setup</title>
 <style>
-  :root { color-scheme: dark; --bg:#1b1d1f; --panel:#26292c; --line:#3a3e42; --text:#e6e6e6; --dim:#9aa0a6; --accent:#d9a441; }
+  :root { color-scheme: dark; --bg:#1b1d1f; --panel:#26292c; --line:#3a3e42; --text:#e6e6e6; --dim:#9aa0a6; --accent:#d9a441; --ok:#6cc070; }
   * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; }
-  aside { width:280px; padding:14px; background:var(--panel); border-right:1px solid var(--line); overflow:auto; }
-  h1 { font-size:16px; margin:0 0 10px; }
-  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:18px 0 6px; }
-  label { display:block; margin:6px 0; }
-  button, input[type=file] { font:inherit; }
-  button { background:#33373b; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; margin:2px 0; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0 12px 0 0; }
+  header .folder { color:var(--dim); font-size:13px; }
+  button, select { font:inherit; background:#33373b; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 12px; cursor:pointer; }
   button:hover { border-color:var(--accent); }
-  .tools button { width:100%; text-align:left; }
-  .tools button.on { border-color:var(--accent); background:#3d3727; }
+  button.big { padding:12px 18px; font-size:16px; }
+  button.go { background:#3d3727; border-color:var(--accent); }
+  button.on { border-color:var(--accent); background:#3d3727; }
+  .screen { flex:1; overflow:auto; display:none; }
+  .screen.show { display:flex; }
+  #home { flex-direction:column; align-items:center; justify-content:center; gap:22px; padding:30px; }
+  #home h2 { margin:0; font-size:22px; font-weight:600; }
+  .cards { display:grid; grid-template-columns:repeat(2, 260px); gap:16px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:18px; cursor:pointer; text-align:left; }
+  .card:hover { border-color:var(--accent); }
+  .card b { display:block; font-size:18px; margin-bottom:6px; }
+  .card span { color:var(--dim); font-size:13px; }
+  .note { color:var(--dim); font-size:13px; max-width:560px; text-align:center; }
+  #work { flex-direction:row; }
+  aside { width:330px; padding:16px; background:var(--panel); border-right:1px solid var(--line); overflow:auto; display:flex; flex-direction:column; gap:12px; }
+  .stepno { color:var(--accent); font-size:12px; text-transform:uppercase; letter-spacing:.08em; }
+  .steptitle { font-size:19px; font-weight:600; margin:0; }
+  .stepbody { color:#cfd3d6; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .hint { color:var(--dim); font-size:13px; }
+  .done { color:var(--ok); }
+  label { display:block; }
   .sw { display:inline-block; width:12px; height:12px; border-radius:2px; vertical-align:-1px; margin-right:6px; border:1px solid #0006; }
-  .hint { color:var(--dim); font-size:12px; }
-  main { flex:1; overflow:auto; position:relative; background:
-    conic-gradient(#2a2c2e 25%, #232527 0 50%, #2a2c2e 0 75%, #232527 0) 0 0/16px 16px; }
-  #stage { position:relative; margin:20px; display:inline-block; image-rendering:pixelated; }
-  #stage canvas { position:absolute; left:0; top:0; image-rendering:pixelated; }
-  #status { position:fixed; right:12px; bottom:10px; background:#000a; padding:4px 8px; border-radius:6px; font-size:12px; }
+  .pics { grid-template-columns:repeat(auto-fill, 88px); gap:8px; padding:16px; align-content:start; }
+  .pics > div { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:4px; cursor:pointer; text-align:center; font-size:11px; color:var(--dim); }
+  .pics > div:hover { border-color:var(--accent); }
+  .pics img { width:78px; height:78px; object-fit:contain; display:block; }
+  main { flex:1; overflow:auto; position:relative; background: conic-gradient(#2a2c2e 25%, #232527 0 50%, #2a2c2e 0 75%, #232527 0) 0 0/16px 16px; }
+  #stage { position:relative; margin:20px; display:inline-block; }
+  #stage canvas { position:absolute; left:0; top:0; }
+  #status { position:fixed; right:12px; bottom:10px; background:#000b; padding:5px 10px; border-radius:6px; font-size:13px; }
+  #status:empty { display:none; }
 </style>
 </head>
 <body>
-<aside>
-  <h1>Hit mask editor</h1>
-  <div class="hint">Paints <code>mods/&lt;DLL&gt;/hit/&lt;SPRITE&gt;.png</code>. Everything stays on this computer.</div>
+<header>
+  <h1>Deer Hunter HD: art setup</h1>
+  <button id="pickFolder">Choose your Deer Hunter HD folder</button>
+  <span class="folder" id="folderInfo">No folder chosen: you pick pictures yourself, and files save to Downloads.</span>
+  <label class="row" id="packRow" style="display:none">Pack <select id="pack"></select></label>
+  <span style="flex:1"></span>
+  <button id="homeBtn" style="display:none">Start over</button>
+</header>
 
-  <h2>1. Open</h2>
-  <label>Sprite (e.g. orig/sprites/DEER/STANDE01.png)<br><input type="file" id="spriteFile" accept="image/png"></label>
-  <label>Existing mask (optional)<br><input type="file" id="maskFile" accept="image/png"></label>
-  <button id="fromSprite">Start from the sprite's shape</button>
-
-  <h2>2. Paint</h2>
-  <div class="tools">
-    <button data-tool="kill"><span class="sw" style="background:#f00"></span>Kill zone (red)</button>
-    <button data-tool="solid" class="on"><span class="sw" style="background:#888"></span>Solid / wound</button>
-    <button data-tool="erase"><span class="sw" style="background:transparent"></span>Pass through (erase)</button>
+<section class="screen show" id="home">
+  <h2>What do you want to set up?</h2>
+  <div class="cards">
+    <button class="card" data-mode="deer"><b>Deer</b><span>Where a deer can be hit, and its kill zone (heart and lungs).</span></button>
+    <button class="card" data-mode="rifle"><b>Rifle scope</b><span>Where the crosshair is, and where the zoomed view shows in the scope.</span></button>
+    <button class="card" data-mode="shotgun"><b>Shotgun</b><span>Where the bead at the end of the barrel is, on each of its 4 pictures.</span></button>
+    <button class="card" data-mode="bow"><b>Crossbow</b><span>Where its sight is.</span></button>
   </div>
-  <label>Brush size <input type="range" id="brush" min="1" max="40" value="6"> <span id="brushV">6</span></label>
-  <label>Zoom <input type="range" id="zoom" min="1" max="12" value="4"> <span id="zoomV">4</span>x</label>
-  <label>Mask opacity <input type="range" id="alpha" min="10" max="100" value="55"> <span id="alphaV">55</span>%</label>
-  <label><input type="checkbox" id="showSprite" checked> Show the sprite</label>
-  <button id="undo">Undo (Ctrl+Z)</button>
-  <button id="clear">Clear mask</button>
+  <div class="note">Tip: choose your Deer Hunter HD folder first (button at the top). Then the pictures load by themselves and everything saves straight into the right place. Everything stays on this computer.</div>
+</section>
 
-  <h2>3. Save</h2>
-  <button id="save">Save mask PNG</button>
-  <div class="hint">Saves <b id="saveName">mask.png</b> to Downloads. Move it to <code>mods/&lt;DLL&gt;/hit/</code> (the DLL is the folder the sprite came from).</div>
+<section class="screen" id="work">
+  <aside>
+    <div class="stepno" id="stepNo"></div>
+    <h2 class="steptitle" id="stepTitle"></h2>
+    <div class="stepbody" id="stepBody"></div>
+    <div id="stepTools"></div>
+    <div class="row" id="stepNav"></div>
+    <div class="hint" id="stepHint"></div>
+  </aside>
+  <main><div id="pics" class="pics" style="display:none"></div><div id="stage"><canvas id="pictureC"></canvas><canvas id="maskC"></canvas><canvas id="markC" style="pointer-events:none"></canvas></div></main>
+</section>
+<div id="status"></div>
 
-  <h2>Weapons: sight and lens</h2>
-  <div class="hint">For the gun, crossbow, scope and binocular art: open the HD picture (<code>&lt;pack&gt;/CTRLS/hd/</code>) as the sprite above.</div>
-  <div class="tools">
-    <button data-tool="sight"><span class="sw" style="background:#0f0"></span>Set the sight (click its tip or crosshair)</button>
-    <button data-tool="lens"><span class="sw" style="background:#0cf"></span>Add a lens circle (drag from its centre)</button>
-  </div>
-  <button id="clearAim">Clear sight and lenses</button>
-  <button id="saveAim">Save aim file</button>
-  <div class="hint">Saves <b id="aimName">sprite.txt</b> to Downloads. Move it to <code>&lt;pack&gt;/&lt;DLL&gt;/aim/</code>. The game moves the art so its sight lands where the original sprite's was, and shows the magnified view inside the lens circles (only inside the area the game magnifies). Without the file, the original outlines are used.</div>
-
-  <h2>Meaning</h2>
-  <div class="hint">Transparent: shots pass through (gaps in branches).<br>Red: a deer's kill zone (heart and lungs).<br>Any other colour: solid; on a deer, a wounding hit.<br>Sprites without a mask work as in the original game.</div>
-</aside>
-<main><div id="stage"><canvas id="spriteC"></canvas><canvas id="maskC"></canvas><canvas id="aimC" style="pointer-events:none"></canvas></div></main>
-<div id="status">Open a sprite to start.</div>
 <script>
 const $ = id => document.getElementById(id);
-const spriteC = $('spriteC'), maskC = $('maskC');
-const sctx = spriteC.getContext('2d'), mctx = maskC.getContext('2d', { willReadFrequently: true });
-let W = 0, H = 0, name = 'mask', tool = 'solid', zoom = 4, painting = false, undo = [], spriteImg = null;
-const aimC = $('aimC'), actx = aimC.getContext('2d');
-let sight = null, lenses = [], dragLens = null;
-function drawAim() {
-  actx.clearRect(0, 0, aimC.width, aimC.height);
-  actx.lineWidth = 2;
-  for (const l of lenses.concat(dragLens ? [dragLens] : [])) {
-    actx.strokeStyle = '#0cf'; actx.beginPath(); actx.arc(l[0] * zoom, l[1] * zoom, l[2] * zoom, 0, 7); actx.stroke();
-  }
-  if (sight) {
-    const [x, y] = [sight[0] * zoom, sight[1] * zoom];
-    actx.strokeStyle = '#0f0'; actx.beginPath(); actx.moveTo(x - 12, y); actx.lineTo(x + 12, y); actx.moveTo(x, y - 12); actx.lineTo(x, y + 12); actx.stroke();
-  }
-}
+const pictureC = $('pictureC'), maskC = $('maskC'), markC = $('markC');
+const pctx = pictureC.getContext('2d'), mctx = maskC.getContext('2d', { willReadFrequently: true }), kctx = markC.getContext('2d');
 const COL = { kill: [255, 0, 0, 255], solid: [128, 128, 128, 255], erase: [0, 0, 0, 0] };
 
-function status(t) { $('status').textContent = t; }
+// What each choice works on.
+const MODES = {
+  deer: { title: 'Deer' },
+  rifle: { title: 'Rifle scope', frames: ['RIFLE'], sightText: 'the middle of the crosshair', lens: true },
+  shotgun: { title: 'Shotgun', frames: ['GUN1', 'GUN2', 'GUN3', 'GUN4'], sightText: 'the bead at the very end of the barrel' },
+  bow: { title: 'Crossbow', frames: ['CBOW'], sightText: 'the sight at the front of the crossbow' },
+};
+
+let root = null;              // the Deer Hunter HD folder, when the browser can open folders
+let mode = null, W = 0, H = 0, zoom = 3, name = '';
+let tool = 'kill', painting = false, undo = [];
+let frame = 0, aims = {}, dragLens = null;   // weapons: aims[picture] = { sight, lenses, w, h }
+
+function status(t) { $('status').textContent = t || ''; }
+function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); $('homeBtn').style.display = id === 'home' ? 'none' : ''; }
+
+// ---------- Folder ----------
+$('pickFolder').onclick = async () => {
+  if (!window.showDirectoryPicker) { alert('This browser cannot open folders. Use Chrome or Edge, or pick the pictures one by one.'); return; }
+  let dir;
+  try { dir = await showDirectoryPicker({ mode: 'readwrite' }); } catch { return; }
+  const mods = await sub(dir, 'mods');
+  if (!mods) { alert('That folder has no "mods" folder in it. Pick the folder that has DEERHUNT.EXE in it.'); return; }
+  root = dir;
+  const packs = await sub(mods, 'packs'), sel = $('pack'); sel.innerHTML = '';
+  const names = [];
+  if (packs) for await (const [n, h] of packs.entries()) if (h.kind === 'directory') names.push(n);
+  names.sort();
+  let chosen = '';
+  try { const ini = await (await (await mods.getFileHandle('settings.ini')).getFile()).text(); chosen = ((ini.match(/^pack=(.*)$/m) || [])[1] || '').trim(); } catch {}
+  for (const n of names) { const o = document.createElement('option'); o.textContent = n; o.selected = n === chosen; sel.appendChild(o); }
+  $('packRow').style.display = names.length ? '' : 'none';
+  $('folderInfo').textContent = 'Folder: ' + root.name;
+};
+async function sub(dir, n, create = false) { try { return await dir.getDirectoryHandle(n, { create }); } catch { return null; } }
+async function path(parts, create = false) { let d = root; for (const p of parts) { d = d && await sub(d, p, create); if (!d) return null; } return d; }
+async function readFile(dir, n) { try { return await (await dir.getFileHandle(n)).getFile(); } catch { return null; } }
+async function writeFile(parts, n, blob) {
+  if (!root) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = n; a.click();
+    return `your Downloads folder as <b>${n}</b>. Move it into <code>${parts.join('\\')}</code> in your Deer Hunter HD folder`;
+  }
+  const d = await path(parts, true); const w = await (await d.getFileHandle(n, { create: true })).createWritable(); await w.write(blob); await w.close();
+  return `<code>${parts.join('\\')}\\${n}</code>`;
+}
+const packName = () => root ? $('pack').value : 'YOUR PACK';
+const packParts = dll => ['mods', 'packs', packName(), dll];
+
+// ---------- Pictures ----------
+function loadImage(src) { return new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; }); }
+function openPicture(img, n) {
+  name = n; W = img.naturalWidth; H = img.naturalHeight;
+  for (const c of [pictureC, maskC]) { c.width = W; c.height = H; }
+  pctx.clearRect(0, 0, W, H); pctx.drawImage(img, 0, 0); mctx.clearRect(0, 0, W, H); undo = [];
+  zoom = Math.max(0.25, Math.min(8, Math.min((innerWidth - 400) / W, (innerHeight - 120) / H)));
+  setZoom(); $('pics').style.display = 'none'; $('stage').style.display = '';
+}
 function setZoom() {
-  for (const c of [spriteC, maskC]) { c.style.width = W * zoom + 'px'; c.style.height = H * zoom + 'px'; }
-  aimC.width = W * zoom; aimC.height = H * zoom; drawAim();
-  $('stage').style.width = W * zoom + 'px'; $('stage').style.height = H * zoom + 'px';
+  for (const c of [pictureC, maskC]) { c.style.width = W * zoom + 'px'; c.style.height = H * zoom + 'px'; }
+  markC.width = Math.round(W * zoom); markC.height = Math.round(H * zoom); markC.style.width = W * zoom + 'px'; markC.style.height = H * zoom + 'px';
+  $('stage').style.width = W * zoom + 'px'; $('stage').style.height = H * zoom + 'px'; drawMarks();
 }
-function loadImage(file) {
-  return new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(file); });
+function filePicker(cb) {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png';
+  i.onchange = async () => { const f = i.files[0]; if (f) cb(await loadImage(URL.createObjectURL(f)), f.name.replace(/\.png$/i, '')); };
+  i.click();
 }
-function pushUndo() { undo.push(mctx.getImageData(0, 0, W, H)); if (undo.length > 50) undo.shift(); }
-
-$('spriteFile').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
-  spriteImg = await loadImage(f);
-  W = spriteImg.naturalWidth; H = spriteImg.naturalHeight; name = f.name.replace(/\.png$/i, '');
-  for (const c of [spriteC, maskC]) { c.width = W; c.height = H; }
-  sctx.drawImage(spriteImg, 0, 0);
-  undo = []; mctx.clearRect(0, 0, W, H);
-  zoom = Math.max(1, Math.min(12, Math.floor(700 / Math.max(W, H)) || 1)); $('zoom').value = zoom; $('zoomV').textContent = zoom;
-  sight = null; lenses = [];
-  setZoom(); $('saveName').textContent = name + '.png'; $('aimName').textContent = name + '.txt';
-  status(`${name}: ${W}x${H}. Start from the sprite's shape, then paint the kill zone.`);
-};
-
-$('maskFile').onchange = async e => {
-  const f = e.target.files[0]; if (!f || !W) return;
-  const i = await loadImage(f); pushUndo();
-  mctx.clearRect(0, 0, W, H); mctx.imageSmoothingEnabled = false; mctx.drawImage(i, 0, 0, W, H);
-  // Normalise to the three values.
-  const d = mctx.getImageData(0, 0, W, H), p = d.data;
-  for (let k = 0; k < p.length; k += 4) {
-    const v = p[k + 3] < 128 ? COL.erase : (p[k] >= 200 && p[k + 1] < 64 && p[k + 2] < 64) ? COL.kill : COL.solid;
-    p.set(v, k);
+// A weapon picture from the pack's CTRLS\hd folder, or ask for it.
+async function loadFrame(n) {
+  if (root) {
+    const d = await path(packParts('CTRLS').concat('hd')); const f = d && await readFile(d, n + '.png');
+    if (f) { openPicture(await loadImage(URL.createObjectURL(f)), n); await loadAim(n); return; }
+    status(`This pack has no ${n}.png: pick the picture yourself.`);
   }
-  mctx.putImageData(d, 0, 0); status('Mask loaded.');
-};
+  await new Promise(ok => {
+    step('Pick the picture', `Choose ${n}.png`, `Pick the HD picture named <b>${n}.png</b>. It is in <code>mods\\packs\\&lt;pack&gt;\\CTRLS\\hd</code>.`, null,
+      [['Choose the picture…', () => filePicker(img => { openPicture(img, n); ok(); }), true], ['Back', () => show('home')]]);
+  });
+  await loadAim(n);
+}
+async function loadAim(n) {
+  if (aims[n] || !root) return;
+  const d = await path(packParts('CTRLS').concat('aim')); const f = d && await readFile(d, n + '.txt');
+  if (!f) return;
+  const a = { sight: null, lenses: [] }; let sz = [W, H];
+  for (const l of (await f.text()).split(/\r?\n/)) {
+    const [k, v] = l.split('='); if (!v) continue; const nums = v.split(',').map(Number);
+    if (k === 'size') sz = nums; else if (k === 'reticle') a.sight = nums; else if (k === 'lens') a.lenses.push(nums);
+  }
+  const fx = W / sz[0], fy = H / sz[1];
+  if (a.sight) a.sight = [a.sight[0] * fx, a.sight[1] * fy];
+  a.lenses = a.lenses.map(([x, y, r]) => [x * fx, y * fy, r * (fx + fy) / 2]);
+  aims[n] = a; status(`Loaded the settings saved before for ${n}.`);
+}
 
-$('fromSprite').onclick = () => {
-  if (!W) return; pushUndo();
-  const s = sctx.getImageData(0, 0, W, H).data, d = mctx.createImageData(W, H);
+// ---------- Steps ----------
+function step(no, title, body, tools, nav, hint) {
+  $('stepNo').textContent = no; $('stepTitle').textContent = title; $('stepBody').innerHTML = body;
+  $('stepTools').innerHTML = ''; if (tools) $('stepTools').appendChild(tools);
+  $('stepNav').innerHTML = '';
+  for (const [label, fn, go] of nav) { const b = document.createElement('button'); b.textContent = label; b.className = 'big' + (go ? ' go' : ''); b.onclick = fn; $('stepNav').appendChild(b); }
+  $('stepHint').innerHTML = hint || '';
+}
+function el(html) { const d = document.createElement('div'); d.innerHTML = html; return d; }
+
+for (const c of document.querySelectorAll('[data-mode]')) c.onclick = () => start(c.dataset.mode);
+$('homeBtn').onclick = () => { show('home'); status(''); };
+
+function start(m) {
+  mode = m; aims = {}; frame = 0; W = H = 0; status(''); show('work'); $('stage').style.display = 'none'; drawMarks();
+  if (m === 'deer') deerPick(); else weaponFrame();
+}
+
+// ----- Deer: pick a picture, paint, save -----
+async function deerPick() {
+  $('stage').style.display = 'none';
+  step('Step 1 of 3', 'Pick a deer picture', 'Click the deer picture you want to set up. Each pose has its own picture.', null,
+    [['Choose a picture file…', () => filePicker((img, n) => { openPicture(img, n); deerStart(); })]],
+    root ? '' : 'The deer pictures are in <code>mods\\packs\\&lt;pack&gt;\\DEER\\hd</code>.');
+  const grid = $('pics'); grid.innerHTML = ''; grid.style.display = 'none';
+  if (!root) return;
+  const d = await path(packParts('DEER').concat('hd'));
+  if (!d) { status('This pack has no DEER\\hd folder: pick a picture yourself.'); return; }
+  const files = []; for await (const [n, h] of d.entries()) if (h.kind === 'file' && /\.png$/i.test(n)) files.push(h);
+  files.sort((a, b) => a.name.localeCompare(b.name));
+  grid.style.display = 'grid';
+  for (const h of files) {
+    const url = URL.createObjectURL(await h.getFile()), n = h.name.replace(/\.png$/i, '');
+    const cell = el(`<img src="${url}"><div>${n}</div>`); cell.onclick = async () => { openPicture(await loadImage(url), n); deerStart(); };
+    grid.appendChild(cell);
+  }
+}
+function fromShape() {
+  const s = pctx.getImageData(0, 0, W, H).data, d = mctx.createImageData(W, H);
   for (let k = 0; k < s.length; k += 4) d.data.set(s[k + 3] >= 128 ? COL.solid : COL.erase, k);
-  mctx.putImageData(d, 0, 0); status('Mask = the sprite\'s visible pixels (what the original game uses).');
-};
-
-document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
-  tool = b.dataset.tool; document.querySelectorAll('[data-tool]').forEach(x => x.classList.toggle('on', x === b));
-});
-$('brush').oninput = e => $('brushV').textContent = e.target.value;
-$('zoom').oninput = e => { zoom = +e.target.value; $('zoomV').textContent = zoom; setZoom(); };
-$('alpha').oninput = e => { $('alphaV').textContent = e.target.value; maskC.style.opacity = e.target.value / 100; };
-maskC.style.opacity = .55;
-$('showSprite').onchange = e => spriteC.style.visibility = e.target.checked ? 'visible' : 'hidden';
-$('clear').onclick = () => { if (W) { pushUndo(); mctx.clearRect(0, 0, W, H); } };
-$('undo').onclick = () => { const u = undo.pop(); if (u) mctx.putImageData(u, 0, 0); };
-document.onkeydown = e => { if (e.ctrlKey && e.key === 'z') { e.preventDefault(); $('undo').onclick(); } };
-
-function dab(e) {
-  const r = maskC.getBoundingClientRect();
-  const x = Math.floor((e.clientX - r.left) / zoom), y = Math.floor((e.clientY - r.top) / zoom);
-  const rad = +$('brush').value / 2, c = COL[tool];
-  const x0 = Math.max(0, Math.floor(x - rad)), y0 = Math.max(0, Math.floor(y - rad));
-  const x1 = Math.min(W, Math.ceil(x + rad + 1)), y1 = Math.min(H, Math.ceil(y + rad + 1));
-  if (x1 <= x0 || y1 <= y0) return;
-  const d = mctx.getImageData(x0, y0, x1 - x0, y1 - y0);
-  for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) {
-    if ((xx - x) ** 2 + (yy - y) ** 2 <= rad * rad + .25) d.data.set(c, ((yy - y0) * (x1 - x0) + (xx - x0)) * 4);
+  mctx.putImageData(d, 0, 0);
+}
+async function deerStart() {
+  fromShape();
+  if (root) {
+    const hd = await path(['mods', 'DEER', 'hit']); const f = hd && await readFile(hd, name + '.png');
+    if (f) { const i = await loadImage(URL.createObjectURL(f)); mctx.clearRect(0, 0, W, H); mctx.imageSmoothingEnabled = false; mctx.drawImage(i, 0, 0, W, H); normalise(); status('Loaded the hit areas saved before for ' + name + '.'); }
   }
-  mctx.putImageData(d, x0, y0);
-  status(`${name}  x ${x}  y ${y}`);
+  maskC.style.opacity = .55; deerPaint();
+}
+function normalise() {
+  const d = mctx.getImageData(0, 0, W, H), p = d.data;
+  for (let k = 0; k < p.length; k += 4) p.set(p[k + 3] < 128 ? COL.erase : (p[k] >= 200 && p[k + 1] < 64 && p[k + 2] < 64) ? COL.kill : COL.solid, k);
+  mctx.putImageData(d, 0, 0);
+}
+function deerPaint() {
+  const t = el(`
+    <div class="row"><button data-t="kill" class="on"><span class="sw" style="background:#f00"></span>Kill zone</button>
+    <button data-t="solid"><span class="sw" style="background:#888"></span>Body (wounds)</button>
+    <button data-t="erase"><span class="sw" style="background:transparent"></span>Miss</button></div>
+    <label>Brush size <input type="range" id="brush" min="1" max="80" value="16"></label>
+    <div class="row"><button id="undoB">Undo</button><button id="resetB">Start again from the deer's shape</button></div>`);
+  step('Step 2 of 3', 'Paint the hit areas',
+    'Grey is the deer\'s body: a shot there wounds it. Paint the <b style="color:#f66">kill zone</b> in red over the heart and lungs. Use <b>Miss</b> to rub out spots a shot should pass through, like gaps between the legs or antlers.',
+    t, [['Back', deerPick], ['Next: save', deerSave, true]], 'Hold the mouse button and paint. The mouse wheel zooms. Ctrl+Z undoes.');
+  t.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tool = b.dataset.t; t.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); });
+  tool = 'kill'; t.querySelector('#undoB').onclick = doUndo;
+  t.querySelector('#resetB').onclick = () => { pushUndo(); fromShape(); };
+}
+async function deerSave() {
+  const blob = await new Promise(r => maskC.toBlob(r, 'image/png'));
+  const where = await writeFile(['mods', 'DEER', 'hit'], name + '.png', blob);
+  step('Step 3 of 3', 'Saved', `<span class="done">The hit areas for <b>${name}</b> are saved</span> to ${where}.<br><br>Restart the game to use them.`, null,
+    [['Set up another deer picture', deerPick, true], ['Done', () => show('home')]]);
+}
+
+// ----- Weapons: on each picture click the sight (and mark the scope glass), then save -----
+async function weaponFrame() {
+  const n = MODES[mode].frames[frame];
+  $('pics').style.display = 'none';
+  await loadFrame(n);
+  aims[n] = aims[n] || { sight: null, lenses: [] };
+  aims[n].w = W; aims[n].h = H;
+  maskC.style.opacity = 0; weaponSight();
+}
+function frameLabel() { const m = MODES[mode]; return m.frames.length > 1 ? ` · picture ${frame + 1} of ${m.frames.length} (${m.frames[frame]})` : ''; }
+function weaponSight() {
+  const m = MODES[mode], a = aims[m.frames[frame]], total = m.lens ? 3 : 2;
+  tool = 'sight'; drawMarks();
+  const prev = frame > 0 ? ' The faint green mark is where you put it on the picture before.' : '';
+  step(`Step 1 of ${total}${frameLabel()}`, 'Click the sight', `Click exactly on ${m.sightText}. The game moves the picture so this spot lands where the original game aims.${prev}`, null,
+    [['Back', () => { if (frame > 0) { frame--; weaponFrame(); } else show('home'); }],
+     ['Next', () => { if (!a.sight) { status('Click the sight on the picture first.'); return; } status(''); if (m.lens) weaponLens(); else weaponNextOrSave(); }, true]],
+    a.sight ? `Sight at ${a.sight[0].toFixed(1)}, ${a.sight[1].toFixed(1)}. Click again to move it.` : 'The mouse wheel zooms in for a precise click.');
+}
+function weaponLens() {
+  const a = aims[MODES[mode].frames[frame]]; tool = 'lens'; drawMarks();
+  step('Step 2 of 3', 'Mark the glass', 'Press in the middle of the scope\'s glass and drag out to the inside edge of the ring. The zoomed view shows inside this circle.', null,
+    [['Back', weaponSight], ['Next: save', () => { if (!a.lenses.length) { status('Drag a circle over the glass first.'); return; } status(''); weaponNextOrSave(); }, true]],
+    a.lenses.length ? 'Drag again to redraw the circle.' : '');
+}
+function weaponNextOrSave() { const m = MODES[mode]; if (frame + 1 < m.frames.length) { frame++; weaponFrame(); } else weaponSave(); }
+async function weaponSave() {
+  const m = MODES[mode], saved = [];
+  for (const n of m.frames) {
+    const a = aims[n]; if (!a || !a.sight) continue;
+    let t = `size=${a.w},${a.h}\nreticle=${a.sight[0].toFixed(1)},${a.sight[1].toFixed(1)}\n`;
+    for (const l of a.lenses) t += `lens=${l.map(v => v.toFixed(1)).join(',')}\n`;
+    saved.push(await writeFile(packParts('CTRLS').concat('aim'), n + '.txt', new Blob([t], { type: 'text/plain' })));
+  }
+  const total = m.lens ? 3 : 2;
+  step(`Step ${total} of ${total}`, 'Saved', `<span class="done">Saved</span> to:<br>${saved.join('<br>')}<br><br>Restart the game to use it.`, null,
+    [['Done', () => show('home'), true]]);
+}
+
+// ---------- Drawing and mouse ----------
+function drawMarks() {
+  kctx.clearRect(0, 0, markC.width, markC.height);
+  if (!mode || mode === 'deer' || !W) return;
+  const m = MODES[mode], a = aims[m.frames[frame]]; if (!a) return;
+  kctx.lineWidth = 2;
+  const cross = (p, col) => {
+    const [x, y] = [p[0] * zoom, p[1] * zoom]; kctx.strokeStyle = col; kctx.beginPath();
+    kctx.moveTo(x - 16, y); kctx.lineTo(x - 5, y); kctx.moveTo(x + 5, y); kctx.lineTo(x + 16, y);
+    kctx.moveTo(x, y - 16); kctx.lineTo(x, y - 5); kctx.moveTo(x, y + 5); kctx.lineTo(x, y + 16); kctx.stroke();
+  };
+  if (frame > 0) { const p = aims[m.frames[frame - 1]]; if (p && p.sight) cross([p.sight[0] * W / p.w, p.sight[1] * H / p.h], '#0f05'); }
+  for (const l of a.lenses.concat(dragLens ? [dragLens] : [])) { kctx.strokeStyle = '#0cf'; kctx.beginPath(); kctx.arc(l[0] * zoom, l[1] * zoom, l[2] * zoom, 0, 7); kctx.stroke(); }
+  if (a.sight) cross(a.sight, '#0f0');
 }
 function at(e) { const r = maskC.getBoundingClientRect(); return [(e.clientX - r.left) / zoom, (e.clientY - r.top) / zoom]; }
+function pushUndo() { undo.push(mctx.getImageData(0, 0, W, H)); if (undo.length > 30) undo.shift(); }
+function doUndo() { const u = undo.pop(); if (u) mctx.putImageData(u, 0, 0); }
+function dab(e) {
+  const [fx, fy] = at(e), x = Math.floor(fx), y = Math.floor(fy);
+  const rad = +(($('brush') || {}).value || 16) / 2 * Math.max(1, W / 300), c = COL[tool];
+  const x0 = Math.max(0, Math.floor(x - rad)), y0 = Math.max(0, Math.floor(y - rad)), x1 = Math.min(W, Math.ceil(x + rad + 1)), y1 = Math.min(H, Math.ceil(y + rad + 1));
+  if (x1 <= x0 || y1 <= y0) return;
+  const d = mctx.getImageData(x0, y0, x1 - x0, y1 - y0);
+  for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) if ((xx - x) ** 2 + (yy - y) ** 2 <= rad * rad + .25) d.data.set(c, ((yy - y0) * (x1 - x0) + (xx - x0)) * 4);
+  mctx.putImageData(d, x0, y0);
+}
 maskC.onpointerdown = e => {
-  if (!W) return;
-  if (tool === 'sight') { sight = at(e).map(v => Math.round(v * 2) / 2); drawAim(); status(`sight at ${sight[0]}, ${sight[1]}`); return; }
-  if (tool === 'lens') { const [x, y] = at(e); dragLens = [x, y, 0]; maskC.setPointerCapture(e.pointerId); return; }
-  pushUndo(); painting = true; maskC.setPointerCapture(e.pointerId); dab(e);
+  if (!W || !mode) return;
+  if (mode === 'deer') { pushUndo(); painting = true; maskC.setPointerCapture(e.pointerId); dab(e); return; }
+  const a = aims[MODES[mode].frames[frame]]; if (!a) return;
+  if (tool === 'sight') { a.sight = at(e).map(v => Math.round(v * 2) / 2); weaponSight(); }
+  else if (tool === 'lens') { const [x, y] = at(e); dragLens = [x, y, 0]; maskC.setPointerCapture(e.pointerId); }
 };
-maskC.onpointermove = e => { if (dragLens) { const [x, y] = at(e); dragLens[2] = Math.hypot(x - dragLens[0], y - dragLens[1]); drawAim(); status(`lens radius ${dragLens[2].toFixed(1)}`); } else if (painting) dab(e); else if (W) { const r = maskC.getBoundingClientRect(); status(`${name}  x ${Math.floor((e.clientX - r.left) / zoom)}  y ${Math.floor((e.clientY - r.top) / zoom)}`); } };
+maskC.onpointermove = e => {
+  if (!W) return;
+  const [x, y] = at(e);
+  if (dragLens) { dragLens[2] = Math.hypot(x - dragLens[0], y - dragLens[1]); drawMarks(); }
+  else if (painting) dab(e);
+};
 maskC.onpointerup = () => {
   painting = false;
-  if (dragLens) { if (dragLens[2] > 2) lenses.push(dragLens.map(v => Math.round(v * 10) / 10)); dragLens = null; drawAim(); status(`${lenses.length} lens circle(s)`); }
+  if (dragLens) { const a = aims[MODES[mode].frames[frame]]; if (dragLens[2] > 3) a.lenses = [dragLens]; dragLens = null; weaponLens(); }
 };
-$('clearAim').onclick = () => { sight = null; lenses = []; drawAim(); };
-$('saveAim').onclick = () => {
-  if (!W) return;
-  let t = `size=${W},${H}\n`;
-  if (sight) t += `reticle=${sight[0]},${sight[1]}\n`;
-  for (const l of lenses) t += `lens=${l[0]},${l[1]},${l[2]}\n`;
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' })); a.download = name + '.txt'; a.click();
-};
-
-$('save').onclick = () => {
-  if (!W) return;
-  maskC.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name + '.png'; a.click(); }, 'image/png');
-};
+document.querySelector('main').addEventListener('wheel', e => { if (!W) return; e.preventDefault(); zoom = Math.max(0.25, Math.min(12, zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); setZoom(); }, { passive: false });
+document.onkeydown = e => { if (e.ctrlKey && e.key === 'z' && mode === 'deer') { e.preventDefault(); doUndo(); } };
 </script>
 </body>
 </html>
