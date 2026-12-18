@@ -302,10 +302,7 @@ pub fn texture_hd(name: &str, w: usize, h: usize, k: usize) -> Option<Vec<u32>> 
         // A picture resource by name: mods/pictures/<FILE>/<ID>.png, found through the
         // index tools/extract_pictures.py writes.
         let pic = picture_index().get(name)?;
-        file = pack.join("pictures").join(format!("{pic}.png"));
-        if !file.is_file() {
-            return None;
-        }
+        file = picture_file(&pack, pic)?;
     }
     let (iw, ih, px) = match load_rgba(&file) {
         Ok(v) => v,
@@ -315,6 +312,28 @@ pub fn texture_hd(name: &str, w: usize, h: usize, k: usize) -> Option<Vec<u32>> 
         }
     };
     Some(resize_hd(&px, iw, ih, w * k, h * k))
+}
+
+/// pictures/<FILE>/<ID>.png in the pack, or a file named with the ID and then words,
+/// such as "157 hunt toolbar.png", so the pictures can say what they are.
+fn picture_file(pack: &std::path::Path, pic: &str) -> Option<PathBuf> {
+    let (dll, id) = pic.split_once('/')?;
+    let dir = pack.join("pictures").join(dll);
+    let plain = dir.join(format!("{id}.png"));
+    if plain.is_file() {
+        return Some(plain);
+    }
+    let mut named: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .ok()?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| {
+            let ext_ok = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("png"));
+            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            ext_ok && stem.strip_prefix(id).is_some_and(|rest| rest.starts_with([' ', '_', '-']))
+        })
+        .collect();
+    named.sort();
+    named.into_iter().next()
 }
 
 /// mods/pictures/index.txt: "<WxH_hash> <FILE>/<ID>" lines.
