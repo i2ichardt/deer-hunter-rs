@@ -2,7 +2,7 @@
 gloves and the light are the same in every frame.
 
     python tools/gun_video.py --make           # ask Grok for a video, then cut frames
-    python tools/gun_video.py --frames 0,40,70,120   # cut again at these video frames
+    python tools/gun_video.py --frames 125,75,90,165 --extra GUN2=80,85   # cut again at these video frames
     python tools/gun_video.py --sheet          # print every 5th video frame on a sheet to pick from
 
 1. --make puts the pack's GUN1 on chroma green (the gun along the bottom edge, room above
@@ -27,7 +27,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nanobanana_art import low_res  # noqa: E402
-from video_walk import GREEN, grok_video, key_green, read_frames  # noqa: E402
+from video_walk import GREEN, grok_video, read_frames  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 HD = (536, 496)
@@ -49,6 +49,21 @@ def start_picture(pack):
     bg = Image.new("RGB", (W, H), GREEN)
     bg.paste(g, ((W - g.width) // 2, H - g.height), g)
     return bg
+
+
+def key_green(a):
+    """Chroma green to transparency for the gun. Unlike the deer key there is no edge
+    erosion or speck clean-up: those wiped out the thin barrel end and the front bead.
+    Green spill (in the vent holes, along the edges) is taken out of the colour."""
+    a = a.astype(np.float32)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    m = (g - np.maximum(r, b)) / np.maximum(g, 1)
+    alpha = np.clip(1 - (m - 0.10) / 0.22, 0, 1)
+    g2 = np.minimum(g, np.maximum(r, b))
+    # Holes (vent slots) still showing some green: dark, as they are on the real gun.
+    holes = (m > 0.06) & (alpha > 0)
+    r, g2, b = [np.where(holes, c * 0.35, c) for c in (r, g2, b)]
+    return Image.fromarray(np.dstack([r, g2, b, alpha * 255]).clip(0, 255).astype(np.uint8), "RGBA")
 
 
 def sight(im):
