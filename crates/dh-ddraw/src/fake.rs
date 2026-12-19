@@ -2370,6 +2370,37 @@ unsafe fn with_overlay(dc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC), k: i32) 
 /// Draws the recorded sprites over the frame at full resolution: each one's own PNG,
 /// mipmapped and bilinear filtered, alpha blended over whatever is under it. Pixels the
 /// game later covered with something else are left alone.
+/// Per animation: the frame the game shows now (its atlas rectangle), since when, and how
+/// long the game usually shows a frame of it (seconds, smoothed).
+static ANIM_CLOCKS: Mutex<Option<std::collections::HashMap<String, ((u32, u32, u32, u32), std::time::Instant, f32)>>> = Mutex::new(None);
+
+/// The picture to show for a sprite's art now: the frame itself, or one of its in-between
+/// pictures, spread evenly over the time the game usually shows a frame of that animation.
+/// A frame shown longer than usual (a pause) stays on its last in-between.
+fn pick_art(a: &std::sync::Arc<crate::art::SpriteArt>) -> std::sync::Arc<crate::art::SpriteArt> {
+    if a.anim.is_empty() {
+        return a.clone();
+    }
+    let now = std::time::Instant::now();
+    let mut g = ANIM_CLOCKS.lock().unwrap();
+    let m = g.get_or_insert_with(Default::default);
+    let e = m.entry(a.anim.clone()).or_insert((a.rect, now, 0.12));
+    if e.0 != a.rect {
+        let dt = now.duration_since(e.1).as_secs_f32();
+        if dt > 0.01 && dt < 1.0 {
+            e.2 = e.2 * 0.7 + dt * 0.3;
+        }
+        e.0 = a.rect;
+        e.1 = now;
+    }
+    if a.extra.is_empty() {
+        return a.clone();
+    }
+    let t = now.duration_since(e.1).as_secs_f32() / e.2.max(0.02);
+    let i = ((t * (a.extra.len() + 1) as f32) as usize).min(a.extra.len());
+    if i == 0 { a.clone() } else { a.extra[i - 1].clone() }
+}
+
 const GHOST_LIFE: Duration = Duration::from_millis(300);
 
 unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usize, pal32: &[u32; 256]) {
@@ -2383,7 +2414,8 @@ unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usi
         if dw <= 0.0 || dh <= 0.0 || sw <= 0.0 || sh <= 0.0 {
             continue;
         }
-        let art = &r.art;
+        let picked = r.art.as_ref().map(pick_art);
+        let art = &picked;
         let (cx0, cy0) = (r.clip.0.max(0) as usize * k, r.clip.1.max(0) as usize * k);
         let (cx1, cy1) = ((r.clip.2.max(0) as usize * k).min(fw), (r.clip.3.max(0) as usize * k).min(fh));
         // Atlas pixels per output pixel.

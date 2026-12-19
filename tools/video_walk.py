@@ -219,6 +219,8 @@ def main():
     ap.add_argument("--video", help="video file (default raw/video/<ANIM>.mp4 in the pack)")
     ap.add_argument("--start", type=float, help="first frame of the cycle (default: the cleanest loop)")
     ap.add_argument("--sheet", action="store_true")
+    ap.add_argument("--between", type=int, default=1,
+                    help="in-between pictures per frame (hd/<FRAME>_1.png...), shown by the mod between the game's frames")
     a = ap.parse_args()
 
     anim = a.anim.upper()
@@ -275,8 +277,7 @@ def main():
     heights = [g_at(t)[2] - g_at(t)[1] for t in times]
     k = tgt_h / np.mean(heights)
 
-    outs = []
-    for i, t in enumerate(times):
+    def render(t):
         f = vf[int(round(t)) % len(vf)]
         u = (t - s0) / P
         cx_ref = ga[0] + (gb[0] - ga[0]) * u
@@ -292,6 +293,11 @@ def main():
         sx0, sy0 = max(0, -x), max(0, -y)
         crop = im.crop((sx0, sy0, min(im.width, W - x), min(im.height, H - y)))
         canvas.alpha_composite(crop, (max(0, x), max(0, y)))
+        return canvas
+
+    outs = []
+    for i, t in enumerate(times):
+        canvas = render(t)
         name = f"{anim}{i + 1:02d}"
         hd_path = pack / "DEER" / "hd" / f"{name}.png"
         hd_path.parent.mkdir(parents=True, exist_ok=True)
@@ -300,6 +306,10 @@ def main():
         if lo is not None:
             lo.save(pack / "DEER" / f"{name}.png", transparency=1)
         outs.append(canvas)
+        for old_b in (pack / "DEER" / "hd").glob(f"{name}_*.png"):
+            old_b.unlink()
+        for b in range(1, a.between + 1):
+            render(t + P / n * b / (a.between + 1)).save(pack / "DEER" / "hd" / f"{name}_{b}.png")
         print(f"{name}: video frame {t:.1f}")
 
     if a.sheet:

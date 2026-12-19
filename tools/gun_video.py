@@ -71,6 +71,9 @@ def main():
     ap.add_argument("--seconds", type=int, default=8)
     ap.add_argument("--frames", help="video frame numbers for GUN1-4, comma separated")
     ap.add_argument("--sheet", action="store_true")
+    ap.add_argument("--extra", action="append", default=[],
+                    help="in-between pictures, e.g. GUN2=80,85: video frames shown by the mod after GUN2 "
+                         "(moved so their front sight stays on GUN2's)")
     a = ap.parse_args()
     pack = ROOT / "mods" / "packs" / a.pack
     video = pack / "raw" / "video" / "GUN.mp4"
@@ -104,6 +107,10 @@ def main():
             return
     idx = [int(v) for v in a.frames.split(",")]
     assert len(idx) == 4, "four frame numbers"
+    extras = {}
+    for e in a.extra:
+        nm, v = e.split("=")
+        extras[int(nm.upper().replace("GUN", ""))] = [int(x) for x in v.split(",")]
     keyed = [key_green(frames[i]) for i in idx]
     # One crop box for all: the union of the solid areas, widened to the sprite's shape,
     # bottom on the video's bottom edge (the gun leaves the picture there).
@@ -138,6 +145,15 @@ def main():
         elif n == 4:
             # The lowered gun: same move as frame 1, so it drops away from the aim point.
             (aim / f"{name}.txt").write_text((aim / "GUN1.txt").read_text())
+        for old_b in (pack / "CTRLS" / "hd").glob(f"{name}_*.png"):
+            old_b.unlink()
+        for b, fi in enumerate(extras.get(n, []), 1):
+            ex = key_green(frames[fi]).crop((round(l), round(t), round(r), round(t + h))).resize(HD, Image.LANCZOS)
+            se = sight(ex)
+            if sp and se:
+                ex = ex.transform(HD, Image.AFFINE, (1, 0, se[0] - sp[0], 0, 1, se[1] - sp[1]), Image.BICUBIC)
+            ex.save(pack / "CTRLS" / "hd" / f"{name}_{b}.png")
+            print(f"  {name}_{b}: video frame {fi}, sight {se}")
         print(f"{name}: video frame {idx[n - 1]}, sight {sp}")
         sheet.paste(im, ((n - 1) * HD[0], 0), im)
     sheet.save(video.with_name("GUN_sheet.png"))

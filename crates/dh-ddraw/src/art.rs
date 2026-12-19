@@ -539,6 +539,11 @@ fn load_indexed(path: &std::path::Path, w: usize, h: usize, pal: &[[u8; 3]]) -> 
 pub struct SpriteArt {
     pub rect: (u32, u32, u32, u32),
     pub mips: Vec<(usize, usize, Vec<[u8; 4]>)>,
+    /// In-between pictures (`hd/<SPRITE>_1.png`, `_2`...), shown in turn after this one
+    /// while the game still shows this frame, to smooth the animation.
+    pub extra: Vec<std::sync::Arc<SpriteArt>>,
+    /// The animation's name (the sprite name without its frame number), for timing.
+    pub anim: String,
 }
 
 type ArtKey = (u32, u32, u32, u32, u32, u32);
@@ -558,13 +563,40 @@ pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<Sprit
     if let Some(v) = cache.get(&key) {
         return v.clone();
     }
-    let file = pack_dir().map(|d| d.join(&stem).join("hd").join(format!("{name}.png")));
-    let art = file.filter(|f| f.is_file()).and_then(|f| match load_rgba(&f) {
+    let hd = pack_dir().map(|d| d.join(&stem).join("hd"));
+    let art = hd.as_ref().and_then(|d| load_art(&d.join(format!("{name}.png")), rect, 768)).map(|base| {
+        let mut extra = Vec::new();
+        for i in 1..8 {
+            // Smaller cap: a 32-bit game has little memory, and there can be many.
+            match hd.as_ref().and_then(|d| load_art(&d.join(format!("{name}_{i}.png")), rect, 512)) {
+                Some(a) => extra.push(a),
+                None => break,
+            }
+        }
+        let anim = name.trim_end_matches(|c: char| c.is_ascii_digit()).to_string();
+        match std::sync::Arc::try_unwrap(base) {
+            Ok(mut b) => {
+                b.extra = extra;
+                b.anim = anim;
+                std::sync::Arc::new(b)
+            }
+            Err(b) => b,
+        }
+    });
+    cache.insert(key, art.clone());
+    art
+}
+
+/// One HD picture, premultiplied and mipmapped, at most `cap` pixels on its long side.
+fn load_art(f: &std::path::Path, rect: (u32, u32, u32, u32), cap: usize) -> Option<std::sync::Arc<SpriteArt>> {
+    if !f.is_file() {
+        return None;
+    }
+    match load_rgba(f) {
         Ok((iw, ih, px)) => {
             // Capped: a 32-bit game has little memory, and the screen is only so big.
-            const CAP: usize = 768;
-            let (iw, ih, px) = if iw.max(ih) > CAP {
-                let (tw, th) = if iw >= ih { (CAP, (ih * CAP / iw).max(1)) } else { ((iw * CAP / ih).max(1), CAP) };
+            let (iw, ih, px) = if iw.max(ih) > cap {
+                let (tw, th) = if iw >= ih { (cap, (ih * cap / iw).max(1)) } else { ((iw * cap / ih).max(1), cap) };
                 (tw, th, area_resize(&px, iw, ih, tw, th))
             } else {
                 (iw, ih, px)
@@ -591,15 +623,13 @@ pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<Sprit
                 }
                 mips.push((w1, h1, next));
             }
-            Some(std::sync::Arc::new(SpriteArt { rect, mips }))
+            Some(std::sync::Arc::new(SpriteArt { rect, mips, extra: Vec::new(), anim: String::new() }))
         }
         Err(e) => {
             log::line(&format!("mods: {}: {e}", f.display()));
             None
         }
-    });
-    cache.insert(key, art.clone());
-    art
+    }
 }
 
 /// Where a weapon sprite's art puts its sight, and where a scope's or the binoculars'
