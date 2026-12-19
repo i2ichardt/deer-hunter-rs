@@ -566,9 +566,20 @@ pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<Sprit
     let hd = pack_dir().map(|d| d.join(&stem).join("hd"));
     let art = hd.as_ref().and_then(|d| load_art(&d.join(format!("{name}.png")), rect, 768)).map(|base| {
         let mut extra = Vec::new();
+        // In-betweens older than the frame itself were cut for art that has since been
+        // replaced: showing them would flash the old picture between the new frames.
+        let mtime = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        let base_time = hd.as_ref().and_then(|d| mtime(&d.join(format!("{name}.png"))));
         for i in 1..8 {
+            let path = match hd.as_ref() { Some(d) => d.join(format!("{name}_{i}.png")), None => break };
+            if let (Some(b), Some(t)) = (base_time, mtime(&path)) {
+                if t + std::time::Duration::from_secs(60) < b {
+                    log::line(&format!("mods: {stem}\\hd\\{name}_{i}.png is older than {name}.png (left over from older art): not used"));
+                    break;
+                }
+            }
             // Smaller cap: a 32-bit game has little memory, and there can be many.
-            match hd.as_ref().and_then(|d| load_art(&d.join(format!("{name}_{i}.png")), rect, 512)) {
+            match load_art(&path, rect, 512) {
                 Some(a) => extra.push(a),
                 None => break,
             }
