@@ -114,11 +114,13 @@ def main():
     keyed = [key_green(frames[i]) for i in idx]
     # One crop box for all: the union of the solid areas, widened to the sprite's shape,
     # bottom on the video's bottom edge (the gun leaves the picture there).
-    boxes = [k.getchannel("A").point(lambda v: 255 if v >= 160 else 0).getbbox() for k in keyed]
+    boxes = [k.getchannel("A").point(lambda v: 255 if v >= 24 else 0).getbbox() for k in keyed]
     l = min(b[0] for b in boxes)
     t = min(b[1] for b in boxes)
     r = max(b[2] for b in boxes)
     vh = keyed[0].height
+    # Room above the highest muzzle, so no frame's barrel end is cut off.
+    t = max(0, t - round((vh - t) * 0.06))
     w, h = r - l, vh - t
     asp = HD[0] / HD[1]
     if w / h < asp:
