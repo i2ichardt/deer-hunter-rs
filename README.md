@@ -50,8 +50,8 @@ made from it.
 3. Click **Yes** to play. From then on, use the **Deer Hunter HD** icon on the desktop or
    in the Start menu.
 
-The installer copies the game to `C:\Users\<you>\Deer Hunter HD`, adds the mod and the
-Grok art pack, and makes the icons. It checks that your copy is the 1997 US release the
+The installer copies the game to `C:\Users\<you>\Deer Hunter HD`, adds the mod and any
+art packs in your `mods/packs` folder, and makes the icons. It checks that your copy is the 1997 US release the
 mod is made for. If Windows says "Windows protected your PC", click *More info*, then
 *Run anyway*. To uninstall, delete that folder and the icons.
 
@@ -106,7 +106,7 @@ were replaced, and why a file was skipped.
 
 ## The Grok art pack
 
-This repo includes the **Grok** art pack (`mods/packs/Grok`, about 280 MB): new art for
+The **Grok** art pack (`mods/packs/Grok`, about 280 MB) is not in this repo; it stays on your PC. It has new art for
 the menus, buttons, weapons, deer, trees and all four hunting areas, made with Grok
 Imagine and fixed by hand. To use it, press F9, set **Art pack** to `Grok` and choose
 **Restart the game to apply**. `setup.ps1` must have run first, because the pack's
