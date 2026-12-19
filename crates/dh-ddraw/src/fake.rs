@@ -237,6 +237,8 @@ struct Rec {
     /// the corners of its square): a rectangle in this surface's pixels and, per pixel, 1
     /// where it shows. None: all of the clip.
     vis: Option<std::sync::Arc<((i32, i32, i32, i32), Vec<u8>)>>,
+    /// Drawn mirrored left-right (a Blt with DDBLTFX_MIRRORLEFTRIGHT: deer walking west).
+    flip: bool,
 }
 
 /// For render_scope (dh-game SCOPE_LENS_HOOK): the bounding box, in sprite pixels, of
@@ -955,7 +957,7 @@ fn clip_rect(r: *const RECT, w: u32, h: u32) -> (i32, i32, i32, i32) {
 }
 
 unsafe fn copy_rect(dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, sr: (i32, i32, i32, i32), key: Option<(u8, u8)>) {
-    unsafe { copy_rect_clipped(dst, dr, src, sr, key, &[]) }
+    unsafe { copy_rect_clipped(dst, dr, src, sr, key, &[], false) }
 }
 
 /// Copy (and scale) src_rect of src into dst_rect of dst, skipping colour-keyed pixels
@@ -963,19 +965,28 @@ unsafe fn copy_rect(dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, 
 /// the raised rifle to the view above the toolbar this way).
 unsafe fn copy_rect_clipped(
     dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, sr: (i32, i32, i32, i32), key: Option<(u8, u8)>,
-    clip: &[(i32, i32, i32, i32)],
+    clip: &[(i32, i32, i32, i32)], mirror: bool,
 ) {
-    unsafe { copy_rect_clipped_(dst, dr, src, sr, key, clip) };
+    unsafe { copy_rect_clipped_(dst, dr, src, sr, key, clip, mirror) };
 }
+/// `mirror`: the source is copied mirrored left-right (DDBLTFX_MIRRORLEFTRIGHT): the
+/// game draws deer facing west from the east-facing frames this way.
 unsafe fn copy_rect_clipped_(
     dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, sr: (i32, i32, i32, i32), key: Option<(u8, u8)>,
-    clip: &[(i32, i32, i32, i32)],
+    clip: &[(i32, i32, i32, i32)], mirror: bool,
 ) {
     let (dw, dh) = (dr.2 - dr.0, dr.3 - dr.1);
     let (sw, sh) = (sr.2 - sr.0, sr.3 - sr.1);
     if dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0 {
         return;
     }
+    // Source column for destination column offset `x` (0..dw), mirrored when asked.
+    let src_x = |x: i32| -> i32 {
+        let o = if sw == dw { x } else { (x as i64 * sw as i64 / dw as i64) as i32 };
+        if mirror { sr.2 - 1 - o } else { sr.0 + o }
+    };
+    // The HD layer samples a reversed source rectangle for a mirrored copy.
+    let hsr = if mirror { (sr.2, sr.1, sr.0, sr.3) } else { sr };
     // Same surface: read from a copy so overlapping moves work.
     let tmp: Vec<u8>;
     let (sbits, spitch) = if core::ptr::eq(dst as *const Surface, src as *const Surface) {
@@ -1077,14 +1088,14 @@ unsafe fn copy_rect_clipped_(
             if !empty(cl) {
                 dst.push_rec(Rec {
                     src: src as *const Surface, sr, dr: (dr.0 as f32, dr.1 as f32, dr.2 as f32, dr.3 as f32),
-                    clip: cl, key, id: next_draw(), art: art_for(src, sr), vis: None,
+                    clip: cl, key, id: next_draw(), art: art_for(src, sr), vis: None, flip: mirror,
                 });
             }
         }
     } else if carry {
         let (fx, fy) = (dw as f32 / sw as f32, dh as f32 / sh as f32);
         carried.reserve(src.recs.len());
-        let mx = |x: f32| dr.0 as f32 + (x - sr.0 as f32) * fx;
+        let mx = |x: f32| if mirror { dr.0 as f32 + (sr.2 as f32 - x) * fx } else { dr.0 as f32 + (x - sr.0 as f32) * fx };
         let my = |y: f32| dr.1 as f32 + (y - sr.1 as f32) * fy;
         let src_recs = src.recs.clone();
         for r in src_recs {
@@ -1096,8 +1107,9 @@ unsafe fn copy_rect_clipped_(
                 continue;
             }
             carried.push((inter.0, inter.1, inter.2, inter.3, r.id));
-            let mapped = (mx(inter.0 as f32).round() as i32, my(inter.1 as f32).round() as i32,
-                mx(inter.2 as f32).round() as i32, my(inter.3 as f32).round() as i32);
+            let (ix0, ix1) = if mirror { (inter.2, inter.0) } else { (inter.0, inter.2) };
+            let mapped = (mx(ix0 as f32).round() as i32, my(inter.1 as f32).round() as i32,
+                mx(ix1 as f32).round() as i32, my(inter.3 as f32).round() as i32);
             for c in &clips {
                 let cl = isect(isect(isect(mapped, dr), bounds), *c);
                 if !empty(cl) {
@@ -1112,7 +1124,7 @@ unsafe fn copy_rect_clipped_(
                         for ty in cl.1..cl.3 {
                             let sy = sr.1 + ((ty - dr.1) as i64 * sh as i64 / dh as i64) as i32;
                             for tx in cl.0..cl.2 {
-                                let sx = sr.0 + ((tx - dr.0) as i64 * sw as i64 / dw as i64) as i32;
+                                let sx = src_x(tx - dr.0);
                                 let inside = sx >= 0 && sy >= 0 && sx < src.width as i32 && sy < src.height as i32;
                                 let mut shown = inside;
                                 if inside {
@@ -1148,7 +1160,8 @@ unsafe fn copy_rect_clipped_(
                     } else {
                         None
                     };
-                    dst.push_rec(Rec { dr: (mx(r.dr.0), my(r.dr.1), mx(r.dr.2), my(r.dr.3)), clip: cl, id: nid, vis, ..r.clone() });
+                    let (rx0, rx1) = if mirror { (r.dr.2, r.dr.0) } else { (r.dr.0, r.dr.2) };
+                    dst.push_rec(Rec { dr: (mx(rx0), my(r.dr.1), mx(rx1), my(r.dr.3)), clip: cl, id: nid, vis, flip: r.flip ^ mirror, ..r.clone() });
                 }
             }
         }
@@ -1194,7 +1207,7 @@ unsafe fn copy_rect_clipped_(
             if !clip.is_empty() && !clip.iter().any(|c| tx >= c.0 && tx < c.2 && ty >= c.1 && ty < c.3) {
                 continue;
             }
-            let sx = if sw == dw { sr.0 + x } else { sr.0 + (x as i64 * sw as i64 / dw as i64) as i32 };
+            let sx = src_x(x);
             if sx < 0 || sx >= src.width as i32 {
                 continue;
             }
@@ -1229,7 +1242,7 @@ unsafe fn copy_rect_clipped_(
                 }
                 if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
                     hd_block(dh_buf, dst.width as usize, tx, ty, Some((b, src.width as usize, src.height as usize)),
-                        (x, y, dw, dh), sr, old, dst_key, &pal, if src.atlas { 2 } else { 1 });
+                        (x, y, dw, dh), hsr, old, dst_key, &pal, if src.atlas { 2 } else { 1 });
                 }
                 continue;
             }
@@ -1249,7 +1262,7 @@ unsafe fn copy_rect_clipped_(
             }
             if let Some(dh_buf) = dst_hd.as_deref_mut() {
                 hd_block(dh_buf, dst.width as usize, tx, ty, src_hd.as_deref().map(|b| (b, src.width as usize, src.height as usize)),
-                    (x, y, dw, dh), sr, old, dst_key, &pal, 0);
+                    (x, y, dw, dh), hsr, old, dst_key, &pal, 0);
             }
         }
     }
@@ -1268,7 +1281,7 @@ unsafe fn copy_rect_clipped_(
                         continue;
                     }
                     for tx in cl.0..cl.2 {
-                        let sx = sr.0 + ((tx - dr.0) as i64 * sw as i64 / dw as i64) as i32;
+                        let sx = src_x(tx - dr.0);
                         if sx < 0 || sx >= sw_px {
                             continue;
                         }
@@ -1741,7 +1754,7 @@ fn hd_block(
     let (x, y, dw, dh) = pos;
     let (sw, sh) = ((sr.2 - sr.0) as i64, (sr.3 - sr.1) as i64);
     // Shrinking a sprite: average a few samples so far-away art doesn't sparkle.
-    let shrink = sw > dw as i64 * 3 / 2 || sh > dh as i64 * 3 / 2;
+    let shrink = sw.abs() > dw as i64 * 3 / 2 || sh.abs() > dh as i64 * 3 / 2;
     for j in 0..k {
         let row = (ty as usize * k + j) * dwk + tx as usize * k;
         for i in 0..k {
@@ -1909,7 +1922,9 @@ unsafe extern "system" fn s_blt(this: P, dr: *const RECT, src: P, sr: *const REC
             };
             let srect = clip_rect(sr, s.width, s.height);
             let clip: &[(i32, i32, i32, i32)] = if d.clipper.is_null() { &[] } else { &(*d.clipper).rects };
-            copy_rect_clipped(d, drect, s, srect, key, clip);
+            // DDBLT_DDFX with DDBLTFX.dwDDFX & DDBLTFX_MIRRORLEFTRIGHT.
+            let mirror = flags & 0x800 != 0 && !fx.is_null() && *fx.add(1) & 2 != 0;
+            copy_rect_clipped(d, drect, s, srect, key, clip, mirror);
         } else {
             return unsupported("Blt without source or colour fill");
         }
@@ -2351,7 +2366,7 @@ unsafe fn exclude_native_controls(hwnd: HWND, dc: HDC) {
 unsafe fn with_overlay(dc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC), k: i32) {
     use windows_sys::Win32::Graphics::Gdi::{BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, SelectObject, SRCCOPY};
     unsafe {
-        if !crate::settings::overlay_open() {
+        if !crate::settings::overlay_open() && !crate::debug_menu::visible() {
             draw(dc);
             return;
         }
@@ -2359,6 +2374,7 @@ unsafe fn with_overlay(dc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC), k: i32) 
         let bmp = CreateCompatibleBitmap(dc, w, h);
         let old = SelectObject(mem, bmp as _);
         draw(mem);
+        crate::debug_menu::draw(mem, k);
         crate::settings::draw(mem, k);
         BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
         SelectObject(mem, old);
@@ -2444,7 +2460,8 @@ unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usi
                         continue;
                     }
                 }
-                let u = r.sr.0 as f32 + ((ox as f32 + 0.5) / kf - r.dr.0) / dw * sw;
+                let t = (ox as f32 + 0.5) / kf - r.dr.0;
+                let u = r.sr.0 as f32 + (if r.flip { dw - t } else { t }) / dw * sw;
                 // Premultiplied colour of the sprite here.
                 let p: [u32; 4] = match (art, lvl_info) {
                     (Some(art), Some((ix, iy, lvl))) => {

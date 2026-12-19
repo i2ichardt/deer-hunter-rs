@@ -30,6 +30,7 @@ mod settings;
 mod vsr;
 mod log;
 mod deer_check;
+mod debug_menu;
 mod breath;
 mod dib;
 
@@ -88,6 +89,7 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
         std::panic::set_hook(Box::new(|p| log::line(&format!("PANIC: {p}"))));
         hook::install_all();
         deer_check::install();
+        debug_menu::install();
         breath::install();
         dib::install();
         dh_game::engine::small::SCOPE_LENS_HOOK.store(fake::scope_lens as unsafe fn(*mut u8, *const i32, *mut i32) -> bool as usize, std::sync::atomic::Ordering::Relaxed);

@@ -1172,6 +1172,12 @@ pub unsafe extern "thiscall" fn deer_tick(this: *mut u8) -> u32 {
             orig::thiscall0(0x0040_38d0, this);
             orig::thiscall0(0x0040_3bb0, this);
         }
+        // Not in the original: the mod's deer debug menu may take over what it wants.
+        let hook = DEER_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+        if hook != 0 {
+            let f: unsafe fn(*mut u8) = transmute(hook);
+            f(this);
+        }
         orig::thiscall0(0x0040_3dd0, this);
         orig::thiscall0(0x0040_41f0, this)
     }
@@ -10406,6 +10412,10 @@ pub static GAME: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsi
 /// When set, called with the hunt object at the end of every hunt frame (0x40c3b0); the
 /// mod uses it for tests such as the deer animation check (DH_CHECK_DEER=1).
 pub static FRAME_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// When set, called in every deer's step (0x403890) after its mood and senses and before
+/// it decides (0x403dd0), so a test can steer the deer (the deer debug menu).
+pub static DEER_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 /// When set, render_scope (0x416210) asks it for the art pack's lens circles of the scope
 /// frame: (frame atlas surface, frame rectangle in the atlas, out rect); true and the

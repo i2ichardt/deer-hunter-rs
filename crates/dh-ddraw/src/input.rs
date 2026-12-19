@@ -217,6 +217,44 @@ unsafe fn overlay_filter(m: *mut Msg, removed: bool) {
             msg.message = 0;
             return;
         }
+        // F10 (a system key): the deer debug menu.
+        if (msg.message == 0x100 || msg.message == 0x104) && msg.wparam == 0x79 && !crate::settings::overlay_open() {
+            if removed && first_press {
+                crate::debug_menu::toggle();
+            }
+            msg.message = 0;
+            return;
+        }
+        if (msg.message == 0x101 || msg.message == 0x105) && msg.wparam == 0x79 {
+            msg.message = 0;
+            return;
+        }
+        if !crate::settings::overlay_open() && crate::debug_menu::open() {
+            match msg.message {
+                0x100 | 0x104 => {
+                    if removed {
+                        crate::debug_menu::key(msg.wparam as u32);
+                    }
+                    msg.message = 0;
+                }
+                0x101 | 0x102 | 0x105 | 0x106 => msg.message = 0,
+                0x200..=0x20e => {
+                    if removed && (msg.message == 0x201 || msg.message == 0x203) {
+                        let mut p = POINT { x: 0, y: 0 };
+                        GetCursorPos(&mut p);
+                        ScreenToClient(dd::game_hwnd(), &mut p);
+                        let k = dd::scale() as i32;
+                        crate::debug_menu::click(p.x.div_euclid(k), p.y.div_euclid(k));
+                    }
+                    if removed && msg.message == 0x200 {
+                        crate::fake::redraw();
+                    }
+                    msg.message = 0;
+                }
+                _ => {}
+            }
+            return;
+        }
         if !crate::settings::overlay_open() {
             return;
         }

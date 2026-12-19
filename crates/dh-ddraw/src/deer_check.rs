@@ -57,6 +57,7 @@ unsafe fn frame(hunt: *mut u8) {
             check(hunt);
         }
         drop_deer(hunt);
+        crate::debug_menu::frame(hunt);
     }
 }
 
