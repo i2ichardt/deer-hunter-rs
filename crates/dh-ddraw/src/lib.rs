@@ -90,6 +90,7 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
         deer_check::install();
         breath::install();
         dib::install();
+        dh_game::engine::small::SCOPE_LENS_HOOK.store(fake::scope_lens as unsafe fn(*mut u8, *const i32, *mut i32) -> bool as usize, std::sync::atomic::Ordering::Relaxed);
         input::install_iat();
         input::start_watchdog();
     }

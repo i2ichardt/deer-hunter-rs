@@ -239,6 +239,36 @@ struct Rec {
     vis: Option<std::sync::Arc<((i32, i32, i32, i32), Vec<u8>)>>,
 }
 
+/// For render_scope (dh-game SCOPE_LENS_HOOK): the bounding box, in sprite pixels, of
+/// the lens circles the art pack sets for the scope frame at `sr` of atlas `dds`.
+pub unsafe fn scope_lens(dds: *mut u8, sr: *const i32, out: *mut i32) -> bool {
+    if dds.is_null() || sr.is_null() || out.is_null() {
+        return false;
+    }
+    let s = unsafe { &*(dds as *const Surface) };
+    let r = unsafe { core::slice::from_raw_parts(sr, 4) };
+    if !s.atlas {
+        return false;
+    }
+    let Some((aim, _)) = crate::art::aim(s.width, s.height, ((r[0] + r[2]) / 2).max(0) as u32, ((r[1] + r[3]) / 2).max(0) as u32) else {
+        return false;
+    };
+    if aim.lenses.is_empty() {
+        return false;
+    }
+    let mut b = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
+    for &(cx, cy, rr) in &aim.lenses {
+        b[0] = b[0].min((cx - rr).floor() as i32);
+        b[1] = b[1].min((cy - rr).floor() as i32);
+        b[2] = b[2].max((cx + rr).ceil() as i32);
+        b[3] = b[3].max((cy + rr).ceil() as i32);
+    }
+    for (i, v) in b.iter().enumerate() {
+        unsafe { *out.add(i) = *v };
+    }
+    true
+}
+
 /// The sprite art for an atlas rectangle, looked up once.
 fn art_for(src: &Surface, sr: (i32, i32, i32, i32)) -> Option<std::sync::Arc<crate::art::SpriteArt>> {
     type Key = (usize, u32, u32, i32, i32, i32, i32);
@@ -1177,7 +1207,9 @@ unsafe fn copy_rect_clipped_(
                     b.get(i).copied().unwrap_or(0)
                 });
                 let solid = art != 0 && art != HD_CLEAR && art >> 24 >= 0x80;
-                px = if in_lens {
+                // Solid art inside the circle (the reticle drawn on the glass) is a real
+                // pixel too, so sprites drawn later at present() (targets, deer) go behind it.
+                px = if in_lens && !solid {
                     match key { Some((lo, _)) => lo, None => px }
                 } else if solid {
                     if is_key(px) || Some(px) == lens_mask { lens_fill } else { px }

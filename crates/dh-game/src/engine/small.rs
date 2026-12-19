@@ -10407,6 +10407,11 @@ pub static GAME: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsi
 /// mod uses it for tests such as the deer animation check (DH_CHECK_DEER=1).
 pub static FRAME_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
+/// When set, render_scope (0x416210) asks it for the art pack's lens circles of the scope
+/// frame: (frame atlas surface, frame rectangle in the atlas, out rect); true and the
+/// circles' bounding box in sprite pixels when the pack sets any.
+pub static SCOPE_LENS_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
 /// When set, called by the shot traces with the trace object and an event: 0 the trace
 /// starts, 1 it ends with no hit, 2 it hits; the mod logs it to show where shots land.
 pub static SHOT_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -14808,6 +14813,39 @@ pub unsafe extern "thiscall" fn render_scope(this: *mut u8) {
         let pic: *mut u8 = rd(this, 0x14);
         let mut pic_rc: Rect = [0; 4];
         set_rect(&mut pic_rc, 0, 0, rd(pic, 0x14), rd(pic, 0x18));
+        // Not in the original: when the art pack draws a lens circle wider than the
+        // game's magnified square (field_0c), the square grows around its own centre
+        // (so the aim point stays put) until it holds the whole circle.
+        let hook = SCOPE_LENS_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+        if hook != 0 {
+            let fr: *mut u8 = rd(this, 4);
+            let fi: *const u8 = if fr.is_null() { core::ptr::null() } else { rd(fr, 0x74) };
+            let fp: *const u8 = if fr.is_null() { core::ptr::null() } else { rd(fr, 0x84) };
+            let zr: *mut i32 = rd(this, 0xc);
+            if !fi.is_null() && !fp.is_null() && !zr.is_null() {
+                let f: unsafe fn(*mut u8, *const i32, *mut i32) -> bool = transmute(hook);
+                let mut b: Rect = [0; 4];
+                if f(rd(fp, 8), fi.add(4) as *const i32, b.as_mut_ptr()) {
+                    let z = [*zr, *zr.add(1), *zr.add(2), *zr.add(3)];
+                    // Centre times two, to stay in whole pixels.
+                    let (cx2, cy2) = (z[0] + z[2], z[1] + z[3]);
+                    let hx2 = (z[2] - z[0]).max(cx2 - 2 * b[0]).max(2 * b[2] - cx2);
+                    let hy2 = (z[3] - z[1]).max(cy2 - 2 * b[1]).max(2 * b[3] - cy2);
+                    let n = [
+                        ((cx2 - hx2) / 2).max(0),
+                        ((cy2 - hy2) / 2).max(0),
+                        ((cx2 + hx2 + 1) / 2).min(pic_rc[2]),
+                        ((cy2 + hy2 + 1) / 2).min(pic_rc[3]),
+                    ];
+                    if n != z {
+                        for (i, v) in n.iter().enumerate() {
+                            *zr.add(i) = *v;
+                        }
+                        orig::thiscall0(0x0041_6190, this);
+                    }
+                }
+            }
+        }
         let frame: *mut u8 = rd(this, 4);
         let mut frame_rc: Rect = [0; 4];
         let get_rect: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(frame, 0x30));
