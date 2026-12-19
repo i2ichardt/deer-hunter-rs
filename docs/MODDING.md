@@ -203,3 +203,7 @@ Limits:
 - Without HD art, a larger window just enlarges the original pixels.
 
 The sprite format is described in [SPRITEMAP.md](SPRITEMAP.md).
+
+## Credits
+
+The deer sprites in the **i2ichardt Pack**: Deer model: 3D whitetail buck created with Meshy (https://www.meshy.ai), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Rendered into sprites with Blender.

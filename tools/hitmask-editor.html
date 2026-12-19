@@ -55,6 +55,7 @@
 <body>
 <header>
   <h1>Deer Hunter HD: art setup</h1>
+  <button id="reopenFolder" class="go" style="display:none"></button>
   <button id="pickFolder">Choose your Deer Hunter HD folder</button>
   <span class="folder" id="folderInfo">No folder chosen: you pick pictures yourself, and files save to Downloads.</span>
   <label class="row" id="packRow" style="display:none">Pack <select id="pack"></select></label>
@@ -110,10 +111,33 @@ function status(t) { $('status').textContent = t || ''; }
 function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); $('homeBtn').style.display = id === 'home' ? 'none' : ''; }
 
 // ---------- Folder ----------
+// The chosen folder is remembered between visits (the browser keeps the folder handle in
+// IndexedDB). Chrome asks once per visit to allow access again; one click does it.
+function idb() {
+  return new Promise((ok, bad) => { const r = indexedDB.open('dh-art-setup', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); });
+}
+async function remember(dir) { try { const db = await idb(); db.transaction('kv', 'readwrite').objectStore('kv').put(dir, 'root'); } catch {} }
+async function recall() { try { const db = await idb(); return await new Promise(ok => { const r = db.transaction('kv').objectStore('kv').get('root'); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch { return null; } }
+let saved = null;
+(async () => {
+  if (!window.showDirectoryPicker) return;
+  saved = await recall();
+  if (!saved) return;
+  if (await saved.queryPermission({ mode: 'readwrite' }) === 'granted') { await openRoot(saved); return; }
+  const b = $('reopenFolder'); b.textContent = 'Open ' + saved.name + ' again'; b.style.display = '';
+})();
+$('reopenFolder').onclick = async () => {
+  if (!saved) return;
+  try { if (await saved.requestPermission({ mode: 'readwrite' }) !== 'granted') return; } catch { return; }
+  await openRoot(saved);
+};
 $('pickFolder').onclick = async () => {
   if (!window.showDirectoryPicker) { alert('This browser cannot open folders. Use Chrome or Edge, or pick the pictures one by one.'); return; }
   let dir;
-  try { dir = await showDirectoryPicker({ mode: 'readwrite' }); } catch { return; }
+  try { dir = await showDirectoryPicker({ mode: 'readwrite', id: 'dh-folder', startIn: saved || 'desktop' }); } catch { return; }
+  await openRoot(dir);
+};
+async function openRoot(dir) {
   const mods = await sub(dir, 'mods');
   if (!mods) { alert('That folder has no "mods" folder in it. Pick the folder that has DEERHUNT.EXE in it.'); return; }
   root = dir;
@@ -126,7 +150,9 @@ $('pickFolder').onclick = async () => {
   for (const n of names) { const o = document.createElement('option'); o.textContent = n; o.selected = n === chosen; sel.appendChild(o); }
   $('packRow').style.display = names.length ? '' : 'none';
   $('folderInfo').textContent = 'Folder: ' + root.name;
-};
+  $('reopenFolder').style.display = 'none';
+  saved = dir; remember(dir);
+}
 async function sub(dir, n, create = false) { try { return await dir.getDirectoryHandle(n, { create }); } catch { return null; } }
 async function path(parts, create = false) { let d = root; for (const p of parts) { d = d && await sub(d, p, create); if (!d) return null; } return d; }
 async function readFile(dir, n) { try { return await (await dir.getFileHandle(n)).getFile(); } catch { return null; } }

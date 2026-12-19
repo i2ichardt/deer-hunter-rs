@@ -178,3 +178,7 @@ cargo run -q --release -p dh-analyze -- progress          # how far along it is
 Function status: `todo`, then `ported` (a Rust version is hooked in), then `verified`
 (played and compared with the original). `lib` (MFC 4.2 and the MSVC 5 runtime) and
 `thunk` (import stubs) are not ported. Progress is in [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Credits
+
+The deer sprites in the **i2ichardt Pack**: Deer model: 3D whitetail buck created with Meshy (https://www.meshy.ai), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Rendered into sprites with Blender.
