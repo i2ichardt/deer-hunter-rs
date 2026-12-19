@@ -41,7 +41,9 @@ MOTION = {
     "N": "walks straight away from the camera, seen from directly behind the whole time, never turning",
     "S": "walks straight toward the camera, seen from directly in front the whole time, never turning",
     "E": "walks to the right, seen exactly side-on the whole time, never turning",
-    "NE": "walks away from the camera and to the right at a 45 degree angle, seen from behind and the left side, never turning",
+    "NE": ("walks away from the camera and to the right at a 45 degree angle, seen from behind and the left side, "
+           "never turning: its rump and white tail are nearer the camera than its head, its head points to the upper "
+           "right of the picture, and it moves diagonally into the distance, never side-on"),
     "SE": "walks toward the camera and to the right at a 45 degree angle, seen from the front and the left side, never turning",
 }
 
@@ -55,9 +57,10 @@ def direction(anim):
 
 
 def make_video(anim, pack, out, model, seconds):
-    key = os.environ.get("GEMINI_API_KEY", "").strip().strip('"')
+    grok = model.startswith("grok")
+    key = os.environ.get("XAI_API_KEY" if grok else "GEMINI_API_KEY", "").strip().strip('"')
     if not key:
-        sys.exit("Set GEMINI_API_KEY first.")
+        sys.exit("Set XAI_API_KEY first." if grok else "Set GEMINI_API_KEY first.")
     src = Image.open(pack / "DEER" / "hd" / f"{anim}01.png").convert("RGBA")
     # Side-on and angled deer are long: landscape, and the deer at most 60% of the width,
     # so the nose and tail never leave the picture.
@@ -80,6 +83,9 @@ def make_video(anim, pack, out, model, seconds):
     import io
     buf = io.BytesIO()
     bg.save(buf, "PNG")
+    if grok:
+        grok_video(key, model, buf.getvalue(), prompt, seconds, out)
+        return
     body = {"model": model,
             "input": [{"type": "image", "data": base64.b64encode(buf.getvalue()).decode(), "mime_type": "image/png"},
                       {"type": "text", "text": prompt}],
@@ -99,6 +105,44 @@ def make_video(anim, pack, out, model, seconds):
                 print(f"video: {out} ({time.time() - t:.0f}s) {d.get('usage', {}).get('total_output_tokens')} tokens")
                 return
     sys.exit("no video in the answer: " + json.dumps(d)[:400])
+
+
+def grok_video(key, model, png, prompt, seconds, out):
+    """xAI Grok Imagine image-to-video: start the job, poll it, download the MP4. The video
+    keeps the start picture's aspect ratio."""
+    api = os.environ.get("XAI_VIDEO_API", "https://api.x.ai/v1")
+    hdr = {"Authorization": f"Bearer {key}", "Content-Type": "application/json", "User-Agent": "video-walk/1.0"}
+    body = {"model": model, "prompt": prompt, "duration": min(15, seconds), "resolution": "720p",
+            "image": {"url": "data:image/png;base64," + base64.b64encode(png).decode()}}
+
+    def call(url, data=None):
+        req = urllib.request.Request(url, data=json.dumps(data).encode() if data else None,
+                                     method="POST" if data else "GET", headers=hdr)
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            sys.exit(f"xAI API error {e.code}: {e.read().decode(errors='replace')[:500]}")
+    t = time.time()
+    rid = call(f"{api}/videos/generations", body)["request_id"]
+    print(f"grok video job {rid}")
+    while True:
+        time.sleep(10)
+        d = call(f"{api}/videos/{rid}")
+        st = d.get("status")
+        if st == "done":
+            url = (d.get("video") or {}).get("url")
+            if not url:
+                sys.exit("video held back by moderation: " + json.dumps(d)[:300])
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "video-walk/1.0"}), timeout=300) as r:
+                out.write_bytes(r.read())
+            cost = (d.get("usage") or {}).get("cost_in_usd_ticks")
+            print(f"video: {out} ({time.time() - t:.0f}s) cost ticks {cost}")
+            return
+        if st not in ("pending", "processing", "queued", None):
+            sys.exit("video failed: " + json.dumps(d)[:400])
+        if time.time() - t > 1200:
+            sys.exit(f"video not done after 20 minutes (job {rid})")
 
 
 def read_frames(path):
@@ -170,7 +214,7 @@ def main():
     ap.add_argument("anim", help="animation name without the number, e.g. WALKN")
     ap.add_argument("--pack", default="Nano Banana")
     ap.add_argument("--make", action="store_true", help="generate the video first")
-    ap.add_argument("--model", default="gemini-omni-1.2-flash")
+    ap.add_argument("--model", default="gemini-omni-1.2-flash", help="or grok-imagine-video (XAI_API_KEY)")
     ap.add_argument("--seconds", type=int, default=10)
     ap.add_argument("--video", help="video file (default raw/video/<ANIM>.mp4 in the pack)")
     ap.add_argument("--start", type=float, help="first frame of the cycle (default: the cleanest loop)")
