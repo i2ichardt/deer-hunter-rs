@@ -1,11 +1,13 @@
-# Build the "Deer Hunter HD" download: an installer, the mod and the Grok art pack, as
+# Build the "Deer Hunter HD" download: an installer, the mod and an art pack, as
 # dist\DeerHunterHD.zip. People unzip it and drop their Deer Hunter disc on
 # "Install Deer Hunter HD.bat". No game files go in (the installer copies them from
 # the player's own disc), but the art pack is made from the game's art: share it only
 # with people who own the game.
 #   tools\package.ps1            build and zip
 #   tools\package.ps1 -NoZip     only fill dist\Deer Hunter HD (for testing)
-param([switch]$NoZip, [string]$Pack = "Grok")
+#   -Pack <name> -PackDir <folder>  ship another pack, such as the one in the installed
+#                                   game (its backup* folders are left out)
+param([switch]$NoZip, [string]$Pack = "Grok", [string]$PackDir = "", [string]$Pictures = "mods\pictures\index.txt")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
 $ErrorActionPreference = "Continue"
@@ -19,10 +21,12 @@ $f = "$out\files"
 New-Item -ItemType Directory -Force "$f\mods\packs", "$f\mods\pictures" | Out-Null
 Copy-Item "installer\Install Deer Hunter HD.bat", "installer\How to install.txt" $out
 Copy-Item installer\install.ps1, "$bin\ddraw.dll", "$bin\dh-extract.exe", tools\hitmask-editor.html $f
-Copy-Item "mods\packs\$Pack" "$f\mods\packs\$Pack" -Recurse
+if (-not $PackDir) { $PackDir = "mods\packs\$Pack" }
+robocopy $PackDir "$f\mods\packs\$Pack" /E /XD "backup*" /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "copying the pack failed" }
 # The full-screen pictures are found by the hash of the original picture: the same for
 # every copy of this game version.
-Copy-Item mods\pictures\index.txt "$f\mods\pictures\"
+Copy-Item $Pictures "$f\mods\pictures\"
 # How to Play / Help: the game's help file as a web page (tools/hlp2html.py).
 if (Test-Path orig\help\index.html) { New-Item -ItemType Directory -Force "$f\help" | Out-Null; Copy-Item orig\help\index.html "$f\help\" }
 else { Write-Warning "orig\help\index.html is missing (run python tools/hlp2html.py): How to Play won't open" }
