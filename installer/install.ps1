@@ -1,7 +1,7 @@
 # Deer Hunter HD installer. Started by "Install Deer Hunter HD.bat": drop your Deer Hunter
 # CD, disc image (.bin, .cue or .iso), DEERHUNT.EXE or game folder on that file, or
 # double-click it to look for the CD or pick a file.
-# Copies the game to %USERPROFILE%\Deer Hunter HD, adds the mod and the Grok art, and puts
+# Copies the game to %USERPROFILE%\Deer Hunter HD, adds the mod and its art pack, and puts
 # a "Deer Hunter HD" shortcut on the desktop and in the Start menu.
 param([string]$Source = "", [string]$Dest = "", [switch]$Quiet)
 $ErrorActionPreference = "Stop"
@@ -96,7 +96,18 @@ try {
     Copy-Item "$files\hitmask-editor.html" $Dest -Force -ErrorAction SilentlyContinue
     Copy-Item "$files\mods" $Dest -Recurse -Force
     $ini = Join-Path $Dest "mods\settings.ini"
-    if (-not (Test-Path $ini)) { Set-Content $ini "pack=Grok`r`ndisplay=windowed" -Encoding ASCII }
+    # The pack that comes in the zip.
+    $pack = (Get-ChildItem -LiteralPath "$files\mods\packs" -Directory | Select-Object -First 1).Name
+    if (-not (Test-Path $ini)) { Set-Content $ini "pack=$pack`r`ndisplay=windowed" -Encoding ASCII }
+    else {
+        # An earlier install's pack that this one no longer has: use the new one.
+        $lines = @(Get-Content $ini)
+        $old = ($lines | Where-Object { $_ -match '^pack=' } | Select-Object -First 1) -replace '^pack=', ''
+        if (-not $old -or -not (Test-Path -LiteralPath (Join-Path $Dest "mods\packs\$old"))) {
+            $lines = @($lines | Where-Object { $_ -notmatch '^pack=' }) + "pack=$pack"
+            Set-Content $ini $lines -Encoding ASCII
+        }
+    }
     Get-ChildItem -LiteralPath $Dest -Recurse -File | Unblock-File -ErrorAction SilentlyContinue
 
     # 4. Shortcuts.
