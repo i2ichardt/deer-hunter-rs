@@ -1724,11 +1724,12 @@ fn texture_hd(s: &mut Surface) {
         return;
     }
     let name = format!("{w}x{h}_{hash:016x}");
+    let t0 = std::time::Instant::now();
     if let Some(hd) = crate::art::texture_hd(&name, w, h, scale()) {
         let _g = hd_lock();
         s.hd = Some(hd);
         s.live_asked = true; // has its art
-        crate::log::line(&format!("texture {name}: HD art loaded"));
+        crate::log::line(&format!("texture {name}: HD art loaded in {} ms", t0.elapsed().as_millis()));
         register_tex_src(s);
     } else if let Some(dir) = std::env::var_os("DH_DUMP") {
         let q = palette_rgbquads(effective_palette(s));

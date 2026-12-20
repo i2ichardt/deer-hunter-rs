@@ -241,39 +241,91 @@ fn remember_layout(stem: &str, data: &[u8]) {
 /// folder has HD art (`<mods>/<DLL>/hd/<SPRITE>.png`, any size, full colour) for any
 /// of its sprites. Each picture is resized to k times the sprite's size.
 pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
+    let t0 = std::time::Instant::now();
     let layouts = LAYOUTS.lock().unwrap();
     let l = layouts.iter().rev().find(|l| l.atlas == (w, h))?;
     let dir = pack_dir()?.join(&l.stem).join("hd");
     if !dir.is_dir() {
         return None;
     }
+    let stem = l.stem.clone();
+    // The sprites that have art: name, place, size, file, and the shift to its sight.
+    let jobs: Vec<(String, usize, usize, usize, usize, PathBuf, (f32, f32))> = l
+        .sprites
+        .iter()
+        .filter_map(|(name, x, y, sw, sh)| {
+            let file = dir.join(format!("{name}.png"));
+            file.is_file().then(|| {
+                // Moved so its sight sits where the original sprite's is (aim/<SPRITE>.txt).
+                let shift = aim_file(&l.stem, name, *sw as f32, *sh as f32).map_or((0.0, 0.0), |a| a.shift);
+                (name.clone(), *x as usize, *y as usize, *sw as usize, *sh as usize, file, shift)
+            })
+        })
+        .collect();
+    drop(layouts);
+    if jobs.is_empty() {
+        log::line(&format!("mods: {stem}: 0 HD sprite(s) at {k}x"));
+        return None;
+    }
     let aw = w as usize * k;
-    let mut hd = vec![0u32; aw * h as usize * k];
-    let mut n = 0;
-    for (name, x, y, sw, sh) in &l.sprites {
-        let file = dir.join(format!("{name}.png"));
-        if !file.is_file() {
-            continue;
+    let ah = h as usize * k;
+    // The finished layer is kept on disk: decoding a hundred big pictures takes seconds,
+    // reading it back a blink. Any change to the art, its aim files or the layout makes
+    // a new key.
+    let key = {
+        let mut hsh = Fnv::new();
+        hsh.bytes(CACHE_VERSION.as_bytes());
+        hsh.bytes(stem.as_bytes());
+        hsh.u64(w as u64);
+        hsh.u64(h as u64);
+        hsh.u64(k as u64);
+        for (name, x, y, sw, sh, file, shift) in &jobs {
+            hsh.bytes(name.as_bytes());
+            for v in [*x, *y, *sw, *sh] {
+                hsh.u64(v as u64);
+            }
+            hsh.u64(shift.0.to_bits() as u64);
+            hsh.u64(shift.1.to_bits() as u64);
+            let md = std::fs::metadata(file).ok();
+            hsh.u64(md.as_ref().map_or(0, |m| m.len()));
+            let mt = md.and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            hsh.u64(mt.map_or(0, |d| d.as_nanos() as u64));
         }
-        let (tw, th) = (*sw as usize * k, *sh as usize * k);
-        // Moved so its sight sits where the original sprite's is (aim/<SPRITE>.txt).
-        let shift = aim_file(&l.stem, name, *sw as f32, *sh as f32).map_or((0.0, 0.0), |a| a.shift);
-        let (du, dv) = (shift.0 / *sw as f32, shift.1 / *sh as f32);
-        match load_rgba(&file) {
-            Ok((iw, ih, px)) => {
+        hsh.0
+    };
+    let cache = cache_dir().map(|d| d.join(format!("{stem}_{w}x{h}_{k}x.bin")));
+    if let Some(c) = &cache {
+        if let Some(hd) = read_cache(c, key, aw * ah) {
+            log::line(&format!("mods: {stem}: {} HD sprite(s) at {k}x, from the cache in {} ms", jobs.len(), t0.elapsed().as_millis()));
+            return Some(hd);
+        }
+    }
+    let hd = Mutex::new(vec![0u32; aw * ah]);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    // A few workers: each big picture needs tens of MB while it is decoded, and the game
+    // is a 32-bit program.
+    let workers = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 4);
+    std::thread::scope(|sc| {
+        for _ in 0..workers {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((_, x, y, sw, sh, file, shift)) = jobs.get(i) else { break };
+                let (tw, th) = (sw * k, sh * k);
+                let (du, dv) = (shift.0 / *sw as f32, shift.1 / *sh as f32);
+                let (iw, ih, px) = match load_rgba(file) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        log::line(&format!("mods: {}: {e}", file.display()));
+                        continue;
+                    }
+                };
                 // Shrink big art with an area average first: one bilinear tap per pixel
                 // of a picture ten times larger skips most of it and makes jagged edges.
                 let (iw, ih, px) = if iw > tw * 2 || ih > th * 2 { (tw, th, area_resize(&px, iw, ih, tw, th)) } else { (iw, ih, px) };
+                let mut tile = vec![0u32; tw * th];
                 for ty in 0..th {
-                    let ay = *y as usize * k + ty;
-                    if ay >= h as usize * k {
-                        break;
-                    }
                     for tx in 0..tw {
-                        let ax = *x as usize * k + tx;
-                        if ax >= aw {
-                            break;
-                        }
                         let (u, v) = ((tx as f32 + 0.5) / tw as f32 - du, (ty as f32 + 0.5) / th as f32 - dv);
                         let c = if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) { sample(&px, iw, ih, u, v) } else { [0; 4] };
                         let a = match c[3] {
@@ -281,20 +333,109 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
                             248..=255 => 0xFF,
                             a => a as u32,
                         };
-                        hd[ay * aw + ax] = if a == 0 {
+                        tile[ty * tw + tx] = if a == 0 {
                             crate::fake::HD_CLEAR
                         } else {
                             a << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
                         };
                     }
                 }
-                n += 1;
-            }
-            Err(e) => log::line(&format!("mods: {}: {e}", file.display())),
+                drop(px);
+                let mut out = hd.lock().unwrap();
+                for ty in 0..th {
+                    let ay = y * k + ty;
+                    if ay >= ah {
+                        break;
+                    }
+                    let ax = x * k;
+                    if ax >= aw {
+                        break;
+                    }
+                    let n = tw.min(aw - ax);
+                    out[ay * aw + ax..ay * aw + ax + n].copy_from_slice(&tile[ty * tw..ty * tw + n]);
+                }
+                done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            });
+        }
+    });
+    let hd = hd.into_inner().unwrap();
+    let n = done.into_inner();
+    log::line(&format!("mods: {stem}: {n} HD sprite(s) at {k}x in {} ms", t0.elapsed().as_millis()));
+    if n == jobs.len() {
+        if let Some(c) = &cache {
+            write_cache(c, key, &hd);
         }
     }
-    log::line(&format!("mods: {}: {n} HD sprite(s) at {k}x", l.stem));
     (n > 0).then_some(hd)
+}
+
+/// Bump when what atlas_hd makes from the same art changes, so old caches are not used.
+const CACHE_VERSION: &str = "atlas-1";
+
+struct Fnv(u64);
+impl Fnv {
+    fn new() -> Self {
+        Fnv(0xcbf2_9ce4_8422_2325)
+    }
+    fn bytes(&mut self, b: &[u8]) {
+        for &c in b {
+            self.0 = (self.0 ^ c as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+        self.0 = (self.0 ^ 0xff).wrapping_mul(0x0100_0000_01b3);
+    }
+    fn u64(&mut self, v: u64) {
+        self.bytes(&v.to_le_bytes());
+    }
+}
+
+/// `<mods>/cache/<pack>`: finished HD layers, made again whenever they are missing.
+fn cache_dir() -> Option<PathBuf> {
+    let pack = pack_dir()?;
+    let name = pack.file_name()?.to_owned();
+    Some(mods_dir().join("cache").join(name))
+}
+
+const CACHE_MAGIC: &[u8; 8] = b"DHHDC001";
+
+fn read_cache(file: &std::path::Path, key: u64, len: usize) -> Option<Vec<u32>> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(file).ok()?;
+    let mut head = [0u8; 24];
+    f.read_exact(&mut head).ok()?;
+    if &head[..8] != CACHE_MAGIC
+        || u64::from_le_bytes(head[8..16].try_into().ok()?) != key
+        || u64::from_le_bytes(head[16..24].try_into().ok()?) != len as u64
+    {
+        return None;
+    }
+    let mut v = vec![0u32; len];
+    // SAFETY: u32 has no invalid bit patterns; the slice covers exactly the vector.
+    let bytes = unsafe { std::slice::from_raw_parts_mut(v.as_mut_ptr() as *mut u8, len * 4) };
+    f.read_exact(bytes).ok()?;
+    Some(v)
+}
+
+fn write_cache(file: &std::path::Path, key: u64, hd: &[u32]) {
+    use std::io::Write;
+    let Some(dir) = file.parent() else { return };
+    let _ = std::fs::create_dir_all(dir);
+    let tmp = file.with_extension("tmp");
+    let res = (|| -> std::io::Result<()> {
+        let mut f = std::io::BufWriter::new(std::fs::File::create(&tmp)?);
+        f.write_all(CACHE_MAGIC)?;
+        f.write_all(&key.to_le_bytes())?;
+        f.write_all(&(hd.len() as u64).to_le_bytes())?;
+        // SAFETY: plain u32 data viewed as bytes (little-endian on x86).
+        f.write_all(unsafe { std::slice::from_raw_parts(hd.as_ptr() as *const u8, hd.len() * 4) })?;
+        f.flush()?;
+        drop(f);
+        let _ = std::fs::remove_file(file);
+        std::fs::rename(&tmp, file)
+    })();
+    if let Err(e) = res {
+        log::line(&format!("cache {}: {e}", file.display()));
+        let _ = std::fs::remove_file(&tmp);
+    }
 }
 
 /// HD art for a whole surface the game filled itself: `<mods>/textures/<name>.png`, any
@@ -308,6 +449,25 @@ pub fn texture_hd(name: &str, w: usize, h: usize, k: usize) -> Option<Vec<u32>> 
         let pic = picture_index().get(name)?;
         file = picture_file(&pack, pic)?;
     }
+    // Kept on disk once made, like the sprite atlases: a big picture takes a tenth of a
+    // second or more to decode each time the game shows that screen.
+    let key = {
+        let mut hsh = Fnv::new();
+        hsh.bytes(CACHE_VERSION.as_bytes());
+        hsh.bytes(file.to_string_lossy().as_bytes());
+        for v in [w, h, k] {
+            hsh.u64(v as u64);
+        }
+        let md = std::fs::metadata(&file).ok();
+        hsh.u64(md.as_ref().map_or(0, |m| m.len()));
+        let mt = md.and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+        hsh.u64(mt.map_or(0, |d| d.as_nanos() as u64));
+        hsh.0
+    };
+    let cache = cache_dir().map(|d| d.join("textures").join(format!("{name}_{k}x.bin")));
+    if let Some(hd) = cache.as_ref().and_then(|c| read_cache(c, key, w * k * h * k)) {
+        return Some(hd);
+    }
     let (iw, ih, px) = match load_rgba(&file) {
         Ok(v) => v,
         Err(e) => {
@@ -315,7 +475,11 @@ pub fn texture_hd(name: &str, w: usize, h: usize, k: usize) -> Option<Vec<u32>> 
             return None;
         }
     };
-    Some(resize_hd(&px, iw, ih, w * k, h * k))
+    let hd = resize_hd(&px, iw, ih, w * k, h * k);
+    if let Some(c) = &cache {
+        write_cache(c, key, &hd);
+    }
+    Some(hd)
 }
 
 /// pictures/<FILE>/<ID>.png in the pack, or a file named with the ID and then words,
