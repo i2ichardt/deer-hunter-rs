@@ -1243,6 +1243,17 @@ unsafe fn copy_rect_clipped_(
                 if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
                     hd_block(dh_buf, dst.width as usize, tx, ty, Some((b, src.width as usize, src.height as usize)),
                         (x, y, dw, dh), hsr, old, dst_key, &pal, if src.atlas { 2 } else { 1 });
+                    // Solid HD art past the 8-bit outline (a weapon whose art is moved to
+                    // its sight, or bigger than the old sprite) is drawn now, over the
+                    // sprites recorded earlier: they must not be composed over it at
+                    // present(). The shotgun's barrel went behind the targets.
+                    if src.atlas {
+                        let i = (sy as usize * k + k / 2) * src.width as usize * k + sx as usize * k + k / 2;
+                        let solid = b.get(i).is_some_and(|&v| v != 0 && v != HD_CLEAR && v >> 24 >= 0x80);
+                        if let (Some(st), true) = (stamp.as_mut(), solid) {
+                            st[ty as usize * dst_w + tx as usize] = plain_no;
+                        }
+                    }
                 }
                 continue;
             }

@@ -663,7 +663,9 @@ fn original_reticle(stem: &str, name: &str) -> Option<(f32, f32)> {
     match name.to_ascii_uppercase().as_str() {
         "GUN1" | "GUN2" | "GUN3" | "GUN4" => Some((69.0, 3.5)),
         "RIFLE" => Some((51.5, 52.5)),
-        "CBOW" => Some((78.0, 22.5)),
+        // The red sight pin (2x2 at 54,310). Not the arrow tip at the top (78,22.5): that
+        // moved the art up 289 px, leaving the sight and a stub of arm at the top.
+        "CBOW" | "CBOW1" => Some((55.0, 311.0)),
         _ => None,
     }
 }
