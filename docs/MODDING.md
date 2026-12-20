@@ -88,6 +88,9 @@ Then press F9, set **Art pack** to your pack, and choose **Restart the game to a
 - **See-through parts stay see-through.** The rifle scope lens and the binocular lenses
   are pure red (255, 0, 0) in the original sprite: the game shows the zoomed view
   there. Leave those areas fully transparent in your art.
+- The game keeps the resized art in `mods/cache/<pack>` so screens open at once the
+  next time. Changing a picture (or its aim file) makes it redo that part by itself;
+  deleting the cache folder is always safe.
 
 ## 4. When the new art has a different shape (`<DLL>/<SPRITE>.png`)
 

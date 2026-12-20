@@ -1212,6 +1212,10 @@ unsafe fn copy_rect_clipped_(
                 continue;
             }
             let mut px = unsafe { *srow.add(sx as usize) };
+            // Outside the lens circles and the solid art: hidden on purpose, sprites
+            // magnified into the scratch surface included (they must not show past the
+            // circle when it is copied, keyed, over the hunt view).
+            let mut lens_hide = false;
             if let Some((aim, r)) = &lens {
                 let (lx, ly) = ((sx - r.0 as i32) as f32 + 0.5, (sy - r.1 as i32) as f32 + 0.5);
                 let in_lens = aim.lenses.iter().any(|&(cx, cy, rr)| (lx - cx).powi(2) + (ly - cy).powi(2) <= rr * rr);
@@ -1227,11 +1231,17 @@ unsafe fn copy_rect_clipped_(
                 } else if solid {
                     if is_key(px) || Some(px) == lens_mask { lens_fill } else { px }
                 } else {
+                    lens_hide = true;
                     lens_mask.unwrap_or(match key { Some((lo, _)) => lo, None => px })
                 };
             }
             let old = unsafe { *drow.add(tx as usize) };
             let keyed = key.is_some_and(|(lo, hi)| px >= lo && px <= hi);
+            if lens_hide {
+                if let Some(st) = stamp.as_mut() {
+                    st[ty as usize * dst_w + tx as usize] = plain_no;
+                }
+            }
             if keyed {
                 // Transparent in the 8-bit sprite: the HD art may still reach past its
                 // outline. Drawn as "spill" (alpha byte 0xFE), which the next direct
@@ -1264,7 +1274,7 @@ unsafe fn copy_rect_clipped_(
                 let i = (sy as usize * k + k / 2) * src.width as usize * k + sx as usize * k + k / 2;
                 b.get(i) == Some(&HD_CLEAR)
             });
-            if let (Some(st), false) = (stamp.as_mut(), art_clear) {
+            if let (Some(st), false) = (stamp.as_mut(), art_clear && !lens_hide) {
                 st[ty as usize * dst_w + tx as usize] = plain_no;
             }
             if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3 && !src_covered(sx, sy, c.4) && !src_has_hd(sx, sy))) {
@@ -1714,11 +1724,12 @@ fn texture_hd(s: &mut Surface) {
         return;
     }
     let name = format!("{w}x{h}_{hash:016x}");
+    let t0 = std::time::Instant::now();
     if let Some(hd) = crate::art::texture_hd(&name, w, h, scale()) {
         let _g = hd_lock();
         s.hd = Some(hd);
         s.live_asked = true; // has its art
-        crate::log::line(&format!("texture {name}: HD art loaded"));
+        crate::log::line(&format!("texture {name}: HD art loaded in {} ms", t0.elapsed().as_millis()));
         register_tex_src(s);
     } else if let Some(dir) = std::env::var_os("DH_DUMP") {
         let q = palette_rgbquads(effective_palette(s));
