@@ -299,8 +299,24 @@ unsafe extern "system" fn get_message(m: *mut Msg, h: HWND, a: u32, b: u32) -> i
     r
 }
 
+/// Shift held down (to hold the breath) repeats like any key, about 30 times a second,
+/// but the game takes only one message a frame: the mouse would wait behind the repeats
+/// and aiming would crawl. The game has no use for them, so they are dropped.
+fn shift_repeat(m: &Msg) -> bool {
+    matches!(m.message, 0x100 | 0x104) && m.wparam == VK_SHIFT as usize && m.lparam & (1 << 30) != 0
+}
+
 unsafe extern "system" fn peek_message(m: *mut Msg, h: HWND, a: u32, b: u32, remove: u32) -> i32 {
-    let r = unsafe { PeekMessageA(m as _, h, a, b, remove) };
+    let mut r = unsafe { PeekMessageA(m as _, h, a, b, remove) };
+    while r != 0 && unsafe { shift_repeat(&*m) } {
+        unsafe {
+            if remove & 1 == 0 {
+                let mut gone: Msg = core::mem::zeroed();
+                PeekMessageA(&mut gone as *mut Msg as _, (*m).hwnd, (*m).message, (*m).message, 1);
+            }
+            r = PeekMessageA(m as _, h, a, b, remove);
+        }
+    }
     if r != 0 {
         unsafe { overlay_filter(m, remove & 1 != 0) };
         unsafe { remap_mouse(m) };

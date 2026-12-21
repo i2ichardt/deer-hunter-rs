@@ -6624,6 +6624,22 @@ fn breath() -> u32 {
     f()
 }
 
+/// The sway range `lo..hi` while the breath is held: a quarter as wide (at least 1 px),
+/// around the same middle. From farther out it closes in on `at` by up to 2 px a step, so
+/// the aim settles instead of jumping.
+fn held_range(lo: i32, hi: i32, at: i32) -> (i32, i32) {
+    let w = ((hi - lo) / 4).max(1);
+    let a = lo + (hi - lo - w) / 2;
+    let b = a + w;
+    if at < a {
+        (a.min(at + 2), b)
+    } else if at > b {
+        (a, b.max(at - 2))
+    } else {
+        (a, b)
+    }
+}
+
 /// Shared body of the scope-jiggle steps (0x410c40, 0x411d60): every `period` ticks the
 /// sprite (field_04) moves by its drift (field_24/28), bouncing inside a box: `calm` when
 /// the owner (field_40) has neither +0x190 nor +0x194 set, else the wider `shaky` box, in
@@ -6651,15 +6667,17 @@ unsafe fn jiggle_with(this: *mut u8, pick: impl Fn() -> (u32, [i32; 4], [i32; 4]
         let o: *const u8 = rd(this, 0x40);
         let shake = rd::<u32>(o, 0x190) != 0 || rd::<u32>(o, 0x194) != 0;
         let (period, calm, shaky) = pick();
-        // Mod: holding the breath (Shift) makes the sway four times slower; running out of
-        // breath makes it twice as fast for a while.
-        let period = match breath() {
-            1 => period * 4,
-            2 => (period / 2).max(1),
-            _ => period,
-        };
+        // Mod: holding the breath (Shift) keeps the sway's pace but makes it much smaller;
+        // running out of breath makes it twice as fast for a while.
+        let breath = breath();
+        let period = if breath == 2 { (period / 2).max(1) } else { period };
         wr(this, 0x14, period);
-        let b = if shake { shaky } else { calm };
+        let mut b = if shake { shaky } else { calm };
+        if breath == 1 {
+            let (x0, x1) = held_range(b[0], b[1], x);
+            let (y0, y1) = held_range(b[2], b[3], y);
+            b = [x0, x1, y0, y1];
+        }
         if x < b[0] {
             x = b[0];
             wr(this, 0x24, 1i32);
