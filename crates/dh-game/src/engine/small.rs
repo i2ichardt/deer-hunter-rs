@@ -1890,23 +1890,34 @@ pub unsafe extern "thiscall" fn shutdown_41d510(this: *mut u8) -> u32 {
 }
 
 /// 0x00406920 (thiscall): pumps one window message if any is waiting; on WM_QUIT clears the
-/// run flag (field_28) and keeps the exit code (field_30).
+/// run flag (field_28) and keeps the exit code (field_30). Not in the original: only
+/// mouse, paint and timer messages, or a change of screen, end the frame's turn. Keys and
+/// what Windows posts along with them (0x60 while Shift is held) are handled on the way,
+/// at most 16 a frame, so the mouse aims on in every frame.
 pub unsafe extern "thiscall" fn pump_message(this: *mut u8) -> u32 {
     unsafe {
-        let mut msg = [0u32; 7];
         let peek: unsafe extern "system" fn(*mut u32, u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a1c));
-        if peek(msg.as_mut_ptr(), 0, 0, 0, 0) == 0 {
-            return 0;
-        }
         let get: unsafe extern "system" fn(*mut u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a20));
-        if get(msg.as_mut_ptr(), 0, 0, 0) == 0 {
-            wr(this, 0x28, 0u32);
-            wr(this, 0x30, msg[2]);
-        }
         let tr: unsafe extern "system" fn(*const u32) -> i32 = transmute(orig::import(0x0045_3a24));
-        tr(msg.as_ptr());
         let disp: unsafe extern "system" fn(*const u32) -> i32 = transmute(orig::import(0x0045_3a28));
-        disp(msg.as_ptr()) as u32
+        let mut r = 0;
+        let screen: u32 = rd(this, 0x18);
+        for _ in 0..16 {
+            let mut msg = [0u32; 7];
+            if peek(msg.as_mut_ptr(), 0, 0, 0, 0) == 0 {
+                break;
+            }
+            if get(msg.as_mut_ptr(), 0, 0, 0) == 0 {
+                wr(this, 0x28, 0u32);
+                wr(this, 0x30, msg[2]);
+            }
+            tr(msg.as_ptr());
+            r = disp(msg.as_ptr()) as u32;
+            if matches!(msg[1], 0x0f | 0x12 | 0x113 | 0x200..=0x20e) || rd::<u32>(this, 0x18) != screen {
+                break;
+            }
+        }
+        r
     }
 }
 

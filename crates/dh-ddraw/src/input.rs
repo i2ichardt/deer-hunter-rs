@@ -126,7 +126,11 @@ unsafe extern "system" fn set_cursor_pos(x: i32, y: i32) -> i32 {
     unsafe { SetCursorPos(x * k() + o.x + k() / 2, y * k() + o.y + k() / 2) }
 }
 
+/// The game keeps the cursor inside the view while a gun or the binoculars are up.
+static AIMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 unsafe extern "system" fn clip_cursor(r: *const RECT) -> i32 {
+    AIMING.store(!r.is_null(), std::sync::atomic::Ordering::Relaxed);
     unsafe {
         if r.is_null() || GetForegroundWindow() != dd::game_hwnd() {
             return ClipCursor(core::ptr::null());
@@ -289,9 +293,40 @@ unsafe fn overlay_filter(m: *mut Msg, removed: bool) {
     }
 }
 
+/// Makes a mouse move the game takes off the queue the newest one. Windows merges waiting
+/// moves only while no other input lies between them, so any key (a held Shift above all)
+/// leaves a row of old moves. The game aims by how far each one is from the view's middle
+/// and then puts the cursor back there, so old moves would come late and count twice.
+/// The moves up to the next click become one, and while aiming it says where the cursor
+/// is now: the distance moved since the last frame, whatever the keyboard does.
+unsafe fn latest_move(m: &mut Msg) {
+    if m.message != 0x200 {
+        return;
+    }
+    unsafe {
+        let mut next: Msg = core::mem::zeroed();
+        while PeekMessageA(&mut next as *mut Msg as _, core::ptr::null_mut(), 0x200, 0x20e, 0) != 0 && next.message == 0x200 {
+            if PeekMessageA(&mut next as *mut Msg as _, core::ptr::null_mut(), 0x200, 0x200, 1) == 0 {
+                break;
+            }
+            *m = core::mem::replace(&mut next, core::mem::zeroed());
+        }
+        let aiming = AIMING.load(std::sync::atomic::Ordering::Relaxed);
+        if aiming && fake_cursor().is_none() && GetForegroundWindow() == dd::game_hwnd() {
+            let mut p = POINT { x: 0, y: 0 };
+            if GetCursorPos(&mut p) != 0 {
+                m.pt = p;
+                ScreenToClient(m.hwnd, &mut p);
+                m.lparam = ((p.y as u16 as u32) << 16 | p.x as u16 as u32) as isize;
+            }
+        }
+    }
+}
+
 unsafe extern "system" fn get_message(m: *mut Msg, h: HWND, a: u32, b: u32) -> i32 {
     let r = unsafe { GetMessageA(m as _, h, a, b) };
     if r > 0 {
+        unsafe { latest_move(&mut *m) };
         unsafe { overlay_filter(m, true) };
         unsafe { remap_mouse(m) };
         dd::overlay_controls();
@@ -318,6 +353,9 @@ unsafe extern "system" fn peek_message(m: *mut Msg, h: HWND, a: u32, b: u32, rem
         }
     }
     if r != 0 {
+        if remove & 1 != 0 {
+            unsafe { latest_move(&mut *m) };
+        }
         unsafe { overlay_filter(m, remove & 1 != 0) };
         unsafe { remap_mouse(m) };
     }
