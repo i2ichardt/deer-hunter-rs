@@ -2916,11 +2916,37 @@ pub unsafe extern "thiscall" fn palette_entries(this: *const u8, start: i32, cou
 
 // --- batch 19 --------------------------------------------------------------------------
 
+/// The longest wait (ms) the game makes up for; after a longer one it goes on from now.
+const MAX_LAG: u32 = 250;
+
+/// When the game's next step is due (timeGetTime).
+static NEXT_STEP: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// A step of the hunt or the range was made and is not on the screen yet.
+static STEPPED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// The steps of the hunt and the range so far, for the mod's statistics.
+pub static STEPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// For the mod's flip: true when this picture belongs to a step of the hunt or the range
+/// and the next step is already due, so showing it would only make the game later.
+pub fn step_is_late() -> bool {
+    if !STEPPED.swap(false, core::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let t: unsafe extern "system" fn() -> u32 = unsafe { transmute(orig::import(0x0045_3ab0)) };
+    unsafe { t() }.wrapping_sub(NEXT_STEP.load(core::sync::atomic::Ordering::Relaxed)) as i32 >= 0
+}
+
 /// 0x0041ea20 (thiscall): frame timer tick: stamps now (timeGetTime) in field_18; before the
 /// next due time (field_10) it only clears the "due" flag (field_20). Otherwise: field_14 =
 /// lateness, next due = now + period (field_0c) minus the lateness (or now when later than a
 /// whole period), field_08 = frames per second from the time since the last tick (field_1c),
 /// and the flag is set.
+///
+/// Mod: a frame that took longer than a period is made up for by the next ones, up to
+/// `MAX_LAG`. Sway, deer and everything else move a step a frame, so in the original they
+/// go slower wherever drawing takes longer.
 pub unsafe extern "thiscall" fn timer_tick(this: *mut u8) -> u32 {
     unsafe {
         let t: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
@@ -2935,7 +2961,9 @@ pub unsafe extern "thiscall" fn timer_tick(this: *mut u8) -> u32 {
         let late = now.wrapping_sub(due);
         wr(this, 0x14, late);
         let period: u32 = rd(this, 0x0c);
-        wr(this, 0x10, if late > period { now } else { period.wrapping_sub(late).wrapping_add(now) });
+        let next = if late > MAX_LAG { now } else { due.wrapping_add(period) };
+        wr(this, 0x10, next);
+        NEXT_STEP.store(next, core::sync::atomic::Ordering::Relaxed);
         wr(this, 0x1c, now);
         wr(this, 0x20, 1u32);
         let fps = if since == 0 { 0 } else { 1000 / since as i32 };
@@ -10376,6 +10404,10 @@ pub unsafe extern "thiscall" fn pick_deer_anim(this: *mut u8) {
 /// hunter moves (0x40adb0) and every animal in the list at +0x2c steps (0x403890).
 pub unsafe extern "thiscall" fn hunt_frame(this: *mut u8, run: u32) {
     unsafe {
+        if run == 0 {
+            STEPPED.store(true, core::sync::atomic::Ordering::Relaxed);
+            STEPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
         wr(this, 0xcc, rd::<u32>(this, 0xc8));
         let mut wind: i32 = rd(this, 0xb8);
         let time: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));

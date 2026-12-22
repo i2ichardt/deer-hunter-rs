@@ -1,6 +1,6 @@
 //! Debug (DH_PRESENT_STATS=1): once a second, the log says how many frames were shown,
 //! how many pixels went to the window, how often the name box was painted and how long
-//! all that took.
+//! all that took, and how many steps the hunt made (the original's clock: 37 a second).
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex};
@@ -49,7 +49,8 @@ pub fn report() {
     *last = Some(Instant::now());
     let v = [&FRAMES, &PIXELS, &BOXES, &MICROS].map(|a| a.swap(0, Relaxed));
     crate::log::line(&format!(
-        "present: {} frames, {} pixels drawn, name box painted {} times, {:.1} ms",
-        v[0], v[1], v[2], v[3] as f64 / 1000.0
+        "present: {} frames, {} pixels drawn, name box painted {} times, {:.1} ms, {} game steps",
+        v[0], v[1], v[2], v[3] as f64 / 1000.0,
+        dh_game::engine::small::STEPS.swap(0, Relaxed)
     ));
 }

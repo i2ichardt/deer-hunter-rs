@@ -145,36 +145,31 @@ unsafe extern "system" fn set_cursor_pos(x: i32, y: i32) -> i32 {
     }
 }
 
-/// Aiming: the game turns by whole game pixels from the view's middle and puts the cursor
-/// back there. A screen pixel is seldom a whole number of them, so the rest is kept: at many
-/// frames a second a slow hand would otherwise hardly turn the gun, or more to one side.
+/// Aiming: the game turns by the cursor's distance from the view's middle and puts the
+/// cursor back there. In the original a pixel of the mouse was a pixel of the game. It stays
+/// so at every window size: the same hand movement turns the gun equally far.
 struct Aim {
     /// Where the cursor counts from, on the screen and in the game.
     middle: Option<(i32, i32, i32, i32)>,
-    /// Movement not given to the game yet, in game pixels.
-    rest: (f64, f64),
+    /// Movement not given to the game yet (more than fits in the picture).
+    rest: (i32, i32),
     /// The cursor in the move the game got last, and the rest once it used that move.
-    taken: Option<((i32, i32), (f64, f64))>,
+    taken: Option<((i32, i32), (i32, i32))>,
 }
 
-static AIM: std::sync::Mutex<Aim> = std::sync::Mutex::new(Aim { middle: None, rest: (0.0, 0.0), taken: None });
+static AIM: std::sync::Mutex<Aim> = std::sync::Mutex::new(Aim { middle: None, rest: (0, 0), taken: None });
 
 impl Aim {
     /// The game pixel an aiming move with the cursor at `p` goes to.
-    fn target(&mut self, p: POINT, v: crate::view::View) -> Option<POINT> {
+    fn target(&mut self, p: POINT) -> Option<POINT> {
         let Some((mx, my, gx, gy)) = self.middle else {
-            self.taken = Some(((p.x, p.y), (0.0, 0.0)));
+            self.taken = Some(((p.x, p.y), (0, 0)));
             return None;
         };
-        let axis = |d: i32, game: i32, size: i32, rest: f64, from: i32| {
-            let want = d as f64 * game as f64 / size.max(1) as f64 + rest;
-            let to = (from + want.round() as i32).clamp(0, game - 1);
-            (to, want - (to - from) as f64)
-        };
-        let (x, rx) = axis(p.x - mx, crate::view::GW, v.w, self.rest.0, gx);
-        let (y, ry) = axis(p.y - my, crate::view::GH, v.h, self.rest.1, gy);
-        self.taken = Some(((p.x, p.y), (rx, ry)));
-        Some(POINT { x, y })
+        let (wx, wy) = (gx + p.x - mx + self.rest.0, gy + p.y - my + self.rest.1);
+        let g = at_edge(POINT { x: wx, y: wy });
+        self.taken = Some(((p.x, p.y), (wx - g.x, wy - g.y)));
+        Some(g)
     }
 }
 
@@ -186,7 +181,7 @@ static CLIP: std::sync::Mutex<Option<[i32; 4]>> = std::sync::Mutex::new(None);
 
 unsafe extern "system" fn clip_cursor(r: *const RECT) -> i32 {
     if AIMING.swap(!r.is_null(), std::sync::atomic::Ordering::Relaxed) == r.is_null() {
-        *AIM.lock().unwrap() = Aim { middle: None, rest: (0.0, 0.0), taken: None };
+        *AIM.lock().unwrap() = Aim { middle: None, rest: (0, 0), taken: None };
     }
     *CLIP.lock().unwrap() = unsafe { r.as_ref() }.map(|r| [r.left, r.top, r.right, r.bottom]);
     clip_again()
@@ -390,8 +385,7 @@ unsafe fn overlay_filter(m: *mut Msg, removed: bool) {
 /// leaves a row of old moves. The game aims by how far each one is from the view's middle
 /// and then puts the cursor back there, so old moves would come late and count twice.
 /// The moves up to the next click become one, and while aiming it says where the cursor
-/// is now: the distance moved since the last frame, whatever the keyboard does
-/// (`Aim` keeps what is less than a game pixel).
+/// is now: the distance moved since the last frame, whatever the keyboard does.
 unsafe fn latest_move(m: &mut Msg) {
     if m.message != 0x200 {
         return;
@@ -409,7 +403,7 @@ unsafe fn latest_move(m: &mut Msg) {
             let mut p = POINT { x: 0, y: 0 };
             if GetCursorPos(&mut p) != 0 {
                 let v = crate::view::view();
-                if let Some(g) = AIM.lock().unwrap().target(p, v) {
+                if let Some(g) = AIM.lock().unwrap().target(p) {
                     let (o, c) = (origin(), v.to_client(g.x, g.y));
                     p = POINT { x: o.x + c.x, y: o.y + c.y };
                 }
@@ -666,24 +660,32 @@ pub fn start_watchdog() {
 mod tests {
     use super::*;
 
-    /// Slow and fast moves turn the gun as far as the mouse went, the same both ways.
+    /// The same hand movement turns the gun equally far at every size, both ways.
     #[test]
-    fn aiming_keeps_every_move() {
-        for (w, h) in [(640, 480), (1000, 750), (1440, 1080), (1920, 1440)] {
+    fn aiming_same_at_every_size() {
+        for (w, h) in [(640, 480), (1000, 750), (1440, 1080), (2880, 2160)] {
             let v = crate::view::View { x: 0, y: 0, w, h };
             let c = v.to_client(320, 210);
-            let mut aim = Aim { middle: Some((c.x, c.y, 320, 210)), rest: (0.0, 0.0), taken: None };
+            let mut aim = Aim { middle: Some((c.x, c.y, 320, 210)), rest: (0, 0), taken: None };
             for (step, n) in [(1, 120), (-1, 120), (3, 40), (-3, 40), (9, 14), (-9, 14)] {
                 let mut turned = 0;
                 for _ in 0..n {
-                    let g = aim.target(POINT { x: c.x + step, y: c.y }, v).unwrap();
+                    let g = aim.target(POINT { x: c.x + step, y: c.y }).unwrap();
                     aim.rest = aim.taken.take().unwrap().1;
                     // As the game reads it from the message.
                     turned += v.to_game(v.to_client(g.x, g.y)).x - 320;
                 }
-                let want = (step * n * 640) as f64 / w as f64;
-                assert!((turned as f64 - want).abs() <= 1.0, "{w}: {step} x {n}: {turned}, not {want}");
+                assert_eq!(turned, step * n, "{w}");
             }
+            // More than fits in the picture at once comes with the next moves.
+            let mut turned = aim.target(POINT { x: c.x + 700, y: c.y }).unwrap().x - 320;
+            while aim.rest.0 != 0 || aim.taken.is_some() {
+                aim.rest = aim.taken.take().unwrap().1;
+                if aim.rest.0 != 0 {
+                    turned += aim.target(POINT { x: c.x, y: c.y }).unwrap().x - 320;
+                }
+            }
+            assert_eq!(turned, 700);
         }
     }
 }

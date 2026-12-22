@@ -863,6 +863,39 @@ unsafe fn copy_rect(dst: &mut Surface, dr: (i32, i32, i32, i32), src: &Surface, 
     unsafe { copy_rect_clipped(dst, dr, src, sr, key, &[], false) }
 }
 
+/// Runs `row` for every row 0..n, on several threads when `pixels` make it worth it. Each
+/// row must write only what belongs to it.
+fn in_rows(n: i32, pixels: usize, row: &dyn Fn(i32)) {
+    static CORES: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| std::thread::available_parallelism().map_or(1, |c| c.get()).min(8));
+    let threads = (pixels / 60_000).min(*CORES).min(n.max(1) as usize);
+    if threads < 2 {
+        (0..n).for_each(row);
+        return;
+    }
+    struct Shared<'a>(&'a dyn Fn(i32));
+    // The caller's surfaces are only read, but for each row's own pixels.
+    unsafe impl core::marker::Sync for Shared<'_> {}
+    impl Shared<'_> {
+        fn run(&self, next: &std::sync::atomic::AtomicI32, n: i32) {
+            loop {
+                let a = next.fetch_add(8, std::sync::atomic::Ordering::Relaxed);
+                if a >= n {
+                    return;
+                }
+                (a..(a + 8).min(n)).for_each(self.0);
+            }
+        }
+    }
+    let shared = Shared(row);
+    let next = std::sync::atomic::AtomicI32::new(0);
+    std::thread::scope(|s| {
+        for _ in 1..threads {
+            s.spawn(|| shared.run(&next, n));
+        }
+        shared.run(&next, n);
+    });
+}
+
 /// Copy (and scale) src_rect of src into dst_rect of dst, skipping colour-keyed pixels
 /// and, when `clip` is not empty, pixels outside every clip rectangle (the game clips
 /// the raised rifle to the view above the toolbar this way).
@@ -1092,20 +1125,29 @@ unsafe fn copy_rect_clipped_(
     let plain_no = if record { 0 } else if carry { carry_base } else { next_draw() };
     let dst_w = dst.width as usize;
     let mut stamp = if plain_no != 0 && (!dst.recs.is_empty() || dst.stamp.is_some()) { Some(core::mem::take(dst.stamp_buf())) } else { None };
-    for y in 0..dh {
+    // Every row by itself: big copies are shared out over the processor's cores.
+    let (dst_bits, dst_pitch, dst_height) = (dst.bits, dst.pitch as i32, dst.height as i32);
+    let (dst_wd, src_atlas) = (dst.width as i32, src.atlas);
+    let stamp_at = stamp.as_mut().map(|s| s.as_mut_ptr());
+    let hd_at = dst_hd.as_mut().map(|h| h.as_mut_ptr());
+    let hd_row = dst_w * k * k;
+    let copy_row = |y: i32| {
         let ty = dr.1 + y;
-        if ty < 0 || ty >= dst.height as i32 {
-            continue;
+        if ty < 0 || ty >= dst_height {
+            return;
         }
         let sy = sr.1 + (y as i64 * sh as i64 / dh as i64) as i32;
         if sy < 0 || sy >= src.height as i32 {
-            continue;
+            return;
         }
-        let drow = unsafe { dst.bits.add((ty * dst.pitch as i32) as usize) };
+        let drow = unsafe { dst_bits.add((ty * dst_pitch) as usize) };
         let srow = unsafe { sbits.add((sy * spitch) as usize) };
+        // This row of the stamps and of the HD layer; no other thread touches it.
+        let mut stamp = stamp_at.map(|p| unsafe { std::slice::from_raw_parts_mut(p.add(ty as usize * dst_w), dst_w) });
+        let mut dst_hd = hd_at.map(|p| unsafe { std::slice::from_raw_parts_mut(p.add(ty as usize * hd_row), hd_row) });
         for x in 0..dw {
             let tx = dr.0 + x;
-            if tx < 0 || tx >= dst.width as i32 {
+            if tx < 0 || tx >= dst_wd {
                 continue;
             }
             if !clip.is_empty() && !clip.iter().any(|c| tx >= c.0 && tx < c.2 && ty >= c.1 && ty < c.3) {
@@ -1143,7 +1185,7 @@ unsafe fn copy_rect_clipped_(
             let keyed = key.is_some_and(|(lo, hi)| px >= lo && px <= hi);
             if lens_hide {
                 if let Some(st) = stamp.as_mut() {
-                    st[ty as usize * dst_w + tx as usize] = plain_no;
+                    st[tx as usize] = plain_no;
                 }
             }
             if keyed {
@@ -1155,16 +1197,16 @@ unsafe fn copy_rect_clipped_(
                     continue;
                 }
                 if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
-                    hd_block(dh_buf, dst.width as usize, tx, ty, Some(b), &map, x, y, old, dst_key, &pal, if src.atlas { 2 } else { 1 });
+                    hd_block(dh_buf, dst_w, tx, 0, Some(b), &map, x, y, old, dst_key, &pal, if src_atlas { 2 } else { 1 });
                     // Solid HD art past the 8-bit outline (a weapon whose art is moved to
                     // its sight, or bigger than the old sprite) is drawn now, over the
                     // sprites recorded earlier: they must not be composed over it at
                     // present(). The shotgun's barrel went behind the targets.
-                    if src.atlas {
+                    if src_atlas {
                         let i = (sy as usize * k + k / 2) * src.width as usize * k + sx as usize * k + k / 2;
                         let solid = b.get(i).is_some_and(|&v| v != 0 && v != HD_CLEAR && v >> 24 >= 0x80);
                         if let (Some(st), true) = (stamp.as_mut(), solid) {
-                            st[ty as usize * dst_w + tx as usize] = plain_no;
+                            st[tx as usize] = plain_no;
                         }
                     }
                 }
@@ -1173,22 +1215,24 @@ unsafe fn copy_rect_clipped_(
             unsafe { *drow.add(tx as usize) = px };
             // Where a sprite's HD art is see-through (the new art is narrower than the old
             // sprite), what is behind it must keep showing: no stamp there.
-            let art_clear = src.atlas && src_hd.as_deref().is_some_and(|b| {
+            let art_clear = src_atlas && src_hd.as_deref().is_some_and(|b| {
                 let i = (sy as usize * k + k / 2) * src.width as usize * k + sx as usize * k + k / 2;
                 b.get(i) == Some(&HD_CLEAR)
             });
             if let (Some(st), false) = (stamp.as_mut(), art_clear && !lens_hide) {
-                st[ty as usize * dst_w + tx as usize] = plain_no;
+                st[tx as usize] = plain_no;
             }
             if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3 && !src_covered(sx, sy, c.4) && !src_has_hd(sx, sy))) {
                 // The sprite itself is drawn at present(); the HD background stays.
                 continue;
             }
             if let Some(dh_buf) = dst_hd.as_deref_mut() {
-                hd_block(dh_buf, dst.width as usize, tx, ty, src_hd.as_deref(), &map, x, y, old, dst_key, &pal, 0);
+                hd_block(dh_buf, dst_w, tx, 0, src_hd.as_deref(), &map, x, y, old, dst_key, &pal, 0);
             }
         }
-    }
+    };
+    let pixels = dw as usize * dh as usize * if dst_hd.is_some() { k * k } else { 1 };
+    in_rows(dh, pixels, &copy_row);
     if let Some(st) = stamp {
         dst.stamp = Some(st);
     }
@@ -1930,7 +1974,14 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
     trace(|| format!("Flip {}", surf_name(this)));
     // A fullscreen flip shows the new frame at the next vertical blank, so the game
     // never draws more than one frame per refresh.
-    wait_vblank();
+    // When drawing takes longer than the game's step, some pictures are left out instead,
+    // so the game keeps its speed; at least every sixth one is shown.
+    static LEFT_OUT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let skip = dh_game::engine::small::step_is_late() && LEFT_OUT.load(std::sync::atomic::Ordering::Relaxed) < 5;
+    LEFT_OUT.store(if skip { LEFT_OUT.load(std::sync::atomic::Ordering::Relaxed) + 1 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
+    if !skip {
+        wait_vblank();
+    }
     let front = this as *mut Surface;
     let back = surf(this).back;
     // Copy instead of swap: the front buffer gets the new frame (the game later draws
@@ -1950,6 +2001,9 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
             (*front).ghosts = (*back).ghosts.clone();
             (*front).stamp = (*back).stamp.clone();
         }
+    }
+    if skip {
+        return DD_OK;
     }
     damage((0, 0, surf(this).width as i32, surf(this).height as i32));
     present(front);
