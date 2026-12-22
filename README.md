@@ -7,7 +7,7 @@ in Rust.
 ![The original main menu (left) and the same screen with a modern art pack (right)](docs/images/before-after-menu.jpg)
 
 - **Runs on Windows 10 and 11** in a window of any size (drag its edges) or in full screen
-  (Alt+Enter). The picture fills it as far as the game's 4:3 shape allows.
+  (Alt+Enter). With a pack, hunts fill a wide screen with more of the scenery.
   The original exclusive full screen mode is no longer needed.
 - **Art packs**: every sprite, button and background can be replaced with high-resolution
   art. You can make packs with AI tools (Real-ESRGAN upscaling or Grok Imagine), or paint
@@ -131,6 +131,7 @@ Press **F9** at any time in the game. Click a row or use the mouse wheel to chan
 | Hunt view scroll speed | How fast the view turns when the mouse is at a screen edge, from 10% to 400% of the original |
 | Display | Windowed, or full screen (Alt+Enter also switches) |
 | Window size | From 640x480 up to the largest size that fits your screen. You can also drag the window's edges or maximize it |
+| Widescreen hunts | More scenery beside the hunt on a wide screen instead of black |
 | RTX Video Super Resolution | On NVIDIA RTX cards, also upscales the picture on the GPU |
 | Art pack | `Original`, or any folder in `mods/packs/` |
 | Doe in heat, Stealth, Show deer on the map | The game's own cheats (`dhdoeinheat`, `dhstealth`, `dhbambi`). Deer you harvest with them are marked "Cheated!" |
@@ -140,8 +141,9 @@ in, so after a big change a restart gives the sharpest picture. The art pack nee
 the menu then shows **Restart the game to apply**, which restarts it for you. Settings are
 saved in `mods/settings.ini`.
 
-The game is always 4:3 and never stretched: where the screen or a maximized window is wider,
-the sides stay black.
+The game's picture is 4:3 and never stretched. Where the screen or a maximized window is
+wider, hunts and the target range show more of the scenery on both sides (*Widescreen hunts*
+in F9, packs only). In the menus, on the map and with the Original art the sides stay black.
 
 ## Make your own art
 

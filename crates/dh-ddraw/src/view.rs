@@ -46,6 +46,12 @@ pub fn view() -> View {
     if v.w > 0 && v.h > 0 { v } else { View { x: 0, y: 0, w: GW, h: GH } }
 }
 
+/// The picture area and the width of the window it is in.
+pub fn area() -> (View, i32) {
+    let v = view();
+    (v, client(crate::fake::game_hwnd()).0.max(v.w))
+}
+
 impl View {
     /// A pixel of the client area -> the game pixel shown there (outside 0..640, 0..480
     /// beside the picture).
@@ -191,8 +197,38 @@ fn resize(src: &[u32], sw: usize, sh: usize, vw: usize, vh: usize, r: (usize, us
 pub static SAVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The picture area the last frame went to.
-static LAST: Mutex<Option<(View, i32, i32)>> = Mutex::new(None);
+static LAST: Mutex<Option<(View, i32, i32, i32)>> = Mutex::new(None);
 static OUT: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+static WIDE: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+/// Black around the picture.
+unsafe fn black(dc: HDC, cw: i32, ch: i32, v: View) {
+    unsafe {
+        let black = GetStockObject(BLACK_BRUSH) as HBRUSH;
+        for (l, t, r, b) in [(0, 0, cw, v.y), (0, v.y + v.h, cw, ch), (0, v.y, v.x, v.y + v.h), (v.x + v.w, v.y, cw, v.y + v.h)] {
+            if r > l && b > t {
+                FillRect(dc, &RECT { left: l, top: t, right: r, bottom: b }, black);
+            }
+        }
+    }
+}
+
+/// Copies w x h pixels to the window at (x, y): columns from `left` of rows `pitch` long.
+#[allow(clippy::too_many_arguments)]
+unsafe fn blit(dc: HDC, x: i32, y: i32, w: usize, h: usize, px: &[u32], pitch: usize, left: usize) {
+    unsafe {
+        let mut bmi: BITMAPINFOHEADER = core::mem::zeroed();
+        bmi.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.biWidth = pitch as i32;
+        bmi.biHeight = -(h as i32);
+        bmi.biPlanes = 1;
+        bmi.biBitCount = 32;
+        bmi.biCompression = BI_RGB;
+        SetDIBitsToDevice(dc, x, y, w as u32, h as u32, left as i32, 0, 0, h as u32,
+            px.as_ptr() as *const _, &bmi as *const BITMAPINFOHEADER as *const _, DIB_RGB_COLORS);
+    }
+}
 
 /// Puts parts of the frame (its pixels: left, top, right, bottom) on the window; None for
 /// all of it, with the black around it. All of it goes out too when the window has a new
@@ -204,22 +240,62 @@ pub fn show(hwnd: HWND, frame: &[u32], fw: usize, fh: usize, parts: Option<&[(us
         return 0; // minimized
     }
     let whole = [(0, 0, fw, fh)];
-    let moved = LAST.lock().unwrap().replace((v, cw, ch)) != Some((v, cw, ch));
+    // A hunt with scenery beside the view: the sides and the view go out as one picture.
+    let side = crate::sides::pixels(v, cw);
+    let now = (v, cw, ch, side);
+    let moved = LAST.lock().unwrap().replace(now) != Some(now);
     let save = SAVE.swap(false, std::sync::atomic::Ordering::Relaxed);
     let mut copy = if save { vec![0u32; (cw * ch) as usize] } else { vec![] };
     let parts = parts.filter(|_| !moved && !save);
     let same = (v.w as usize, v.h as usize) == (fw, fh);
     let mut out = OUT.lock().unwrap();
     let mut drawn = 0;
+    if side > 0 && parts.is_none() {
+        let (vw, vh, side) = (v.w as usize, v.h as usize, side as usize);
+        let tw = vw + 2 * side;
+        let mut all = WIDE.lock().unwrap();
+        all.resize(tw * vh, 0);
+        let mut lay = |px: &[u32], pitch: usize, w: usize, at: usize| {
+            for (to, from) in all.chunks_exact_mut(tw).zip(px.chunks(pitch)) {
+                to[at..at + w].copy_from_slice(&from[..w]);
+            }
+        };
+        if same {
+            lay(frame, fw, vw, side);
+        } else {
+            let n = (vw * vh).max(out.len());
+            out.resize(n, 0);
+            resize(frame, fw, fh, vw, vh, (0, 0, vw, vh), &mut out);
+            lay(&out, vw, vw, side);
+        }
+        crate::sides::with(frame, fw, fh, |i, px| {
+            // The left side ends at its frame's right edge, the right one starts at the left.
+            let l = if i == 0 { vw - side } else { 0 };
+            let n = (side * vh).max(out.len());
+            out.resize(n, 0);
+            resize(px, fw, fh, vw, vh, (l, 0, l + side, vh), &mut out);
+            lay(&out, side, side, if i == 0 { 0 } else { side + vw });
+        });
+        let x = v.x - side as i32;
+        unsafe {
+            let dc = GetDC(hwnd);
+            black(dc, cw, ch, View { x, y: v.y, w: tw as i32, h: v.h });
+            blit(dc, x, v.y, tw, vh, &all, tw, 0);
+            ReleaseDC(hwnd, dc);
+        }
+        if save {
+            for (y, row) in all.chunks_exact(tw).take(vh).enumerate() {
+                let to = (v.y as usize + y) * cw as usize + x as usize;
+                copy[to..to + tw].copy_from_slice(row);
+            }
+            let _ = crate::fake::write_bmp("dh_window.bmp", cw as usize, ch as usize, &copy);
+        }
+        return tw * vh;
+    }
     unsafe {
         let dc = GetDC(hwnd);
         if parts.is_none() {
-            let black = GetStockObject(BLACK_BRUSH) as HBRUSH;
-            for (l, t, r, b) in [(0, 0, cw, v.y), (0, v.y + v.h, cw, ch), (0, v.y, v.x, v.y + v.h), (v.x + v.w, v.y, cw, v.y + v.h)] {
-                if r > l && b > t {
-                    FillRect(dc, &RECT { left: l, top: t, right: r, bottom: b }, black);
-                }
-            }
+            black(dc, cw, ch, v);
         }
         for &p in parts.unwrap_or(&whole) {
             let r = if same { p } else { v.cover(p, fw, fh) };
@@ -237,15 +313,7 @@ pub fn show(hwnd: HWND, frame: &[u32], fw: usize, fh: usize, parts: Option<&[(us
                 resize(frame, fw, fh, v.w as usize, v.h as usize, r, &mut out);
                 (&out[..], w, 0)
             };
-            let mut bmi: BITMAPINFOHEADER = core::mem::zeroed();
-            bmi.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
-            bmi.biWidth = pitch as i32;
-            bmi.biHeight = -(h as i32);
-            bmi.biPlanes = 1;
-            bmi.biBitCount = 32;
-            bmi.biCompression = BI_RGB;
-            SetDIBitsToDevice(dc, v.x + r.0 as i32, v.y + r.1 as i32, w as u32, h as u32, left as i32, 0, 0, h as u32,
-                px.as_ptr() as *const _, &bmi as *const BITMAPINFOHEADER as *const _, DIB_RGB_COLORS);
+            blit(dc, v.x + r.0 as i32, v.y + r.1 as i32, w, h, px, pitch, left);
             drawn += w * h;
             if save {
                 for y in 0..h {

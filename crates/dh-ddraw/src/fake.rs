@@ -1690,7 +1690,83 @@ fn texture_check(s: *mut Surface) {
 
 fn is_screen(s: *const Surface) -> bool {
     let f = SCREEN.lock().unwrap().front as *const Surface;
-    !f.is_null() && (core::ptr::eq(s, f) || core::ptr::eq(s, unsafe { (*f).back }))
+    !f.is_null() && (core::ptr::eq(s, f) || core::ptr::eq(s, unsafe { (*f).back }) || is_side(s))
+}
+
+/// The hunt's scene, all the way round, holds hundreds of trees in full detail. Drawing the
+/// ones in view for every picture made dense woods too slow, so they are painted into the
+/// scene's HD layer once, exactly as present() would, when it is first shown.
+unsafe fn settle_scene(src: *mut Surface) {
+    let s = unsafe { &mut *src };
+    let k = scale();
+    if s.width != 2560 || s.recs.is_empty() || k < 2 || is_screen(src) {
+        return;
+    }
+    let pal32 = screen_pal32();
+    let _g = hd_lock();
+    let (fw, fh) = (s.width as usize * k, s.height as usize * k);
+    let Some(mut hd) = s.hd.take().filter(|h| h.len() == fw * fh) else { return };
+    let t = Instant::now();
+    {
+        let (s, at) = (&*s, hd.as_mut_ptr() as usize);
+        let row = |y: i32| unsafe {
+            let y = y as usize;
+            // This row belongs to this thread alone.
+            let line = core::slice::from_raw_parts_mut((at as *mut u32).add(y * fw), fw);
+            let old = line.to_vec();
+            compose_line(s, Some(&old), None, &pal32, k, y, 0, fw, line);
+        };
+        in_rows(fh as i32, fw * fh, &row);
+    }
+    unsafe { draw_recs(s, &mut hd, fw, fh, k, &pal32) };
+    for p in hd.iter_mut() {
+        *p |= 0xFF00_0000;
+    }
+    s.hd = Some(hd);
+    let n = s.recs.len();
+    s.recs.clear();
+    s.ghosts.clear();
+    s.stamp = None;
+    crate::log::line(&format!("scene: {n} trees painted in, {} ms", t.elapsed().as_millis()));
+}
+
+/// The surfaces for what is beside the hunt view (sides.rs): as large as the screen.
+static SIDES: [std::sync::atomic::AtomicUsize; 2] = [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
+
+fn is_side(s: *const Surface) -> bool {
+    SIDES.iter().any(|a| a.load(std::sync::atomic::Ordering::Relaxed) == s as usize)
+}
+
+/// The left (0) or right (1) one, empty.
+pub fn side_surface(i: usize) -> *mut u8 {
+    use std::sync::atomic::Ordering::Relaxed;
+    if SIDES[i].load(Relaxed) == 0 {
+        let s = unsafe { new_surface(crate::view::GW as u32, crate::view::GH as u32, CAPS_BACKBUFFER) };
+        SIDES[i].store(s as usize, Relaxed);
+    }
+    let p = SIDES[i].load(Relaxed) as *mut Surface;
+    let s = unsafe { &mut *p };
+    s.recs.clear();
+    s.ghosts.clear();
+    s.stamp = None;
+    p as *mut u8
+}
+
+/// Composes the columns x0..x1 (game pixels) of a side at the frame's scale, as present()
+/// does the view. `out` is a whole frame.
+pub fn compose_side(i: usize, x0: usize, x1: usize, out: &mut Vec<u32>) {
+    let p = SIDES[i].load(std::sync::atomic::Ordering::Relaxed) as *const Surface;
+    let s = unsafe { &*p };
+    let k = scale();
+    let (fw, fh) = (s.width as usize * k, s.height as usize * k);
+    out.resize(fw * fh, 0);
+    let pal32 = screen_pal32();
+    let _g = hd_lock();
+    let hd = s.hd.as_deref().filter(|h| h.len() >= fw * fh);
+    for (y, row) in out.chunks_exact_mut(fw).enumerate() {
+        unsafe { compose_row(s, hd, None, &pal32, k, y, x0 * k, x1 * k, row) };
+    }
+    unsafe { draw_recs(s, out, fw, fh, k, &pal32) };
 }
 
 /// A surface the game filled itself (a background, the ground texture): look up HD art
@@ -1987,6 +2063,7 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
     }
     unsafe {
         ensure_atlas_hd(src as *mut Surface);
+        settle_scene(src as *mut Surface);
         let d = surf(this);
         let s = surf(src);
         let srect = clip_rect(sr, s.width, s.height);
@@ -1994,7 +2071,7 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
         let (x, y) = (x as i32, y as i32);
         let drect = (x, y, x + srect.2 - srect.0, y + srect.3 - srect.1);
         let key = if trans & DDBLTFAST_SRCCOLORKEY != 0 { s.src_key } else { None };
-        if s.width == 2560 && is_screen(d) {
+        if s.width == 2560 && is_screen(d) && !is_side(d) {
             // Often only the part around a moving deer is copied: count back to the view's edge.
             VIEW_X.store((srect.0 - x).rem_euclid(2560), std::sync::atomic::Ordering::Relaxed);
         }
@@ -2061,6 +2138,7 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
         return DD_OK;
     }
     damage((0, 0, surf(this).width as i32, surf(this).height as i32));
+    crate::sides::refresh();
     present(front);
     DD_OK
 }
@@ -2488,6 +2566,13 @@ fn over(v: u32, a: u32, b: u32) -> u32 {
 /// has one, else the upscaled (`base`) or the 8-bit pixel through the palette.
 #[allow(clippy::too_many_arguments)]
 unsafe fn compose_row(s: &Surface, hd: Option<&[u32]>, base: Option<&[u32]>, pal32: &[u32; 256], k: usize, y: usize, x0: usize, x1: usize, row: &mut [u32]) {
+    let fw = s.width as usize * k;
+    unsafe { compose_line(s, hd.map(|h| &h[y * fw..(y + 1) * fw]), base, pal32, k, y, x0, x1, row) }
+}
+
+/// The same with only this row of the HD layer.
+#[allow(clippy::too_many_arguments)]
+unsafe fn compose_line(s: &Surface, hrow: Option<&[u32]>, base: Option<&[u32]>, pal32: &[u32; 256], k: usize, y: usize, x0: usize, x1: usize, row: &mut [u32]) {
     static DBG: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("DH_HD_DEBUG").is_some());
     let fw = s.width as usize * k;
     let low = unsafe { core::slice::from_raw_parts(s.bits.add((y / k) * s.pitch as usize), s.width as usize) };
@@ -2495,14 +2580,13 @@ unsafe fn compose_row(s: &Surface, hd: Option<&[u32]>, base: Option<&[u32]>, pal
         Some(b) => b[y * fw + x] & 0xFF_FFFF,
         None => pal32[low[x / k] as usize],
     };
-    let Some(hd) = hd else {
+    let Some(hrow) = hrow else {
         for x in x0..x1 {
             row[x] = under(x);
         }
         return;
     };
     let dbg = *DBG;
-    let hrow = &hd[y * fw..(y + 1) * fw];
     for x in x0..x1 {
         let v = hrow[x];
         let a = v >> 24;

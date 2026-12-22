@@ -28,6 +28,8 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 static SEL: AtomicU32 = AtomicU32::new(0);
 /// NVIDIA RTX Video Super Resolution on the whole screen (see vsr.rs).
 static RTX: AtomicBool = AtomicBool::new(false);
+/// Hunts fill a wide screen with more scenery (sides.rs).
+static WIDE: AtomicBool = AtomicBool::new(true);
 /// Hold your breath with Shift (breath.rs).
 static BREATH: AtomicBool = AtomicBool::new(true);
 /// Texture pack chosen in the window; used at the next start.
@@ -57,6 +59,9 @@ pub fn load() {
         }
         if let Some(v) = l.strip_prefix("hold_breath=") {
             BREATH.store(v.trim() != "0", Ordering::Relaxed);
+        }
+        if let Some(v) = l.strip_prefix("wide_hunts=") {
+            WIDE.store(v.trim() != "0", Ordering::Relaxed);
         }
         if let Some(v) = l.strip_prefix("rtx_vsr=") {
             RTX.store(v.trim() == "1", Ordering::Relaxed);
@@ -90,12 +95,13 @@ fn save() {
     let _ = std::fs::write(
         ini(),
         format!(
-            "scroll_speed={}\nhold_breath={}\npack={}\nrtx_vsr={}\ndisplay={}\nwindow_size={w}x{h}\n",
+            "scroll_speed={}\nhold_breath={}\npack={}\nrtx_vsr={}\ndisplay={}\nwindow_size={w}x{h}\nwide_hunts={}\n",
             SCROLL_PCT.load(Ordering::Relaxed),
             BREATH.load(Ordering::Relaxed) as u8,
             pack,
             RTX.load(Ordering::Relaxed) as u8,
-            if FULL.load(Ordering::Relaxed) { "fullscreen" } else { "windowed" }
+            if FULL.load(Ordering::Relaxed) { "fullscreen" } else { "windowed" },
+            WIDE.load(Ordering::Relaxed) as u8
         ),
     );
 }
@@ -143,6 +149,12 @@ pub fn scale() -> usize {
     }
     // Not a whole step more for a few pixels.
     ((w - GW / 8) / GW + 1).clamp(2, 4) as usize
+}
+
+/// Whether hunts fill the sides of a wide picture. Never with the original art.
+pub fn wide_hunts() -> bool {
+    load_once();
+    WIDE.load(Ordering::Relaxed) && !shown_pack(&LOADED.lock().unwrap()).eq_ignore_ascii_case("Original")
 }
 
 /// Whether holding Shift holds the breath (steadies the aim).
@@ -205,6 +217,10 @@ unsafe extern "thiscall" fn edge_scroll(this: *mut u8) {
         let mut p = POINT { x: 0, y: 0 };
         if get_cursor(&mut p) == 0 {
             return;
+        }
+        // With scenery beside the view, the edges are those of the whole picture.
+        if let Some(x) = crate::input::wide_x() {
+            p.x = x;
         }
         let dx = if p.x < 0x19 {
             -(1i32 << (4 - p.x / 6))
@@ -274,6 +290,7 @@ enum Row {
     Breath,
     Display,
     Size,
+    Wide,
     Rtx,
     Pack,
     Doe,
@@ -283,13 +300,14 @@ enum Row {
     Close,
 }
 
-const LAYOUT: [Row; 15] = [
+const LAYOUT: [Row; 16] = [
     Row::Head("Controls"),
     Row::Scroll,
     Row::Breath,
     Row::Head("Video"),
     Row::Display,
     Row::Size,
+    Row::Wide,
     Row::Rtx,
     Row::Pack,
     Row::Head("Cheats"),
@@ -307,7 +325,7 @@ const PY: i32 = 3;
 const PW: i32 = 440;
 const PH: i32 = 474;
 const TOP: i32 = PY + 44;
-const ROW_H: i32 = 26;
+const ROW_H: i32 = 24;
 const HEAD_H: i32 = 22;
 /// The value column: "<" and ">" buttons around the value.
 const VAL_L: i32 = PX + PW - 190;
@@ -491,6 +509,9 @@ fn change(row: usize, dir: i32) {
             let n = names[step_in(&idx, i, dir, true)].clone();
             *PACK.lock().unwrap() = if n == "Original" { String::new() } else { n };
         }
+        Row::Wide => {
+            WIDE.fetch_xor(true, Ordering::Relaxed);
+        }
         Row::Rtx => {
             RTX.fetch_xor(true, Ordering::Relaxed);
         }
@@ -636,6 +657,11 @@ fn row_text(r: Row) -> (String, String, u32) {
             "Hold Shift while aiming to steady the sway, for up to 5 seconds.".into(),
             DIM,
         ),
+        Row::Wide => (
+            on_off(WIDE.load(Ordering::Relaxed)),
+            "In fullscreen, more of the scenery instead of black beside the hunt. Not with the Original art.".into(),
+            DIM,
+        ),
         Row::Rtx => {
             let (n, c) = rtx_status();
             (on_off(RTX.load(Ordering::Relaxed)), n, c)
@@ -726,6 +752,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
                 Row::Breath => "Hold breath (Shift)",
                 Row::Display => "Display",
                 Row::Size => "Window size",
+                Row::Wide => "Widescreen hunts",
                 Row::Rtx => "RTX Video Super Resolution",
                 Row::Pack => "Art pack",
                 Row::Doe => "Doe in heat",
