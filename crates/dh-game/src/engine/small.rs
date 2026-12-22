@@ -7240,6 +7240,8 @@ pub unsafe extern "thiscall" fn clear_records(this: *mut u8) {
             orig::thiscall3(0x0043_9cb2, rd(this, 0x48), sec, 0x0044_b388, 0);
             orig::thiscall3(0x0043_9cb2, rd(this, 0x48), sec, 0x0044_b380, 0);
         }
+        // Their coats too: a null entry deletes the whole section.
+        orig::thiscall3(0x0043_9d27, rd(this, 0x48), COATS.as_ptr() as u32, 0, 0);
     }
 }
 
@@ -10132,7 +10134,9 @@ pub unsafe extern "thiscall" fn draw_trophy_room(this: *mut u8) -> u32 {
             node = rd(node, 0);
             if !s.is_null() {
                 let draw: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(s, 0x84));
+                coat_hook(COAT_DRAW, core::ptr::null_mut(), s);
                 draw(s);
+                coat_hook(COAT_DRAW, core::ptr::null_mut(), core::ptr::null_mut());
             }
         }
         wr(this, 0x5c, -1i32);
@@ -10492,11 +10496,28 @@ pub static NO_PAUSE: core::sync::atomic::AtomicBool = core::sync::atomic::Atomic
 
 /// Not in the original: the mod gives deer different coats. `fn(what, deer, sprite)`:
 /// COAT_SPAWN a deer was made for a hunt, COAT_SPRITE it got a new sprite, COAT_DRAW this
-/// sprite is about to be drawn (null: it is done). See dh-ddraw's coats.rs.
+/// sprite is about to be drawn (null: it is done). For the trophy room: COAT_BAGGED asks
+/// for the name of a taken deer's coat (`sprite` is a zeroed `[u8; 32]` to put it in, left
+/// empty for the usual one), COAT_MOUNT says that `sprite` is the mount of a deer whose
+/// coat has the name at `deer` (a C string, empty for the usual one). See dh-ddraw's
+/// coats.rs.
 pub static COAT_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 pub const COAT_SPAWN: u32 = 0;
 pub const COAT_SPRITE: u32 = 1;
 pub const COAT_DRAW: u32 = 2;
+pub const COAT_BAGGED: u32 = 3;
+pub const COAT_MOUNT: u32 = 4;
+/// Where the coats of the deer in the trophy table are kept in the app profile: section
+/// Coats, one entry a trophy, named after its Time (so it stays with the trophy when the
+/// ranks shift, and trophies from before the coats have none).
+const COATS: &core::ffi::CStr = c"Coats";
+fn coat_entry(time: u32) -> [u8; 9] {
+    let mut e = [0u8; 9];
+    for (k, d) in e[..8].iter_mut().enumerate() {
+        *d = b"0123456789abcdef"[(time >> (28 - 4 * k) & 15) as usize];
+    }
+    e
+}
 unsafe fn coat_hook(what: u32, deer: *mut u8, sprite: *mut u8) {
     let hook = COAT_HOOK.load(core::sync::atomic::Ordering::Relaxed);
     if hook != 0 {
@@ -13046,6 +13067,10 @@ pub unsafe extern "thiscall" fn main_wndproc(this: *mut u8, _hwnd: u32, msg: u32
             }
             0x14 => return 1,
             0x1c if !this.is_null() => {
+                // Never paused, so nothing to resume either (it would blank the screen).
+                if w != 0 && state >= 4 && state != 0xf && NO_PAUSE.load(core::sync::atomic::Ordering::Relaxed) {
+                    return 0;
+                }
                 if w != 0 {
                     orig::thiscall1(0x0043_5daa, rd(this, 0x6c), 1);
                     let d: *mut u8 = rd(this, 0x80);
@@ -15242,6 +15267,15 @@ pub unsafe extern "thiscall" fn save_trophy_score(this: *mut u8) -> u32 {
                 write_int(sec, INFO, infos[j]);
             }
             wr(this, 0x5c, k as u32 + 1);
+            let mut coat = [0u8; 32];
+            coat_hook(COAT_BAGGED, rd(rd::<*const u8>(this, 0x44), 0x14), coat.as_mut_ptr());
+            // The last trophy fell off the table: its coat goes too (a null value deletes).
+            if times[4] != 0 && times[4] != time {
+                write_str(COATS.as_ptr() as u32, coat_entry(times[4]).as_ptr() as u32, 0);
+            }
+            if coat[0] != 0 {
+                write_str(COATS.as_ptr() as u32, coat_entry(time).as_ptr() as u32, coat.as_ptr() as u32);
+            }
             1
         } else {
             0
@@ -15318,6 +15352,10 @@ pub unsafe extern "thiscall" fn draw_trophy_entry(this: *mut u8, hdc: u32, mut s
         if let Some(fr) = frame {
             orig::thiscall1(0x0041_8130, spr, fr);
         }
+        let mut coat = 0u32;
+        orig::thiscall4(0x0043_c86b, app(), cs(&mut coat) as u32, COATS.as_ptr() as u32, coat_entry(time).as_ptr() as u32, 0);
+        coat_hook(COAT_MOUNT, coat as *mut u8, spr);
+        orig::thiscall0(0x0043_61d2, cs(&mut coat));
         orig::thiscall2(0x0041_7fe0, spr, x, y);
         orig::thiscall1(0x0041_6ec0, (rd::<*mut u8>(this, 0x44)).add(0xac), spr as u32);
         let format: unsafe extern "C" fn(*mut u8, u32, i32) = transmute(0x0043_15d6usize);

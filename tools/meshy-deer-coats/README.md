@@ -17,6 +17,7 @@ python sheet.py                      a contact sheet, to judge the coats
 python render_all.py orig gray red   285 pictures per coat; "orig" is the brown deer
 python place.py                      where each picture sits, from "orig" and the pack
 python build.py <pack>/DEER/coats gray red
+python mounts.py <pack>/CTRLS/coats  the trophy room's mounts, from the pack's CTRLS/hd
 ```
 
 `shots.py` has the angles and frames; `lib.py` has the camera. A coat takes about two

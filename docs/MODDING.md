@@ -129,7 +129,9 @@ DEER/
 Every deer of a hunt gets a coat when it appears and keeps it. `coats.txt` has a line per
 coat, `name = number`; the numbers are shares of the total, `brown` is the usual deer, and
 0 switches a coat off. Shots hit by the usual deer's outline, so keep the shape.
-**Coat** in the F10 menu goes through the coats. `tools/meshy-deer-coats` has the scripts
+The deer's mount in the trophy room keeps its coat: put `DEER1.png` to `DEER4.png` in that
+coat in `CTRLS/coats/<coat>/hd/`, next to the usual ones in `CTRLS/hd`. A coat without them
+gets the usual mount. **Coat** in the F10 menu goes through the coats. `tools/meshy-deer-coats` has the scripts
 that made the coats from a 3D model.
 
 ## 5. Full-screen pictures (`pictures/<FILE>/<ID>.png`)

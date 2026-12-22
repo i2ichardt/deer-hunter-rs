@@ -8,12 +8,15 @@
 //! are, and so do the hits: the game keeps testing shots against the usual sprite. A
 //! picture a coat lacks is drawn from the usual art.
 //!
+//! In the trophy room a deer's mount has its coat too: `<pack>/CTRLS/coats/<coat>/hd/`
+//! `DEER1.png` to `DEER4.png` (dh-game keeps the coat's name with the trophy).
+//!
 //! The game's own random numbers are not touched. DH_COAT=<coat> gives every deer that
 //! coat (for tests); the F10 menu changes the coat of a deer in the hunt.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::art::SpriteArt;
@@ -21,6 +24,8 @@ use crate::log;
 
 /// Number of the coat of the deer being drawn (0: the usual art).
 static CURRENT: AtomicU32 = AtomicU32::new(0);
+/// The sprite being drawn is a mount in the trophy room.
+static MOUNT: AtomicBool = AtomicBool::new(false);
 
 struct Coat {
     name: String,
@@ -35,6 +40,8 @@ struct State {
     deer: HashMap<usize, u32>,
     /// Deer sprite object -> coat number; a deer gets a new sprite with every animation.
     sprites: HashMap<usize, u32>,
+    /// Which of them are mounts in the trophy room.
+    mounts: HashSet<usize>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
@@ -106,20 +113,41 @@ fn random() -> f64 {
 unsafe fn hook(what: u32, deer: *mut u8, sprite: *mut u8) {
     use dh_game::engine::small as g;
     if what == g::COAT_DRAW {
-        let c = if sprite.is_null() {
-            0
-        } else {
-            STATE.lock().unwrap().as_ref().and_then(|s| s.sprites.get(&(sprite as usize)).copied()).unwrap_or(0)
+        let (c, mount) = match STATE.lock().unwrap().as_ref() {
+            Some(s) if !sprite.is_null() => {
+                let sprite = sprite as usize;
+                (s.sprites.get(&sprite).copied().unwrap_or(0), s.mounts.contains(&sprite))
+            }
+            _ => (0, false),
         };
         CURRENT.store(c, Ordering::Relaxed);
+        MOUNT.store(mount && !coats().is_empty(), Ordering::Relaxed);
         return;
     }
     let all = coats();
+    let mut st = STATE.lock().unwrap();
+    let st = st.get_or_insert_with(Default::default);
+    if what == g::COAT_MOUNT {
+        let name = if deer.is_null() { "".into() } else { unsafe { core::ffi::CStr::from_ptr(deer as *const _) }.to_string_lossy() };
+        // A coat this pack does not have: the usual mount.
+        let c = all.iter().position(|c| c.name.eq_ignore_ascii_case(&name)).unwrap_or(0);
+        // Always set: the sprite may sit where a deer's was before.
+        st.sprites.insert(sprite as usize, c as u32);
+        st.mounts.insert(sprite as usize);
+        return;
+    }
     if all.is_empty() || deer.is_null() {
         return;
     }
-    let mut st = STATE.lock().unwrap();
-    let st = st.get_or_insert_with(Default::default);
+    if what == g::COAT_BAGGED {
+        let c = st.deer.get(&(deer as usize)).copied().unwrap_or(0) as usize;
+        let name = all[c].name.as_bytes();
+        log::line(&format!("deer coats: trophy {deer:p} is {}", all[c].name));
+        if c != 0 && name.len() < 32 {
+            unsafe { core::ptr::copy_nonoverlapping(name.as_ptr(), sprite, name.len()) };
+        }
+        return;
+    }
     if what == g::COAT_SPAWN {
         let forced = std::env::var("DH_COAT").ok().and_then(|n| all.iter().position(|c| c.name.eq_ignore_ascii_case(&n)));
         let weights: Vec<f64> = all.iter().map(|c| c.weight).collect();
@@ -130,12 +158,36 @@ unsafe fn hook(what: u32, deer: *mut u8, sprite: *mut u8) {
         let c = st.deer.get(&(deer as usize)).copied().unwrap_or(0);
         if !sprite.is_null() {
             st.sprites.insert(sprite as usize, c);
+            st.mounts.remove(&(sprite as usize));
         }
     }
 }
 
 pub fn current() -> u32 {
     CURRENT.load(Ordering::Relaxed)
+}
+
+/// The mount being drawn, in its coat: its place in the CTRLS atlas and its HD pixels at k
+/// times the size. The trophy room draws from the atlas's own HD layer, which has room for
+/// one picture of each mount only, so each is put there just before it is drawn (the usual
+/// one too: another trophy may have left its coat there).
+pub fn mount_tile(w: u32, h: u32, x: u32, y: u32, k: usize) -> Option<((u32, u32, u32, u32), Vec<u32>)> {
+    if !MOUNT.load(Ordering::Relaxed) {
+        return None;
+    }
+    let (stem, name, rect) = crate::art::locate(w, h, x, y)?;
+    let dir = crate::art::pack_dir()?.join(&stem);
+    let usual = dir.join("hd").join(format!("{name}.png"));
+    let file = match coats().get(current() as usize).filter(|_| current() != 0) {
+        Some(c) => {
+            let f = dir.join("coats").join(&c.name).join("hd").join(format!("{name}.png"));
+            log::line(&format!("deer coats: mount {name} in {}{}", c.name, if f.is_file() { "" } else { " (no picture)" }));
+            if f.is_file() { f } else { usual }
+        }
+        None => usual,
+    };
+    let tile = crate::art::sprite_tile(&file, rect.2 as usize, rect.3 as usize, k, (0.0, 0.0)).ok()?;
+    Some((rect, tile))
 }
 
 /// The name of a deer's coat, for the F10 menu.
@@ -237,9 +289,12 @@ pub fn picture(w: u32, h: u32, x: u32, y: u32) -> Option<Arc<Picture>> {
     let c = current();
     let coat = coats().get(c as usize).filter(|_| c != 0)?;
     let (stem, name, rect) = crate::art::locate(w, h, x, y)?;
-    if stem != "DEER" {
+    let mount = stem == "CTRLS" && name.starts_with("DEER");
+    if stem != "DEER" && !mount {
         return None;
     }
+    // <pack>/DEER/coats/<coat>/hd, or the same in CTRLS.
+    let hd = if mount { crate::art::pack_dir()?.join(&stem).join("coats").join(&coat.name).join("hd") } else { coat.hd.clone() };
     let mut g = CACHE.lock().unwrap();
     let g = g.get_or_insert_with(Default::default);
     g.clock += 1;
@@ -249,7 +304,7 @@ pub fn picture(w: u32, h: u32, x: u32, y: u32) -> Option<Arc<Picture>> {
         e.used = clock;
         return e.pic.clone();
     }
-    let pic = crate::art::load_sprite(&coat.hd, &stem, &name, rect).map(|mut art| {
+    let pic = crate::art::load_sprite(&hd, &stem, &name, rect).map(|mut art| {
         // Its own timing: deer in different coats are seldom in step.
         if let Some(a) = Arc::get_mut(&mut art) {
             a.anim = format!("{}/{}", coat.name, a.anim);

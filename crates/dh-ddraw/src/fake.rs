@@ -1612,6 +1612,27 @@ unsafe fn ensure_atlas_hd(s: *mut Surface) {
     }
 }
 
+/// A mount in the trophy room: its coat goes into the atlas's HD layer first (coats.rs).
+unsafe fn dress_mount(s: *mut Surface, sr: (i32, i32, i32, i32)) {
+    let s = unsafe { &mut *s };
+    let k = scale();
+    let (w, h) = (s.width as usize * k, s.height as usize * k);
+    if !s.atlas {
+        return;
+    }
+    let Some((r, tile)) = crate::coats::mount_tile(s.width, s.height, ((sr.0 + sr.2) / 2).max(0) as u32, ((sr.1 + sr.3) / 2).max(0) as u32, k) else { return };
+    let _g = hd_lock();
+    let Some(hd) = s.hd.as_mut() else { return };
+    let (x, y, tw) = (r.0 as usize * k, r.1 as usize * k, r.2 as usize * k);
+    if x + tw > w || hd.len() < w * h {
+        return;
+    }
+    for (row, line) in tile.chunks_exact(tw).enumerate().take_while(|(row, _)| y + row < h) {
+        let at = (y + row) * w + x;
+        hd[at..at + tw].copy_from_slice(line);
+    }
+}
+
 /// A game-built picture that stays the same while it is drawn from: upscale it live.
 fn live_upscale(s: &mut Surface) {
     if s.atlas || s.content_hash == 0 || s.content_changes > 4 || !crate::live::enabled() {
@@ -1927,6 +1948,7 @@ unsafe extern "system" fn s_blt(this: P, dr: *const RECT, src: P, sr: *const REC
                 None
             };
             let srect = clip_rect(sr, s.width, s.height);
+            dress_mount(src as *mut Surface, srect);
             let clip: &[(i32, i32, i32, i32)] = if d.clipper.is_null() { &[] } else { &(*d.clipper).rects };
             // DDBLT_DDFX with DDBLTFX.dwDDFX & DDBLTFX_MIRRORLEFTRIGHT.
             let mirror = flags & 0x800 != 0 && !fx.is_null() && *fx.add(1) & 2 != 0;
@@ -1957,6 +1979,7 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
         let d = surf(this);
         let s = surf(src);
         let srect = clip_rect(sr, s.width, s.height);
+        dress_mount(src as *mut Surface, srect);
         let (x, y) = (x as i32, y as i32);
         let drect = (x, y, x + srect.2 - srect.0, y + srect.3 - srect.1);
         let key = if trans & DDBLTFAST_SRCCOLORKEY != 0 { s.src_key } else { None };

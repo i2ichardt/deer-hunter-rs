@@ -312,35 +312,13 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some((_, x, y, sw, sh, file, shift)) = jobs.get(i) else { break };
                 let (tw, th) = (sw * k, sh * k);
-                let (du, dv) = (shift.0 / *sw as f32, shift.1 / *sh as f32);
-                let (iw, ih, px) = match load_rgba(file) {
+                let tile = match sprite_tile(file, *sw, *sh, k, *shift) {
                     Ok(v) => v,
                     Err(e) => {
                         log::line(&format!("mods: {}: {e}", file.display()));
                         continue;
                     }
                 };
-                // Shrink big art with an area average first: one bilinear tap per pixel
-                // of a picture ten times larger skips most of it and makes jagged edges.
-                let (iw, ih, px) = if iw > tw * 2 || ih > th * 2 { (tw, th, area_resize(&px, iw, ih, tw, th)) } else { (iw, ih, px) };
-                let mut tile = vec![0u32; tw * th];
-                for ty in 0..th {
-                    for tx in 0..tw {
-                        let (u, v) = ((tx as f32 + 0.5) / tw as f32 - du, (ty as f32 + 0.5) / th as f32 - dv);
-                        let c = if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) { sample(&px, iw, ih, u, v) } else { [0; 4] };
-                        let a = match c[3] {
-                            0..=7 => 0,
-                            248..=255 => 0xFF,
-                            a => a as u32,
-                        };
-                        tile[ty * tw + tx] = if a == 0 {
-                            crate::fake::HD_CLEAR
-                        } else {
-                            a << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
-                        };
-                    }
-                }
-                drop(px);
                 let mut out = hd.lock().unwrap();
                 for ty in 0..th {
                     let ay = y * k + ty;
@@ -367,6 +345,35 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
         }
     }
     (n > 0).then_some(hd)
+}
+
+/// One HD picture as it goes into the atlas layer: k times the sprite's size, moved by
+/// `shift` sprite pixels, HD_CLEAR where it is see-through.
+pub fn sprite_tile(file: &std::path::Path, sw: usize, sh: usize, k: usize, shift: (f32, f32)) -> Result<Vec<u32>, String> {
+    let (tw, th) = (sw * k, sh * k);
+    let (du, dv) = (shift.0 / sw as f32, shift.1 / sh as f32);
+    let (iw, ih, px) = load_rgba(file).map_err(|e| e.to_string())?;
+    // Shrink big art with an area average first: one bilinear tap per pixel
+    // of a picture ten times larger skips most of it and makes jagged edges.
+    let (iw, ih, px) = if iw > tw * 2 || ih > th * 2 { (tw, th, area_resize(&px, iw, ih, tw, th)) } else { (iw, ih, px) };
+    let mut tile = vec![0u32; tw * th];
+    for ty in 0..th {
+        for tx in 0..tw {
+            let (u, v) = ((tx as f32 + 0.5) / tw as f32 - du, (ty as f32 + 0.5) / th as f32 - dv);
+            let c = if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) { sample(&px, iw, ih, u, v) } else { [0; 4] };
+            let a = match c[3] {
+                0..=7 => 0,
+                248..=255 => 0xFF,
+                a => a as u32,
+            };
+            tile[ty * tw + tx] = if a == 0 {
+                crate::fake::HD_CLEAR
+            } else {
+                a << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
+            };
+        }
+    }
+    Ok(tile)
 }
 
 /// Bump when what atlas_hd makes from the same art changes, so old caches are not used.
