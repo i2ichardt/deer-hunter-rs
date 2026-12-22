@@ -28,8 +28,13 @@ pub fn install() {
     small::SIDES_HOOK.store(step as fn() as usize, Ordering::Relaxed);
 }
 
+/// Zero outside a hunt or the range at once: the menus show no new flips to notice it by.
 pub fn width() -> i32 {
-    WIDTH.load(Ordering::Relaxed)
+    match WIDTH.load(Ordering::Relaxed) {
+        0 => 0,
+        w if matches!(small::app_state(), HUNT | RANGE) && crate::settings::wide_hunts() => w,
+        _ => 0,
+    }
 }
 
 /// Game pixels each side needs for a picture area `v` in a window `cw` wide.
@@ -38,9 +43,9 @@ fn needed(v: View, cw: i32) -> i32 {
     if v.w <= 0 { 0 } else { ((side * GW + v.w - 1) / v.w).min(GW) }
 }
 
-/// The game's state in a hunt and on the target range.
+/// The game's state (app field_18) in a hunt and on the target range.
 const HUNT: u32 = 8;
-const RANGE: u32 = 9;
+const RANGE: u32 = 10;
 
 /// Draws the sides again, or takes them away; before a new picture is shown.
 pub fn refresh() {

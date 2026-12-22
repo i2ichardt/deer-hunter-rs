@@ -197,7 +197,7 @@ fn resize(src: &[u32], sw: usize, sh: usize, vw: usize, vh: usize, r: (usize, us
 pub static SAVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// The picture area the last frame went to.
-static LAST: Mutex<Option<(View, i32, i32)>> = Mutex::new(None);
+static LAST: Mutex<Option<(View, i32, i32, i32)>> = Mutex::new(None);
 static OUT: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
 static WIDE: Mutex<Vec<u32>> = Mutex::new(Vec::new());
@@ -240,16 +240,17 @@ pub fn show(hwnd: HWND, frame: &[u32], fw: usize, fh: usize, parts: Option<&[(us
         return 0; // minimized
     }
     let whole = [(0, 0, fw, fh)];
-    let moved = LAST.lock().unwrap().replace((v, cw, ch)) != Some((v, cw, ch));
+    // A hunt with scenery beside the view: the sides and the view go out as one picture.
+    let side = crate::sides::pixels(v, cw);
+    let now = (v, cw, ch, side);
+    let moved = LAST.lock().unwrap().replace(now) != Some(now);
     let save = SAVE.swap(false, std::sync::atomic::Ordering::Relaxed);
     let mut copy = if save { vec![0u32; (cw * ch) as usize] } else { vec![] };
     let parts = parts.filter(|_| !moved && !save);
     let same = (v.w as usize, v.h as usize) == (fw, fh);
     let mut out = OUT.lock().unwrap();
     let mut drawn = 0;
-    // A hunt with scenery beside the view: the sides and the view go out as one picture.
-    let side = if parts.is_none() { crate::sides::pixels(v, cw) } else { 0 };
-    if side > 0 {
+    if side > 0 && parts.is_none() {
         let (vw, vh, side) = (v.w as usize, v.h as usize, side as usize);
         let tw = vw + 2 * side;
         let mut all = WIDE.lock().unwrap();

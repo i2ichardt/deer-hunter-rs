@@ -11158,13 +11158,20 @@ pub static SIDES_STALE: core::sync::atomic::AtomicBool = core::sync::atomic::Ato
 /// view is out of date (something moved only there, so the game showed no new picture).
 pub static SIDES_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
-/// The game's state (app field_18; 8 is a hunt), the size of the picture behind the view,
+/// The game's state: the app's field_18 (8 is a hunt, 10 the target range).
+pub fn app_state() -> u32 {
+    unsafe {
+        let app = *(0x0044_f6ecusize as *const *const u8);
+        if app.is_null() { 0 } else { rd(app, 0x18) }
+    }
+}
+
+/// The game's state, the size of the picture behind the view,
 /// whether it goes round sideways, and the view's rectangle. None before the first view.
 pub unsafe fn scene_view() -> Option<(u32, [i32; 2], bool, [i32; 4])> {
     unsafe {
         let this = VIEW_OWNER.load(core::sync::atomic::Ordering::Relaxed) as *const u8;
-        let app = *(0x0044_f6ecusize as *const *const u8);
-        if this.is_null() || app.is_null() {
+        if this.is_null() {
             return None;
         }
         let v: *const u8 = rd(this, 0x2f0);
@@ -11175,7 +11182,7 @@ pub unsafe fn scene_view() -> Option<(u32, [i32; 2], bool, [i32; 4])> {
         if img.is_null() || rc.is_null() || rd::<u32>(v, 8) == 0 {
             return None;
         }
-        Some((rd(app, 0x18), [rd(img, 0x14), rd(img, 0x18)], rd::<u32>(v, 0x5c) != 0, [*rc, *rc.add(1), *rc.add(2), *rc.add(3)]))
+        Some((app_state(), [rd(img, 0x14), rd(img, 0x18)], rd::<u32>(v, 0x5c) != 0, [*rc, *rc.add(1), *rc.add(2), *rc.add(3)]))
     }
 }
 
