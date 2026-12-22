@@ -470,7 +470,7 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(Some(0)).collect()
 }
 
-/// Draws the menu and the held deer's status line on the window DC (`k`: window scale).
+/// Draws the menu and the held deer's status line on the frame (`k` times the game's size).
 pub unsafe fn draw(dc: HDC, k: i32) {
     let st = STATE.lock().unwrap();
     let open = OPEN.load(Ordering::Relaxed);
@@ -546,9 +546,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
             };
             text(note, &r(PX + 10, PY + PH - 44, PW - 20, 40), if st.note.is_empty() { DIM } else { GOLD }, small, DT_CENTER | DT_WORDBREAK);
             // Our own pointer: the game's cursor does not move while the menu has the mouse.
-            let mut pt = POINT { x: 0, y: 0 };
-            windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt);
-            ScreenToClient(crate::fake::game_hwnd(), &mut pt);
+            let pt = crate::view::cursor_in_frame(k);
             let s = k.max(1);
             let pts = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)];
             let poly: Vec<POINT> = pts.iter().map(|&(x, y)| POINT { x: pt.x + x * s, y: pt.y + y * s }).collect();

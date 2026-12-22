@@ -10,7 +10,6 @@ use windows_sys::Win32::Graphics::Gdi::{
     BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HALFTONE, HDC, SetBrushOrgEx, SetStretchBltMode,
     StretchDIBits, WindowFromDC,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::GetClientRect;
 
 /// HD pictures by name, at k times: None when the pack has none.
 static CACHE: Mutex<Option<HashMap<String, Option<(usize, usize, std::sync::Arc<Vec<u32>>)>>>> = Mutex::new(None);
@@ -44,14 +43,9 @@ unsafe fn draw(hdc: u32, x: i32, y: i32, w: i32, h: i32, bits: *const u8, bmi: *
             }
         }
         let name = format!("{wu}x{hu}_{hash:016x}");
-        let k = crate::fake::scale().max(1);
-        // The window it goes to: the game's own scaled window, or another one (unscaled).
-        let hwnd = WindowFromDC(hdc as HDC);
-        let mut cr: RECT = core::mem::zeroed();
-        if !hwnd.is_null() {
-            GetClientRect(hwnd, &mut cr);
-        }
-        let scaled = k > 1 && cr.right >= 640 * k as i32;
+        let k = crate::fake::scale();
+        // The game's own window shows its screen enlarged; another one is as the game made it.
+        let scaled = WindowFromDC(hdc as HDC) == crate::fake::game_hwnd();
         let hk = if scaled { k } else { 2 };
         let entry = {
             let mut c = CACHE.lock().unwrap();
@@ -92,7 +86,8 @@ unsafe fn draw(hdc: u32, x: i32, y: i32, w: i32, h: i32, bits: *const u8, bmi: *
         info.bmiHeader.biBitCount = 32;
         info.bmiHeader.biCompression = BI_RGB;
         let (dx, dy, dw, dh) = if scaled {
-            (x * k as i32, y * k as i32, w * k as i32, hu as i32 * k as i32)
+            let r = crate::view::view().rect(&RECT { left: x, top: y, right: x + w, bottom: y + hu as i32 });
+            (r.left, r.top, r.right - r.left, r.bottom - r.top)
         } else {
             (x, y, w, hu as i32)
         };

@@ -13,6 +13,7 @@
 //!   DH_HOOKS=0            install no hooks (pure original game, still logged)
 //!   DH_SKIP=4044e0,...    leave these original functions in place
 //!   DH_FULLSCREEN=1       original exclusive fullscreen instead of a window
+//!   DH_FRAME_SCALE=4      compose the frame at 4 times 640x480, whatever the window size
 //!   DH_AUTOQUIT=20        close the game automatically after 20 seconds (for tests)
 //!
 //! Ctrl+Shift+F12 always kills the game.
@@ -29,7 +30,9 @@ mod live;
 mod name_box;
 mod settings;
 mod stats;
+mod view;
 mod vsr;
+mod window;
 mod log;
 mod deer_check;
 mod debug_menu;

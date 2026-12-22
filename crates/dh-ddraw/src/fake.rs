@@ -20,14 +20,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::{
-    CreateCompatibleBitmap, CreateCompatibleDC, CreateRectRgn, GetWindowRgnBox, SetWindowRgn, CreateDIBSection, DeleteDC, DeleteObject, SetStretchBltMode, StretchBlt, COLORONCOLOR, SRCCOPY, ExcludeClipRect, GetDC, MapWindowPoints, ReleaseDC, SelectObject, SetDIBColorTable,
-    SetDIBitsToDevice, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, RGBQUAD,
+    CreateCompatibleDC, CreateRectRgn, GetWindowRgnBox, SetWindowRgn, CreateDIBSection, DeleteDC, DeleteObject, GdiFlush, MapWindowPoints, SelectObject, SetDIBColorTable,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP, HDC, RGBQUAD,
 };
-use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AdjustWindowRectEx, EnumChildWindows, GetClassNameA, GetSystemMetrics, GetWindowRect, IsWindowVisible, SetWindowLongA, SetWindowPos, GWL_EXSTYLE, GWL_STYLE,
-    HWND_NOTOPMOST, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED, SWP_SHOWWINDOW, WS_CAPTION,
-    WS_EX_APPWINDOW, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_VISIBLE,
-};
+use windows_sys::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetClassNameA, GetWindowRect, IsWindowVisible};
 
 type P = *mut c_void;
 
@@ -681,8 +677,7 @@ unsafe extern "system" fn dd2_set_display_mode(_this: P, w: u32, h: u32, bpp: u3
         s.hwnd as HWND
     };
     if !hwnd.is_null() {
-        let k = scale() as i32;
-        unsafe { make_window(hwnd, w as i32 * k, h as i32 * k) };
+        unsafe { crate::window::setup(hwnd) };
     }
     DD_OK
 }
@@ -716,100 +711,6 @@ unsafe extern "system" fn dd_get_available_vidmem(_this: P, _caps: P, total: *mu
         }
     }
     DD_OK
-}
-
-/// Whether this run is fullscreen (the borderless kind from the F9 menu).
-pub fn started_fullscreen() -> bool {
-    static F: std::sync::LazyLock<bool> = std::sync::LazyLock::new(crate::settings::fullscreen);
-    *F
-}
-
-/// Fullscreen: a black window filling the screen behind the game's.
-static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-static ACTIVE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(2);
-
-unsafe fn make_backdrop() -> HWND {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExA, DefWindowProcA, RegisterClassA, WNDCLASSA, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP};
-    unsafe {
-        let mut wc: WNDCLASSA = core::mem::zeroed();
-        wc.lpfnWndProc = Some(DefWindowProcA);
-        wc.hbrBackground = windows_sys::Win32::Graphics::Gdi::GetStockObject(windows_sys::Win32::Graphics::Gdi::BLACK_BRUSH) as _;
-        wc.lpszClassName = b"DhBackdrop\0".as_ptr();
-        RegisterClassA(&wc);
-        CreateWindowExA(
-            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST,
-            b"DhBackdrop\0".as_ptr(),
-            b"\0".as_ptr(),
-            WS_POPUP,
-            0,
-            0,
-            GetSystemMetrics(SM_CXSCREEN),
-            GetSystemMetrics(SM_CYSCREEN),
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            core::ptr::null_mut(),
-            core::ptr::null(),
-        )
-    }
-}
-
-/// Fullscreen: while the game is the active app it sits on top (over the taskbar) with
-/// the black backdrop right under it; otherwise both step aside.
-fn fullscreen_zorder(hwnd: HWND) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE};
-    if !started_fullscreen() || hwnd.is_null() {
-        return;
-    }
-    unsafe {
-        let fg = GetForegroundWindow();
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(fg, &mut pid);
-        let active = (pid == windows_sys::Win32::System::Threading::GetCurrentProcessId()) as u8;
-        if ACTIVE.swap(active, std::sync::atomic::Ordering::Relaxed) == active {
-            return;
-        }
-        let b = BACKDROP.load(std::sync::atomic::Ordering::Relaxed) as HWND;
-        if active == 1 {
-            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            if !b.is_null() {
-                ShowWindow(b, SW_SHOWNOACTIVATE);
-                SetWindowPos(b, hwnd, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            }
-        } else {
-            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-            if !b.is_null() {
-                ShowWindow(b, SW_HIDE);
-            }
-        }
-    }
-}
-
-unsafe fn make_window(hwnd: HWND, w: i32, h: i32) {
-    unsafe {
-        if started_fullscreen() {
-            const WS_POPUP: u32 = 0x8000_0000;
-            SetWindowLongA(hwnd, GWL_STYLE, (WS_POPUP | WS_VISIBLE) as i32);
-            SetWindowLongA(hwnd, GWL_EXSTYLE, WS_EX_APPWINDOW as i32);
-            let x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
-            let y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
-            if BACKDROP.load(std::sync::atomic::Ordering::Relaxed) == 0 {
-                BACKDROP.store(make_backdrop() as usize, std::sync::atomic::Ordering::Relaxed);
-            }
-            SetWindowPos(hwnd, HWND_NOTOPMOST, x.max(0), y.max(0), w, h, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-            ACTIVE.store(2, std::sync::atomic::Ordering::Relaxed);
-            fullscreen_zorder(hwnd);
-            return;
-        }
-        let style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE;
-        SetWindowLongA(hwnd, GWL_STYLE, style as i32);
-        SetWindowLongA(hwnd, GWL_EXSTYLE, WS_EX_APPWINDOW as i32);
-        let mut r = RECT { left: 0, top: 0, right: w, bottom: h };
-        AdjustWindowRectEx(&mut r, style, 0, WS_EX_APPWINDOW);
-        let (ww, wh) = (r.right - r.left, r.bottom - r.top);
-        let x = (GetSystemMetrics(SM_CXSCREEN) - ww) / 2;
-        let y = (GetSystemMetrics(SM_CYSCREEN) - wh) / 2;
-        SetWindowPos(hwnd, HWND_NOTOPMOST, x.max(0), y.max(0), ww, wh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-    }
 }
 
 // ------------------------------------------------------------------ IDirectDrawPalette
@@ -1178,6 +1079,7 @@ unsafe fn copy_rect_clipped_(
     } else {
         None
     };
+    let map = if src_hd.is_some() { HdMap::new(k, hsr, dw, dh, src.width as usize, src.height as usize) } else { HdMap { k, cols: vec![], rows: vec![] } };
     let is_key = |p: u8| key.is_some_and(|(lo, hi)| p >= lo && p <= hi);
     // The sprite's mask colour (what the next copy treats as see-through): its corners.
     let lens_mask: Option<u8> = lens.as_ref().and_then(|(_, r)| {
@@ -1253,8 +1155,7 @@ unsafe fn copy_rect_clipped_(
                     continue;
                 }
                 if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
-                    hd_block(dh_buf, dst.width as usize, tx, ty, Some((b, src.width as usize, src.height as usize)),
-                        (x, y, dw, dh), hsr, old, dst_key, &pal, if src.atlas { 2 } else { 1 });
+                    hd_block(dh_buf, dst.width as usize, tx, ty, Some(b), &map, x, y, old, dst_key, &pal, if src.atlas { 2 } else { 1 });
                     // Solid HD art past the 8-bit outline (a weapon whose art is moved to
                     // its sight, or bigger than the old sprite) is drawn now, over the
                     // sprites recorded earlier: they must not be composed over it at
@@ -1284,8 +1185,7 @@ unsafe fn copy_rect_clipped_(
                 continue;
             }
             if let Some(dh_buf) = dst_hd.as_deref_mut() {
-                hd_block(dh_buf, dst.width as usize, tx, ty, src_hd.as_deref().map(|b| (b, src.width as usize, src.height as usize)),
-                    (x, y, dw, dh), hsr, old, dst_key, &pal, 0);
+                hd_block(dh_buf, dst.width as usize, tx, ty, src_hd.as_deref(), &map, x, y, old, dst_key, &pal, 0);
             }
         }
     }
@@ -1356,7 +1256,7 @@ static TEX_SRCS: Mutex<Vec<TexSrc>> = Mutex::new(Vec::new());
 
 fn register_tex_src(s: &Surface) {
     let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
-    if w * h < 64 * 64 || scale() == 1 {
+    if w * h < 64 * 64 {
         return;
     }
     let Some(hd) = s.hd.clone() else { return };
@@ -1374,7 +1274,7 @@ fn register_tex_src(s: &Surface) {
 /// (the toolbar and the options board are copied from their pictures this way too), not
 /// the screen and not sprite atlases.
 fn tex_match_target(s: &Surface) -> bool {
-    scale() > 1 && !s.atlas && !crate::art::is_atlas_size(s.width, s.height) && s.width * s.height >= 64 * 64 && !is_screen(s) && !TEX_SRCS.lock().unwrap().is_empty()
+    !s.atlas && !crate::art::is_atlas_size(s.width, s.height) && s.width * s.height >= 64 * 64 && !is_screen(s) && !TEX_SRCS.lock().unwrap().is_empty()
 }
 
 /// The game wrote bb (8-bit pixels) of `s` directly: where those pixels are a copy of a
@@ -1634,9 +1534,6 @@ impl Surface {
 /// The first time a surface is drawn from: if it is a sprite atlas with HD art in the
 /// mods folder, give it its HD layer.
 unsafe fn ensure_atlas_hd(s: *mut Surface) {
-    if scale() == 1 {
-        return;
-    }
     unsafe {
         if !(*s).hd_checked {
             (*s).hd_checked = true;
@@ -1685,7 +1582,7 @@ fn live_upscale(s: &mut Surface) {
 
 /// After the game wrote into a surface's memory or DC (Unlock, ReleaseDC).
 fn texture_check(s: *mut Surface) {
-    if scale() == 1 || is_screen(s) {
+    if is_screen(s) {
         return;
     }
     let s = unsafe { &mut *s };
@@ -1759,8 +1656,55 @@ fn screen_pal32() -> [u32; 256] {
     core::array::from_fn(|i| (q[i].rgbRed as u32) << 16 | (q[i].rgbGreen as u32) << 8 | q[i].rgbBlue as u32)
 }
 
+/// Where the HD pixels of a blit come from, worked out once per column and row.
+struct HdMap {
+    k: usize,
+    cols: Vec<HdStep>,
+    /// Offsets of whole rows.
+    rows: Vec<HdStep>,
+}
+struct HdStep {
+    /// The source pixel nearest to the middle.
+    near: usize,
+    /// The two source pixels that are mixed, and the second one's share (of 256).
+    a: usize,
+    b: usize,
+    w: u32,
+}
+
+impl HdMap {
+    /// A copy of `sr` (its sides swapped for a mirrored one) from a surface s_w x s_h to
+    /// a dw x dh rectangle.
+    fn new(k: usize, sr: (i32, i32, i32, i32), dw: i32, dh: i32, s_w: usize, s_h: usize) -> HdMap {
+        let shrink = (sr.2 - sr.0).abs() as i64 > dw as i64 * 3 / 2 || (sr.3 - sr.1).abs() as i64 > dh as i64 * 3 / 2;
+        let line = |s0: i32, s1: i32, d: i32, size: usize, stride: usize| -> Vec<HdStep> {
+            let (kk, d) = (k as i64, d as i64);
+            let (len, start) = ((s1 - s0) as i64, s0 as i64 * kk);
+            let last = (size * k) as i64 - 1;
+            // Stay inside this sprite's own rectangle: past it lies the next sprite.
+            let (lo, hi) = ((s0.min(s1) as i64 * kk).max(0), (s0.max(s1) as i64 * kk - 1).min(last));
+            let inside = |v: i64| v.clamp(lo, hi.max(lo)).clamp(0, last.max(0)) as usize * stride;
+            (0..d * kk)
+                .map(|i| {
+                    // f in half destination pixels.
+                    let at = |f: i64| inside((start * 2 + (i * 2 + f) * len / d) / 2);
+                    if shrink {
+                        // So far-away art doesn't sparkle.
+                        return HdStep { near: at(1), a: at(0), b: at(2), w: 128 };
+                    }
+                    // Position in 1/256 source pixels, pixel centres at +128.
+                    let p = start * 256 + (i * 256 + 128) * len / d - 128;
+                    let p0 = p.div_euclid(256);
+                    HdStep { near: at(1), a: inside(p0), b: inside(p0 + 1), w: p.rem_euclid(256) as u32 }
+                })
+                .collect()
+        };
+        HdMap { k, cols: line(sr.0, sr.2, dw, s_w, 1), rows: line(sr.1, sr.3, dh, s_h, s_w * k) }
+    }
+}
+
 /// Writes the k x k HD pixels behind the 8-bit pixel (tx, ty) that a blit just wrote.
-/// `pos` is the pixel's place in the blit (x, y of dw x dh); `sr` the source rectangle.
+/// (x, y) is the pixel's place in the blit; `map` says where its HD pixels come from.
 ///
 /// HD art is composited with its own per-pixel alpha ("over"), whatever the 8-bit
 /// sprite's outline says: the 8-bit pixel only decides whether the game wrote there.
@@ -1769,39 +1713,27 @@ fn screen_pal32() -> [u32; 256] {
 /// 2..0xFD partly see-through) over straight RGB.
 #[allow(clippy::too_many_arguments)]
 fn hd_block(
-    dst: &mut [u32], dst_w: usize, tx: i32, ty: i32, src: Option<(&[u32], usize, usize)>,
-    pos: (i32, i32, i32, i32), sr: (i32, i32, i32, i32), old: u8, dst_key: Option<(u8, u8)>, pal: &[u32; 256],
-    keyed: u8,
+    dst: &mut [u32], dst_w: usize, tx: i32, ty: i32, src: Option<&[u32]>, map: &HdMap, x: i32, y: i32, old: u8,
+    dst_key: Option<(u8, u8)>, pal: &[u32; 256], keyed: u8,
 ) {
-    let k = scale();
+    let k = map.k;
     let dwk = dst_w * k;
-    let (x, y, dw, dh) = pos;
-    let (sw, sh) = ((sr.2 - sr.0) as i64, (sr.3 - sr.1) as i64);
-    // Shrinking a sprite: average a few samples so far-away art doesn't sparkle.
-    let shrink = sw.abs() > dw as i64 * 3 / 2 || sh.abs() > dh as i64 * 3 / 2;
+    let Some(sbuf) = src else {
+        if keyed == 0 {
+            for j in 0..k {
+                let row = (ty as usize * k + j) * dwk + tx as usize * k;
+                dst[row..row + k].fill(0);
+            }
+        }
+        return;
+    };
+    let cols = &map.cols[x as usize * k..(x as usize + 1) * k];
     for j in 0..k {
         let row = (ty as usize * k + j) * dwk + tx as usize * k;
-        for i in 0..k {
+        let r = &map.rows[y as usize * k + j];
+        for (i, c) in cols.iter().enumerate() {
             let di = row + i;
-            let Some((sbuf, s_w, s_h)) = src else {
-                if keyed == 0 {
-                    dst[di] = 0;
-                }
-                continue;
-            };
-            let (wk, hk) = ((s_w * k) as i64, (s_h * k) as i64);
-            let at = |fx: i64, fy: i64| {
-                // fx, fy in 1/2 destination-subpixel steps
-                let hx = (sr.0 as i64 * k as i64 * 2 + (x as i64 * k as i64 * 2 + i as i64 * 2 + fx) * sw / dw as i64) / 2;
-                let hy = (sr.1 as i64 * k as i64 * 2 + (y as i64 * k as i64 * 2 + j as i64 * 2 + fy) * sh / dh as i64) / 2;
-                // Stay inside this sprite's own rectangle: past it lies the next sprite.
-                let (lx, rx) = ((sr.0.min(sr.2) as i64 * k as i64).max(0), (sr.0.max(sr.2) as i64 * k as i64 - 1).min(wk - 1));
-                let (ly, ry) = ((sr.1.min(sr.3) as i64 * k as i64).max(0), (sr.1.max(sr.3) as i64 * k as i64 - 1).min(hk - 1));
-                let hy = hy.clamp(ly, ry.max(ly)).clamp(0, hk - 1);
-                let hx = hx.clamp(lx, rx.max(lx)).clamp(0, wk - 1);
-                sbuf[hy as usize * s_w * k + hx as usize]
-            };
-            let v = at(1, 1);
+            let v = sbuf[r.near + c.near];
             if v == 0 {
                 // No HD art here: the 8-bit pixel shows (or, keyed, nothing was drawn).
                 if keyed == 0 {
@@ -1814,35 +1746,21 @@ fn hd_block(
             if keyed != 0 && (v == HD_CLEAR || (keyed == 1 && v >> 24 == 0xFF)) {
                 continue;
             }
-            // Source colour and alpha, averaged when shrinking.
-            let (mut sa, mut sr_, mut sg, mut sb) = (0u32, 0u32, 0u32, 0u32);
-            // Shrinking: average 4 samples. Enlarging: bilinear, so close-up art is
-            // smooth instead of blocky.
-            let mut taps: [(u32, u32); 4] = [(0, 0); 4];
-            if shrink {
-                for (t, &(fx, fy)) in [(0, 0), (2, 0), (0, 2), (2, 2)].iter().enumerate() {
-                    taps[t] = (at(fx, fy), 64);
-                }
-            } else {
-                let (lx, rx) = ((sr.0.min(sr.2) as i64 * k as i64).max(0), (sr.0.max(sr.2) as i64 * k as i64 - 1).min(wk - 1));
-                let (ly, ry) = ((sr.1.min(sr.3) as i64 * k as i64).max(0), (sr.1.max(sr.3) as i64 * k as i64 - 1).min(hk - 1));
-                // Position in 1/256 source pixels, pixel centres at +128.
-                let px = sr.0 as i64 * k as i64 * 256 + ((x as i64 * k as i64 + i as i64) * 256 + 128) * sw / dw as i64 - 128;
-                let py = sr.1 as i64 * k as i64 * 256 + ((y as i64 * k as i64 + j as i64) * 256 + 128) * sh / dh as i64 - 128;
-                let (x0, y0) = (px.div_euclid(256), py.div_euclid(256));
-                let (wx, wy) = (px.rem_euclid(256) as u32, py.rem_euclid(256) as u32);
-                let get = |xx: i64, yy: i64| {
-                    let xx = xx.clamp(lx, rx.max(lx)).clamp(0, wk - 1);
-                    let yy = yy.clamp(ly, ry.max(ly)).clamp(0, hk - 1);
-                    sbuf[yy as usize * s_w * k + xx as usize]
-                };
-                taps = [
-                    (get(x0, y0), (256 - wx) * (256 - wy) / 256),
-                    (get(x0 + 1, y0), wx * (256 - wy) / 256),
-                    (get(x0, y0 + 1), (256 - wx) * wy / 256),
-                    (get(x0 + 1, y0 + 1), wx * wy / 256),
-                ];
+            let solid = if keyed != 0 { 0xFE00_0000 } else { 0xFF00_0000 };
+            // One source pixel, opaque (most of the scenery): it is the result.
+            if c.w | r.w == 0 && v >> 24 >= 0xFE {
+                dst[di] = solid | v & 0xFF_FFFF;
+                continue;
             }
+            // Source colour and alpha: bilinear when enlarging, so close-up art is smooth
+            // instead of blocky; the average of 4 samples when shrinking.
+            let (mut sa, mut sr_, mut sg, mut sb) = (0u32, 0u32, 0u32, 0u32);
+            let taps = [
+                (sbuf[r.a + c.a], (256 - c.w) * (256 - r.w) / 256),
+                (sbuf[r.a + c.b], c.w * (256 - r.w) / 256),
+                (sbuf[r.b + c.a], (256 - c.w) * r.w / 256),
+                (sbuf[r.b + c.b], c.w * r.w / 256),
+            ];
             let mut wsum = 0u32;
             for &(p, w) in &taps {
                 // Nearly clear pixels are dropped: faint keying leftovers otherwise
@@ -1895,7 +1813,7 @@ fn hd_block(
             };
             let c = (mix(sr_, ur) << 16) | (mix(sg, ug) << 8) | mix(sb, ub);
             dst[di] = if oa >= 0xFE {
-                (if keyed != 0 { 0xFE00_0000 } else { 0xFF00_0000 }) | c
+                solid | c
             } else if oa < 2 {
                 HD_CLEAR
             } else {
@@ -2293,7 +2211,7 @@ static MENU: Mutex<MenuFrame> = Mutex::new(MenuFrame { valid: false, damage: Vec
 /// Whether the menu is kept and drawn in parts now. Not with the original art, whose
 /// menus stay as they were.
 pub fn menu_kept() -> bool {
-    static PACK: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| scale() > 1 && crate::art::pack_dir().is_some());
+    static PACK: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| crate::art::pack_dir().is_some());
     *PACK && dh_game::engine::small::screen_state().0 == 4
 }
 
@@ -2351,12 +2269,19 @@ pub fn menu_step(idle: bool) -> bool {
     SCREEN.lock().unwrap().dirty
 }
 
-/// Windows asks for the window to be painted: the menu's picture goes out whole again.
-pub fn menu_uncovered() {
-    if menu_kept() {
+/// The window lost its picture (Windows asks for it to be painted): it goes out whole again.
+pub fn uncovered() {
+    if SCREEN.lock().unwrap().front != 0 {
         MENU.lock().unwrap().push = true;
         mark_dirty(false);
     }
+}
+
+/// The window has a new size: the picture is shown at once, in time with its edges.
+pub fn resized() {
+    uncovered();
+    let f = SCREEN.lock().unwrap().front;
+    present(f as *mut Surface);
 }
 
 /// Composes and shows what changed in the menu.
@@ -2427,32 +2352,21 @@ unsafe fn present_menu(s: &Surface, hwnd: HWND, pal32: &[u32; 256], k: usize) {
         MENU.lock().unwrap().push = true;
     }
     if !out.is_empty() {
-        unsafe {
-            let dc = GetDC(hwnd);
-            let blit = |d: HDC, r: (usize, usize, usize, usize)| {
-                let mut bmi: BITMAPINFOHEADER = core::mem::zeroed();
-                bmi.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
-                bmi.biWidth = fw as i32;
-                bmi.biHeight = -((r.3 - r.1) as i32);
-                bmi.biPlanes = 1;
-                bmi.biBitCount = 32;
-                bmi.biCompression = BI_RGB;
-                // The rows of the part only, as a picture of their own.
-                SetDIBitsToDevice(d, r.0 as i32, r.1 as i32, (r.2 - r.0) as u32, (r.3 - r.1) as u32, r.0 as i32, 0, 0, (r.3 - r.1) as u32,
-                    frame[r.1 * fw..].as_ptr() as *const c_void, &bmi as *const BITMAPINFOHEADER as *const _, DIB_RGB_COLORS);
-            };
-            if overlay {
-                with_overlay(dc, fw as i32, fh as i32, |d| blit(d, out[0]), k as i32);
-            } else {
-                out.iter().for_each(|r| blit(dc, *r));
-            }
-            ReleaseDC(hwnd, dc);
-        }
-        crate::stats::frame(out.iter().map(|r| (r.2 - r.0) * (r.3 - r.1)).sum());
+        let parts = if all || overlay { None } else { Some(&out[..]) };
+        crate::stats::frame(show_frame(hwnd, &frame, fw, fh, k, parts));
     }
-    if is_main_thread() {
-        fullscreen_zorder(hwnd);
+}
+
+/// Puts the frame on the window, with the mod's own menus over it if one is showing.
+fn show_frame(hwnd: HWND, frame: &[u32], fw: usize, fh: usize, k: usize, parts: Option<&[(usize, usize, usize, usize)]>) -> usize {
+    if !crate::settings::overlay_open() && !crate::debug_menu::visible() {
+        return crate::view::show(hwnd, frame, fw, fh, parts);
     }
+    let menus = |dc: HDC| unsafe {
+        crate::debug_menu::draw(dc, k as i32);
+        crate::settings::draw(dc, k as i32);
+    };
+    crate::view::drawn_over(frame, fw, fh, menus, |px| crate::view::show(hwnd, px, fw, fh, None))
 }
 
 /// `v` with alpha `a` (0..255) over `b`.
@@ -2532,9 +2446,12 @@ pub fn tick() {
     if f != 0 && std::fs::remove_file("dh_snap.req").is_ok() {
         let _ = snapshot(f as *const Surface, "dh_snap.bmp");
     }
-    // `dh_frame.req`: the last composed (scaled) frame as dh_frame.bmp.
+    // `dh_frame.req`: the last composed (scaled) frame as dh_frame.bmp, and the next picture
+    // on the window, black edges and mod menus included, as dh_window.bmp.
     if std::fs::remove_file("dh_frame.req").is_ok() {
         let _ = frame_snapshot("dh_frame.bmp");
+        crate::view::SAVE.store(true, std::sync::atomic::Ordering::Relaxed);
+        uncovered();
     }
 }
 
@@ -2552,6 +2469,10 @@ fn frame_snapshot(path: &str) -> std::io::Result<()> {
     if frame.len() < w * h {
         return Ok(());
     }
+    write_bmp(path, w, h, &frame[..w * h])
+}
+
+pub fn write_bmp(path: &str, w: usize, h: usize, px: &[u32]) -> std::io::Result<()> {
     let mut b = Vec::with_capacity(54 + w * h * 4);
     b.extend_from_slice(b"BM");
     b.extend_from_slice(&((54 + w * h * 4) as u32).to_le_bytes());
@@ -2565,7 +2486,7 @@ fn frame_snapshot(path: &str) -> std::io::Result<()> {
     for v in [0u32, (w * h * 4) as u32, 0, 0, 0, 0] {
         b.extend_from_slice(&v.to_le_bytes());
     }
-    for v in &frame[..w * h] {
+    for v in px {
         b.extend_from_slice(&v.to_le_bytes());
     }
     std::fs::write(path, b)
@@ -2599,55 +2520,6 @@ fn snapshot(src: *const Surface, path: &str) -> std::io::Result<()> {
         b.resize(b.len() + (row - w), 0);
     }
     std::fs::write(path, b)
-}
-
-/// Most of the game's child windows (buttons, dialogs) are drawn by the game into its
-/// surfaces, so the frame must cover them. Standard Windows controls, such as the
-/// hunter name Edit box, paint themselves; leave their area out or the frame hides them.
-unsafe fn exclude_native_controls(hwnd: HWND, dc: HDC) {
-    unsafe extern "system" fn each(child: HWND, l: isize) -> i32 {
-        unsafe {
-            let (main, dc) = *(l as *const (HWND, HDC));
-            let mut name = [0u8; 32];
-            let n = GetClassNameA(child, name.as_mut_ptr(), name.len() as i32) as usize;
-            let class = &name[..n];
-            let native = [&b"Edit"[..], b"ComboBox", b"ListBox", b"RichEdit20A"]
-                .iter()
-                .any(|c| class.eq_ignore_ascii_case(c));
-            if native && IsWindowVisible(child) != 0 {
-                let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
-                GetWindowRect(child, &mut r);
-                MapWindowPoints(core::ptr::null_mut(), main, &mut r as *mut RECT as *mut POINT, 2);
-                ExcludeClipRect(dc, r.left, r.top, r.right, r.bottom);
-            }
-        }
-        1
-    }
-    let ctx = (hwnd, dc);
-    unsafe { EnumChildWindows(hwnd, Some(each), &ctx as *const _ as isize) };
-}
-
-/// Draws the frame with `draw`, then the F9 overlay over it. With the overlay showing,
-/// both go to an off-screen bitmap first and reach the window in one copy, so the
-/// window never shows the frame without the overlay (it flickered).
-unsafe fn with_overlay(dc: HDC, w: i32, h: i32, draw: impl FnOnce(HDC), k: i32) {
-    use windows_sys::Win32::Graphics::Gdi::{BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, SelectObject, SRCCOPY};
-    unsafe {
-        if !crate::settings::overlay_open() && !crate::debug_menu::visible() {
-            draw(dc);
-            return;
-        }
-        let mem = CreateCompatibleDC(dc);
-        let bmp = CreateCompatibleBitmap(dc, w, h);
-        let old = SelectObject(mem, bmp as _);
-        draw(mem);
-        crate::debug_menu::draw(mem, k);
-        crate::settings::draw(mem, k);
-        BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, old);
-        DeleteObject(bmp as _);
-        DeleteDC(mem);
-    }
 }
 
 /// Draws the recorded sprites over the frame at full resolution: each one's own PNG,
@@ -2792,35 +2664,11 @@ fn present(src: *mut Surface) {
     if hwnd.is_null() {
         return;
     }
-    #[repr(C)]
-    struct Bmi {
-        h: BITMAPINFOHEADER,
-        c: [RGBQUAD; 256],
-    }
     let k = scale();
     unsafe {
         let s = &*src;
         let pal = if front.is_null() { s.palette as *const Palette } else { (*front).palette as *const Palette };
         let quads = palette_rgbquads(pal);
-        if k == 1 {
-            let mut bmi: Bmi = core::mem::zeroed();
-            bmi.c = quads;
-            bmi.h.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
-            bmi.h.biWidth = s.pitch as i32;
-            bmi.h.biHeight = -(s.height as i32);
-            bmi.h.biPlanes = 1;
-            bmi.h.biBitCount = 8;
-            bmi.h.biCompression = BI_RGB;
-            bmi.h.biClrUsed = 256;
-            let dc = GetDC(hwnd);
-            exclude_native_controls(hwnd, dc);
-            with_overlay(dc, s.width as i32, s.height as i32, |d| {
-                SetDIBitsToDevice(d, 0, 0, s.width, s.height, 0, 0, 0, s.height, s.bits as *const c_void,
-                    &bmi as *const Bmi as *const _, DIB_RGB_COLORS);
-            }, 1);
-            ReleaseDC(hwnd, dc);
-            return;
-        }
         // Scaled: compose a 32-bit frame k times the size. Each pixel is the HD layer's
         // colour where it has one, else the 8-bit pixel through the palette.
         let pal32: [u32; 256] = core::array::from_fn(|i| {
@@ -2830,10 +2678,13 @@ fn present(src: *mut Surface) {
         let (fw, fh) = (s.width as usize * k, s.height as usize * k);
         if menu_kept() && s.recs.is_empty() && s.ghosts.is_empty() {
             present_menu(s, hwnd, &pal32, k);
+            crate::window::zorder(hwnd);
             return;
         }
+        if is_main_thread() {
+            read_controls(hwnd);
+        }
         MENU.lock().unwrap().valid = false;
-        crate::stats::frame(fw * fh);
         let mut frame = FRAME.lock().unwrap();
         frame.resize(fw * fh, 0);
         let mut base_buf = BASE.lock().unwrap();
@@ -2846,30 +2697,11 @@ fn present(src: *mut Surface) {
         if std::env::var_os("DH_NO_RECS").is_none() {
             draw_recs(s, &mut frame, fw, fh, k, &pal32);
         }
-        let mut bmi: BITMAPINFOHEADER = core::mem::zeroed();
-        bmi.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
-        bmi.biWidth = fw as i32;
-        bmi.biHeight = -(fh as i32);
-        bmi.biPlanes = 1;
-        bmi.biBitCount = 32;
-        bmi.biCompression = BI_RGB;
-        let dc = GetDC(hwnd);
-        with_overlay(dc, fw as i32, fh as i32, |d| {
-            SetDIBitsToDevice(d, 0, 0, fw as u32, fh as u32, 0, 0, 0, fh as u32, frame.as_ptr() as *const c_void,
-                &bmi as *const BITMAPINFOHEADER as *const _, DIB_RGB_COLORS);
-            if is_main_thread() {
-                draw_native_controls_scaled(hwnd, d, k as i32);
-            } else {
-                // Another thread can't ask the control to paint (it would wait for the
-                // main thread): show its last picture, or the name box flashes out.
-                draw_cached_controls(d, k as i32);
-            }
-        }, k as i32);
-        ReleaseDC(hwnd, dc);
-        if is_main_thread() {
-            fullscreen_zorder(hwnd);
-        }
+        drop(_hd_guard);
+        lay_control(&mut frame, fw, fh, k);
+        crate::stats::frame(show_frame(hwnd, &frame, fw, fh, k, None));
     }
+    crate::window::zorder(hwnd);
 }
 
 /// RTX Video Super Resolution: the 640x480 frame goes to the GPU, which scales it k
@@ -2904,63 +2736,60 @@ static SMALL: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 static BASE: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 static FRAME: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
-fn is_main_thread() -> bool {
+pub fn is_main_thread() -> bool {
     let me = unsafe { windows_sys::Win32::System::Threading::GetCurrentThreadId() };
     me == crate::input::MAIN_TID.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// Redraws the standard controls (the name box) in a scaled window. Main thread only.
+/// Brings the picture of the standard controls (the name box) up to date. Main thread only.
 pub fn overlay_controls() {
-    let k = scale() as i32;
     let hwnd = game_hwnd();
-    if k == 1 || hwnd.is_null() || !is_main_thread() {
+    // With a texture pack the name box is part of the menu's picture (menu_step).
+    if hwnd.is_null() || !is_main_thread() || menu_kept() {
         return;
     }
-    if menu_kept() {
-        return; // part of the menu's picture (menu_step)
-    }
     let _time = crate::stats::timer();
-    unsafe {
-        let dc = GetDC(hwnd);
-        draw_native_controls_scaled(hwnd, dc, k);
-        ReleaseDC(hwnd, dc);
+    if unsafe { read_controls(hwnd) } {
+        mark_dirty(false);
     }
 }
 
-/// The display scale (DH_SCALE, 1 to 4): the window shows the game's 640x480 picture
-/// this many times larger, with HD art where a mod provides it.
+/// How many times the game's 640x480 the frame is composed at, with HD art where a mod
+/// provides it (2 to 4). The window can have any size: view.rs resizes the frame to it.
 pub fn scale() -> usize {
-    static S: std::sync::LazyLock<usize> = std::sync::LazyLock::new(|| {
-        // DH_SCALE (run.ps1 -Scale) wins; else the F9 menu's video settings.
-        std::env::var("DH_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or_else(crate::settings::scale).clamp(1, 4)
-    });
+    static S: std::sync::LazyLock<usize> = std::sync::LazyLock::new(crate::settings::scale);
     *S
 }
 
-/// The name box as last painted: (left, top, width, height in game pixels, bitmap).
-static CONTROL_PIC: Mutex<Option<(i32, i32, i32, i32, isize)>> = Mutex::new(None);
+/// The name box as it last painted itself, in game pixels (0x00RRGGBB).
+#[derive(PartialEq)]
+struct ControlPic {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    px: Vec<u32>,
+}
+static CONTROL_PIC: Mutex<Option<ControlPic>> = Mutex::new(None);
 
-unsafe fn draw_cached_controls(dc: HDC, k: i32) {
-    unsafe {
-        let Some((l, t, w, h, bm)) = *CONTROL_PIC.lock().unwrap() else { return };
-        // Only while a name box is showing.
-        if !CONTROL_SHOWN.load(std::sync::atomic::Ordering::Relaxed) {
-            return;
+/// Lays the name box over the frame, enlarged.
+fn lay_control(frame: &mut [u32], fw: usize, fh: usize, k: usize) {
+    let g = CONTROL_PIC.lock().unwrap();
+    let Some(c) = g.as_ref() else { return };
+    let (l, t) = (c.x.max(0) as usize * k, c.y.max(0) as usize * k);
+    let (r, b) = ((c.x + c.w).max(0) as usize * k, (c.y + c.h).max(0) as usize * k);
+    for y in t..b.min(fh) {
+        let row = (y / k) as i32 - c.y;
+        for x in l..r.min(fw) {
+            frame[y * fw + x] = c.px[(row * c.w + (x / k) as i32 - c.x) as usize];
         }
-        let mem = CreateCompatibleDC(dc);
-        let old = SelectObject(mem, bm as _);
-        SetStretchBltMode(dc, COLORONCOLOR);
-        StretchBlt(dc, l * k, t * k, w * k, h * k, mem, 0, 0, w, h, SRCCOPY);
-        SelectObject(mem, old);
-        DeleteDC(mem);
     }
 }
-static CONTROL_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Gives the real, unscaled Edit control an empty window region, once.
+/// Gives the real, unscaled Edit control an empty window region, once: its enlarged copy
+/// is shown instead.
 pub unsafe fn hide_control(child: HWND) {
     unsafe {
-        // Hide the real, unscaled control; we show its enlarged copy instead.
         let mut rg = [0u8; 64];
         if GetWindowRgnBox(child, rg.as_mut_ptr() as *mut RECT) == 0 {
             // No redraw (last argument 0): redrawing made the game repaint the options board
@@ -2977,13 +2806,13 @@ pub unsafe fn hide_control(child: HWND) {
     }
 }
 
-/// In a scaled window the game's real child windows stay at their unscaled positions
-/// (input is remapped, see input.rs). Standard controls paint themselves there, so we
-/// copy their picture, enlarged, to where they appear on screen.
-unsafe fn draw_native_controls_scaled(hwnd: HWND, dc: HDC, k: i32) {
+/// The game's real child windows stay at their unscaled positions (input is remapped, see
+/// input.rs). Standard controls paint themselves there, so their picture is read here and
+/// laid over the frame. True if it changed. Main thread only.
+unsafe fn read_controls(hwnd: HWND) -> bool {
     unsafe extern "system" fn each(child: HWND, l: isize) -> i32 {
         unsafe {
-            let (main, dc, k) = *(l as *const (HWND, HDC, i32));
+            let (main, pic) = &mut *(l as *mut (HWND, Option<ControlPic>));
             let mut name = [0u8; 32];
             let n = GetClassNameA(child, name.as_mut_ptr(), name.len() as i32) as usize;
             if !name[..n].eq_ignore_ascii_case(b"Edit") || IsWindowVisible(child) == 0 {
@@ -2991,30 +2820,42 @@ unsafe fn draw_native_controls_scaled(hwnd: HWND, dc: HDC, k: i32) {
             }
             let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
             GetWindowRect(child, &mut r);
-            MapWindowPoints(core::ptr::null_mut(), main, &mut r as *mut RECT as *mut POINT, 2);
+            MapWindowPoints(core::ptr::null_mut(), *main, &mut r as *mut RECT as *mut POINT, 2);
             let (w, h) = (r.right - r.left, r.bottom - r.top);
+            if w <= 0 || h <= 0 {
+                return 1;
+            }
             crate::stats::name_box();
-            CONTROL_SHOWN.store(true, std::sync::atomic::Ordering::Relaxed);
             hide_control(child);
-            let mem = CreateCompatibleDC(dc);
-            let bm = CreateCompatibleBitmap(dc, w, h);
-            let old = SelectObject(mem, bm);
-            // WM_PRINT: the control paints itself into our DC (its window region is empty).
-            windows_sys::Win32::UI::WindowsAndMessaging::SendMessageA(child, 0x317, mem as usize, 0x2 | 0x4 | 0x8);
-            SetStretchBltMode(dc, COLORONCOLOR);
-            StretchBlt(dc, r.left * k, r.top * k, w * k, h * k, mem, 0, 0, w, h, SRCCOPY);
-            SelectObject(mem, old);
-            // Keep the picture for frames shown from other threads.
-            if let Some((.., prev)) = CONTROL_PIC.lock().unwrap().replace((r.left, r.top, w, h, bm as isize)) {
-                DeleteObject(prev as _);
+            let mut bi: BITMAPINFO = core::mem::zeroed();
+            bi.bmiHeader.biSize = core::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            bi.bmiHeader.biWidth = w;
+            bi.bmiHeader.biHeight = -h;
+            bi.bmiHeader.biPlanes = 1;
+            bi.bmiHeader.biBitCount = 32;
+            let mem = CreateCompatibleDC(core::ptr::null_mut());
+            let mut bits: *mut c_void = core::ptr::null_mut();
+            let bm = CreateDIBSection(mem, &bi, DIB_RGB_COLORS, &mut bits, core::ptr::null_mut(), 0);
+            if !bits.is_null() {
+                let old = SelectObject(mem, bm as _);
+                // WM_PRINT: the control paints itself into our DC (its window region is empty).
+                windows_sys::Win32::UI::WindowsAndMessaging::SendMessageA(child, 0x317, mem as usize, 0x2 | 0x4 | 0x8);
+                GdiFlush();
+                let px = core::slice::from_raw_parts(bits as *const u32, (w * h) as usize).iter().map(|v| v & 0xFF_FFFF).collect();
+                *pic = Some(ControlPic { x: r.left, y: r.top, w, h, px });
+                SelectObject(mem, old);
+                DeleteObject(bm as _);
             }
             DeleteDC(mem);
         }
         1
     }
-    let ctx = (hwnd, dc, k);
-    CONTROL_SHOWN.store(false, std::sync::atomic::Ordering::Relaxed);
-    unsafe { EnumChildWindows(hwnd, Some(each), &ctx as *const _ as isize) };
+    let mut found: (HWND, Option<ControlPic>) = (hwnd, None);
+    unsafe { EnumChildWindows(hwnd, Some(each), &mut found as *mut _ as isize) };
+    let mut last = CONTROL_PIC.lock().unwrap();
+    let changed = *last != found.1;
+    *last = found.1;
+    changed
 }
 
 // ------------------------------------------------------------------ vtables
