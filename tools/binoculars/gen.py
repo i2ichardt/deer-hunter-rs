@@ -1,10 +1,10 @@
 """python gen.py A B C ... -- one Gemini picture per variant, all at once"""
-import sys,time
+import os,sys,time
 from concurrent.futures import ThreadPoolExecutor
-sys.path.insert(0,r'C:/dev/dh-binoc/tools')
+sys.path.insert(0,os.environ['DH_REPO']+'/tools')
 import nanobanana_art as nb
 from PIL import Image,ImageFilter
-old=Image.open(r"C:/Users/i2ich/Deer Hunter HD/mods/packs/i2ichardt Pack/CTRLS/hd/BINOCULARS.png").convert('RGBA')
+old=Image.open(os.environ['DH_PACK']+'/CTRLS/hd/BINOCULARS.png').convert('RGBA')
 # layout guide: the old art on green, lower edge on the lower edge of a 16:9 picture
 W,H=2664,1498
 g=Image.new('RGB',(W,H),(0,255,0)); g.paste(old,(0,H-old.height),old); g=g.resize((1536,864)).filter(ImageFilter.GaussianBlur(2)); g.save('raw/guide.png')

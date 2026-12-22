@@ -1,12 +1,12 @@
 """raw/C.png -> out/hd/BINOCULARS.png, out/BINOCULARS.png (8-bit), out/aim/BINOCULARS.txt"""
-import sys,numpy as np
+import os,sys,numpy as np
 from pathlib import Path
 from PIL import Image
 from scipy import ndimage as nd
-sys.path.insert(0,r'C:/dev/dh-binoc/tools')
+sys.path.insert(0,os.environ['DH_REPO']+'/tools')
 from nanobanana_art import low_res
 O=Path('out');[(O/d).mkdir(parents=True,exist_ok=True) for d in('hd','aim')]
-ORI=r'C:/Users/i2ich/OneDrive/Desktop/Deer Hunter/deer-hunter-rs/orig/sprites/CTRLS/BINOCULARS.png'
+ORI=os.environ['DH_REPO']+'/orig/sprites/CTRLS/BINOCULARS.png'
 W,H,S=2664,1348,2                       # work at twice the final size
 im=Image.open('raw/C.png').convert('RGB')
 im=im.resize((W*S,round(W*S*im.height/im.width)),Image.LANCZOS);im=im.crop((0,im.height-H*S,W*S,im.height))
@@ -21,7 +21,7 @@ fill=(gap>0)&~np.isin(gap,np.concatenate([keep,big]));fill=nd.binary_dilation(fi
 # colour next to the edge from inside, so no green is left in it
 solid=nd.binary_erosion(al>.97,iterations=5);i=nd.distance_transform_edt(~solid,return_distances=False,return_indices=True)
 c=np.where((al[...,None]>.97)&solid[...,None],a,a[i[0],i[1]]);c[...,1]=np.minimum(c[...,1],np.maximum(c[...,0],c[...,2])*1.12)
-fs=nd.gaussian_filter(fill.astype(np.float32),3);fs=np.maximum(fs,fill)[...,None];c=c*(1-fs)+.03*fs;al=np.maximum(al,fill)
+fs=nd.gaussian_filter(fill.astype(np.float32),3);fs=np.maximum(fs,fill)[...,None];c=c*(1-fs)+.03*fs;al=np.where(nd.binary_dilation(fill,iterations=40),1,al)
 XX=(np.arange(W*S)+.5)/(4*S);YY=(np.arange(H*S)+.5)/(4*S);box=((YY>232)&(YY<268))[:,None]&(((XX>140)&(XX<180))|((XX>486)&(XX<526)))[None]
 tint=nd.gaussian_filter((box&(c[...,1]>np.maximum(c[...,0],c[...,2])*1.03)&(c.max(-1)>.12)).astype(np.float32),5);c=c*(1-np.clip(tint*2.5,0,1)[...,None]*.92)
 # the sleeves end inside the 640 pixels of the view (sprite x 16..650), in the line of the wrist
@@ -53,7 +53,11 @@ low=low_res(hd,ORI);q=np.asarray(low).copy();ko=np.asarray(Image.open(ORI));lens
 yy,xx=np.mgrid[:337,:666];q[(Z<128)&(abs(yy+.5-cy)<half(xx[0]+.5)[None]+2)&(xx>xs[0]-2)&(xx<xs[-1]+2)]=lens_i
 L=Image.fromarray(q,'P');L.putpalette(Image.open(ORI).getpalette());L.info['transparency']=1;L.save(O/'BINOCULARS.png',transparency=1)
 print('key',ko[0,0],'lens',lens_i,'used',np.bincount(q.ravel())[:3])
-lines=['size=666,337'];xc=np.arange(cl,cr+.1,(cr-cl)/40)
-for x in xc:lines.append(f'lens={x:.2f},{cy:.2f},{half(np.array([x]))[0]+(3 if x in(xc[0],xc[-1]) else 2):.2f}')
+# few circles (each is tested for every pixel): they must cover the opening and stay under the rim
+N=9;xc=np.linspace(cl,cr,N);rc=np.array([half(np.array([x]))[0]+5 for x in xc]);rc[[0,-1]]=R+3
+gx,gy_=np.meshgrid(np.arange(666)+.5,np.arange(337)+.5);cov=np.zeros(gx.shape,bool)
+for x,q_ in zip(xc,rc):cov|=(gx-x)**2+(gy_-cy)**2<=q_*q_
+dd=d[4*S//2::4*S,4*S//2::4*S];print('uncovered',int((~cov&(dd<1)).sum()),'farthest under the rim',round(float(dd[cov].max()),1),'of',RIM)
+lines=['size=666,337']+[f'lens={x:.2f},{cy:.2f},{q_:.2f}' for x,q_ in zip(xc,rc)]
 (O/'aim/BINOCULARS.txt').write_text('\n'.join(lines)+'\n')
 bg=Image.new('RGB',hd.size,(150,190,225));bg.paste((200,170,90),(0,500,W,H));bg.paste(hd,(0,0),hd);bg.save(O/'prev.png');bg.resize((1332,674),Image.LANCZOS).save(O/'prev_s.png')

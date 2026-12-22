@@ -1,6 +1,8 @@
 # The binoculars of the i2ichardt Pack
 
-Run from a work folder with `raw/`, `out/` and `shots/` (paths at the top of each script):
+Run from a work folder with `raw/`, `out/` and `shots/`:
+
+Set `DH_REPO` (the repository, with the original sprites in `orig/`) and `DH_PACK` (the pack).
 
 - `gen.py A B C D`: draws the variants with Gemini (needs `GEMINI_API_KEY`). The pack uses C.
 - `art.py`: cuts out variant C, gives it the original's opening as a smooth curve with a
