@@ -147,6 +147,9 @@ unsafe extern "thiscall" fn sprite_hit_test(this: *mut u8, x: i32, y: i32) -> i3
         if map.is_null() {
             return 0;
         }
+        if let Some(hit) = crate::looks::solid(this, sx, sy) {
+            return hit as i32;
+        }
         let frame = *(frames.add(0x14) as *const i32);
         if let Some(v) = mask_at(map, frame, sx, sy) {
             if std::env::var("DH_TRACE").is_ok_and(|t| t == "1") {
