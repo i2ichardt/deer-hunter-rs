@@ -312,35 +312,13 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some((_, x, y, sw, sh, file, shift)) = jobs.get(i) else { break };
                 let (tw, th) = (sw * k, sh * k);
-                let (du, dv) = (shift.0 / *sw as f32, shift.1 / *sh as f32);
-                let (iw, ih, px) = match load_rgba(file) {
+                let tile = match sprite_tile(file, *sw, *sh, k, *shift) {
                     Ok(v) => v,
                     Err(e) => {
                         log::line(&format!("mods: {}: {e}", file.display()));
                         continue;
                     }
                 };
-                // Shrink big art with an area average first: one bilinear tap per pixel
-                // of a picture ten times larger skips most of it and makes jagged edges.
-                let (iw, ih, px) = if iw > tw * 2 || ih > th * 2 { (tw, th, area_resize(&px, iw, ih, tw, th)) } else { (iw, ih, px) };
-                let mut tile = vec![0u32; tw * th];
-                for ty in 0..th {
-                    for tx in 0..tw {
-                        let (u, v) = ((tx as f32 + 0.5) / tw as f32 - du, (ty as f32 + 0.5) / th as f32 - dv);
-                        let c = if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) { sample(&px, iw, ih, u, v) } else { [0; 4] };
-                        let a = match c[3] {
-                            0..=7 => 0,
-                            248..=255 => 0xFF,
-                            a => a as u32,
-                        };
-                        tile[ty * tw + tx] = if a == 0 {
-                            crate::fake::HD_CLEAR
-                        } else {
-                            a << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
-                        };
-                    }
-                }
-                drop(px);
                 let mut out = hd.lock().unwrap();
                 for ty in 0..th {
                     let ay = y * k + ty;
@@ -367,6 +345,35 @@ pub fn atlas_hd(w: u32, h: u32, k: usize) -> Option<Vec<u32>> {
         }
     }
     (n > 0).then_some(hd)
+}
+
+/// One HD picture as it goes into the atlas layer: k times the sprite's size, moved by
+/// `shift` sprite pixels, HD_CLEAR where it is see-through.
+pub fn sprite_tile(file: &std::path::Path, sw: usize, sh: usize, k: usize, shift: (f32, f32)) -> Result<Vec<u32>, String> {
+    let (tw, th) = (sw * k, sh * k);
+    let (du, dv) = (shift.0 / sw as f32, shift.1 / sh as f32);
+    let (iw, ih, px) = load_rgba(file).map_err(|e| e.to_string())?;
+    // Shrink big art with an area average first: one bilinear tap per pixel
+    // of a picture ten times larger skips most of it and makes jagged edges.
+    let (iw, ih, px) = if iw > tw * 2 || ih > th * 2 { (tw, th, area_resize(&px, iw, ih, tw, th)) } else { (iw, ih, px) };
+    let mut tile = vec![0u32; tw * th];
+    for ty in 0..th {
+        for tx in 0..tw {
+            let (u, v) = ((tx as f32 + 0.5) / tw as f32 - du, (ty as f32 + 0.5) / th as f32 - dv);
+            let c = if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) { sample(&px, iw, ih, u, v) } else { [0; 4] };
+            let a = match c[3] {
+                0..=7 => 0,
+                248..=255 => 0xFF,
+                a => a as u32,
+            };
+            tile[ty * tw + tx] = if a == 0 {
+                crate::fake::HD_CLEAR
+            } else {
+                a << 24 | (c[0] as u32) << 16 | (c[1] as u32) << 8 | c[2] as u32
+            };
+        }
+    }
+    Ok(tile)
 }
 
 /// Bump when what atlas_hd makes from the same art changes, so old caches are not used.
@@ -537,6 +544,11 @@ pub fn save_rgb(file: &std::path::Path, w: usize, h: usize, rgb: &[u8]) -> Resul
     Ok(())
 }
 
+/// Whether a surface of this size is the sprite atlas of this art DLL.
+pub fn is_atlas(stem: &str, w: u32, h: u32) -> bool {
+    LAYOUTS.lock().unwrap().iter().rev().find(|l| l.atlas == (w, h)).is_some_and(|l| l.stem == stem)
+}
+
 /// Whether a surface of this size is a sprite atlas from an art DLL.
 pub fn is_atlas_size(w: u32, h: u32) -> bool {
     LAYOUTS.lock().unwrap().iter().any(|l| l.atlas == (w, h))
@@ -614,8 +626,11 @@ fn sample(px: &[[u8; 4]], w: usize, h: usize, u: f32, v: f32) -> [u8; 4] {
     [(sum[0] / a).round() as u8, (sum[1] / a).round() as u8, (sum[2] / a).round() as u8, a.round().min(255.0) as u8]
 }
 
-/// Any PNG as RGBA.
+/// Any PNG or WebP as RGBA.
 pub fn load_rgba(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>), String> {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("webp")) {
+        return load_webp(path);
+    }
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut dec = png::Decoder::new(std::io::BufReader::new(f));
     dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
@@ -633,6 +648,20 @@ pub fn load_rgba(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>),
         })
         .collect();
     Ok((w, h, px))
+}
+
+fn load_webp(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>), String> {
+    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut dec = image_webp::WebPDecoder::new(std::io::Cursor::new(data)).map_err(|e| e.to_string())?;
+    let (w, h) = dec.dimensions();
+    let mut buf = vec![0u8; dec.output_buffer_size().ok_or("too big")?];
+    dec.read_image(&mut buf).map_err(|e| e.to_string())?;
+    let px = if dec.has_alpha() {
+        buf.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
+    } else {
+        buf.chunks_exact(3).map(|c| [c[0], c[1], c[2], 255]).collect()
+    };
+    Ok((w as usize, h as usize, px))
 }
 
 fn cstr(b: &[u8]) -> String {
@@ -713,29 +742,38 @@ pub struct SpriteArt {
 type ArtKey = (u32, u32, u32, u32, u32, u32);
 static SPRITE_ART: Mutex<Option<std::collections::HashMap<ArtKey, Option<std::sync::Arc<SpriteArt>>>>> = Mutex::new(None);
 
+/// The sprite at atlas pixel (x, y) of an atlas of this size: its art DLL, name and place.
+pub fn locate(w: u32, h: u32, x: u32, y: u32) -> Option<(String, String, (u32, u32, u32, u32))> {
+    let layouts = LAYOUTS.lock().unwrap();
+    let l = layouts.iter().rev().find(|l| l.atlas == (w, h))?;
+    let (n, sx, sy, sw, sh) = l.sprites.iter().find(|(_, sx, sy, sw, sh)| x >= *sx && x < sx + sw && y >= *sy && y < sy + sh)?;
+    Some((l.stem.clone(), n.clone(), (*sx, *sy, *sw, *sh)))
+}
+
 /// The HD art of the sprite at atlas pixel (x, y) of an atlas of this size, if the pack has it.
 pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<SpriteArt>> {
-    let (stem, name, rect) = {
-        let layouts = LAYOUTS.lock().unwrap();
-        let l = layouts.iter().rev().find(|l| l.atlas == (w, h))?;
-        let (n, sx, sy, sw, sh) = l.sprites.iter().find(|(_, sx, sy, sw, sh)| x >= *sx && x < sx + sw && y >= *sy && y < sy + sh)?;
-        (l.stem.clone(), n.clone(), (*sx, *sy, *sw, *sh))
-    };
+    let (stem, name, rect) = locate(w, h, x, y)?;
     let key = (w, h, rect.0, rect.1, rect.2, rect.3);
     let mut cache = SPRITE_ART.lock().unwrap();
     let cache = cache.get_or_insert_with(Default::default);
     if let Some(v) = cache.get(&key) {
         return v.clone();
     }
-    let hd = pack_dir().map(|d| d.join(&stem).join("hd"));
-    let art = hd.as_ref().and_then(|d| load_art(&d.join(format!("{name}.png")), rect, 768)).map(|base| {
+    let art = pack_dir().and_then(|d| load_sprite(&d.join(&stem).join("hd"), &stem, &name, rect));
+    cache.insert(key, art.clone());
+    art
+}
+
+/// `<hd>/<name>.png` and its in-between pictures.
+pub fn load_sprite(hd: &std::path::Path, stem: &str, name: &str, rect: (u32, u32, u32, u32)) -> Option<std::sync::Arc<SpriteArt>> {
+    load_art(&hd.join(format!("{name}.png")), rect, 768).map(|base| {
         let mut extra = Vec::new();
         // In-betweens older than the frame itself were cut for art that has since been
         // replaced: showing them would flash the old picture between the new frames.
         let mtime = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-        let base_time = hd.as_ref().and_then(|d| mtime(&d.join(format!("{name}.png"))));
+        let base_time = mtime(&hd.join(format!("{name}.png")));
         for i in 1..8 {
-            let path = match hd.as_ref() { Some(d) => d.join(format!("{name}_{i}.png")), None => break };
+            let path = hd.join(format!("{name}_{i}.png"));
             if let (Some(b), Some(t)) = (base_time, mtime(&path)) {
                 if t + std::time::Duration::from_secs(60) < b {
                     log::line(&format!("mods: {stem}\\hd\\{name}_{i}.png is older than {name}.png (left over from older art): not used"));
@@ -757,13 +795,11 @@ pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<Sprit
             }
             Err(b) => b,
         }
-    });
-    cache.insert(key, art.clone());
-    art
+    })
 }
 
 /// One HD picture, premultiplied and mipmapped, at most `cap` pixels on its long side.
-fn load_art(f: &std::path::Path, rect: (u32, u32, u32, u32), cap: usize) -> Option<std::sync::Arc<SpriteArt>> {
+pub fn load_art(f: &std::path::Path, rect: (u32, u32, u32, u32), cap: usize) -> Option<std::sync::Arc<SpriteArt>> {
     if !f.is_file() {
         return None;
     }

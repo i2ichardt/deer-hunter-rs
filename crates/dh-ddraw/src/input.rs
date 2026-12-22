@@ -155,6 +155,10 @@ unsafe extern "system" fn get_cursor_pos(p: *mut POINT) -> i32 {
 }
 
 unsafe extern "system" fn set_cursor_pos(x: i32, y: i32) -> i32 {
+    // Tests: the real cursor is left alone, and its moves do not swallow the posted ones.
+    if fake_cursor().is_some() {
+        return 1;
+    }
     let (o, v) = (origin(), crate::view::view());
     let c = v.to_client(x, y);
     let middle = POINT { x: o.x + c.x, y: o.y + c.y };

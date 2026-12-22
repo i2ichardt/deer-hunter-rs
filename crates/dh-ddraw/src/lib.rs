@@ -35,9 +35,11 @@ mod view;
 mod vsr;
 mod window;
 mod log;
+mod looks;
 mod deer_check;
 mod debug_menu;
 mod breath;
+mod coats;
 mod dib;
 
 use core::ffi::c_void;
@@ -96,6 +98,11 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
         hook::install_all();
         deer_check::install();
         debug_menu::install();
+        coats::install();
+        dh_game::engine::small::LOOK_PLACE_HOOK.store(looks::place as unsafe fn(*mut u8, *mut i32) -> bool as usize, std::sync::atomic::Ordering::Relaxed);
+        dh_game::engine::small::LOOK_KILL_HOOK.store(looks::kill as unsafe fn(*mut u8, i32, i32) -> i32 as usize, std::sync::atomic::Ordering::Relaxed);
+        // Tests with their own cursor run while someone uses the PC.
+        dh_game::engine::small::NO_PAUSE.store(std::env::var("DH_FAKE_CURSOR").is_ok_and(|v| v == "1"), std::sync::atomic::Ordering::Relaxed);
         breath::install();
         dib::install();
         dh_game::engine::small::SCOPE_LENS_HOOK.store(fake::scope_lens as unsafe fn(*mut u8, *const i32, *mut i32) -> bool as usize, std::sync::atomic::Ordering::Relaxed);

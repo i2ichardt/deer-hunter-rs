@@ -269,8 +269,24 @@ pub unsafe fn scope_lens(dds: *mut u8, sr: *const i32, out: *mut i32) -> bool {
     true
 }
 
+/// The picture of the coat of the deer being drawn, when it is not the pack's usual one.
+fn coat_for(src: &Surface, sr: (i32, i32, i32, i32)) -> Option<std::sync::Arc<crate::coats::Picture>> {
+    // Our own picture of the deer (looks.rs): the whole canvas, whatever is in the atlas there.
+    if let Some(p) = crate::looks::current(src.width, src.height) {
+        return Some(p);
+    }
+    if crate::coats::current() == 0 {
+        return None;
+    }
+    crate::coats::picture(src.width, src.height, ((sr.0 + sr.2) / 2).max(0) as u32, ((sr.1 + sr.3) / 2).max(0) as u32)
+}
+
 /// The sprite art for an atlas rectangle, looked up once.
 fn art_for(src: &Surface, sr: (i32, i32, i32, i32)) -> Option<std::sync::Arc<crate::art::SpriteArt>> {
+    // A deer in another coat: that coat's picture of the same pose (kept by coats.rs).
+    if let Some(e) = coat_for(src, sr) {
+        return Some(e.art.clone());
+    }
     type Key = (usize, u32, u32, i32, i32, i32, i32);
     static CACHE: Mutex<Option<std::collections::HashMap<Key, Option<std::sync::Arc<crate::art::SpriteArt>>>>> = Mutex::new(None);
     // The size too: a freed surface's address can come back as another atlas.
@@ -931,10 +947,15 @@ unsafe fn copy_rect_clipped_(
     } else {
         (src.bits as *const u8, src.pitch as i32)
     };
+    // The 8-bit pixels of a deer in another coat, matched to the screen's palette.
+    let coat = coat_for(src, sr).map(|e| (e.art.rect, e.low(&screen_pal32()), e.own_shape));
+    let own_shape = coat.as_ref().is_some_and(|c| c.2);
     // HD layer: carried along when the source has one (a copy if it is the destination).
     let k = scale();
     let _hd_guard = hd_lock();
     let src_hd: Option<std::borrow::Cow<[u32]>> = match &src.hd {
+        // The atlas has some other sprite there.
+        _ if own_shape => None,
         Some(h) if core::ptr::eq(dst as *const Surface, src as *const Surface) => Some(std::borrow::Cow::Owned(h.clone())),
         Some(h) => Some(std::borrow::Cow::Borrowed(unsafe { &*(h.as_slice() as *const [u32]) })),
         None => None,
@@ -967,7 +988,7 @@ unsafe fn copy_rect_clipped_(
             let cl = isect(isect(dr, bounds), *c);
             if !full && !carry && !dst.recs.is_empty() {
                 let now = Instant::now();
-                let gone: Vec<Rec> = dst.recs.iter().filter(|x| contains(cl, x.clip)).cloned().collect();
+                let gone: Vec<Rec> = dst.recs.iter().filter(|x| contains(cl, x.clip) && !is_deer(x)).cloned().collect();
                 dst.ghosts.retain(|(_, t)| t.elapsed() < GHOST_LIFE);
                 dst.ghosts.extend(gone.into_iter().map(|g| (g, now)));
                 if dst.ghosts.len() > 64 {
@@ -1158,6 +1179,16 @@ unsafe fn copy_rect_clipped_(
                 continue;
             }
             let mut px = unsafe { *srow.add(sx as usize) };
+            if let Some((r, low, own)) = &coat {
+                let (cx, cy) = (sx - r.0 as i32, sy - r.1 as i32);
+                if cx >= 0 && cy >= 0 && cx < r.2 as i32 && cy < r.3 as i32 {
+                    if px != 1 || *own {
+                        px = low[cy as usize * r.2 as usize + cx as usize];
+                    }
+                } else if *own {
+                    px = 1;
+                }
+            }
             // Outside the lens circles and the solid art: hidden on purpose, sprites
             // magnified into the scratch surface included (they must not show past the
             // circle when it is copied, keyed, over the hunt view).
@@ -1592,6 +1623,27 @@ unsafe fn ensure_atlas_hd(s: *mut Surface) {
     }
 }
 
+/// A mount in the trophy room: its coat goes into the atlas's HD layer first (coats.rs).
+unsafe fn dress_mount(s: *mut Surface, sr: (i32, i32, i32, i32)) {
+    let s = unsafe { &mut *s };
+    let k = scale();
+    let (w, h) = (s.width as usize * k, s.height as usize * k);
+    if !s.atlas {
+        return;
+    }
+    let Some((r, tile)) = crate::coats::mount_tile(s.width, s.height, ((sr.0 + sr.2) / 2).max(0) as u32, ((sr.1 + sr.3) / 2).max(0) as u32, k) else { return };
+    let _g = hd_lock();
+    let Some(hd) = s.hd.as_mut() else { return };
+    let (x, y, tw) = (r.0 as usize * k, r.1 as usize * k, r.2 as usize * k);
+    if x + tw > w || hd.len() < w * h {
+        return;
+    }
+    for (row, line) in tile.chunks_exact(tw).enumerate().take_while(|(row, _)| y + row < h) {
+        let at = (y + row) * w + x;
+        hd[at..at + tw].copy_from_slice(line);
+    }
+}
+
 /// A game-built picture that stays the same while it is drawn from: upscale it live.
 fn live_upscale(s: &mut Surface) {
     if s.atlas || s.content_hash == 0 || s.content_changes > 4 || !crate::live::enabled() {
@@ -1983,6 +2035,7 @@ unsafe extern "system" fn s_blt(this: P, dr: *const RECT, src: P, sr: *const REC
                 None
             };
             let srect = clip_rect(sr, s.width, s.height);
+            dress_mount(src as *mut Surface, srect);
             let clip: &[(i32, i32, i32, i32)] = if d.clipper.is_null() { &[] } else { &(*d.clipper).rects };
             // DDBLT_DDFX with DDBLTFX.dwDDFX & DDBLTFX_MIRRORLEFTRIGHT.
             let mirror = flags & 0x800 != 0 && !fx.is_null() && *fx.add(1) & 2 != 0;
@@ -2014,11 +2067,13 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
         let d = surf(this);
         let s = surf(src);
         let srect = clip_rect(sr, s.width, s.height);
+        dress_mount(src as *mut Surface, srect);
         let (x, y) = (x as i32, y as i32);
         let drect = (x, y, x + srect.2 - srect.0, y + srect.3 - srect.1);
         let key = if trans & DDBLTFAST_SRCCOLORKEY != 0 { s.src_key } else { None };
         if s.width == 2560 && is_screen(d) && !is_side(d) {
-            VIEW_X.store(srect.0, std::sync::atomic::Ordering::Relaxed);
+            // Often only the part around a moving deer is copied: count back to the view's edge.
+            VIEW_X.store((srect.0 - x).rem_euclid(2560), std::sync::atomic::Ordering::Relaxed);
         }
         copy_rect(d, drect, s, srect, key);
     }
@@ -2698,6 +2753,13 @@ fn pick_art(a: &std::sync::Arc<crate::art::SpriteArt>) -> std::sync::Arc<crate::
     let t = now.duration_since(e.1).as_secs_f32() / e.2.max(0.02);
     let i = ((t * (a.extra.len() + 1) as f32) as usize).min(a.extra.len());
     if i == 0 { a.clone() } else { a.extra[i - 1].clone() }
+}
+
+/// A deer moves on or changes its pose every time it is drawn: kept as a ghost it would
+/// trail its last pictures behind it.
+fn is_deer(r: &Rec) -> bool {
+    let a = unsafe { &*r.src };
+    crate::art::is_atlas("DEER", a.width, a.height)
 }
 
 const GHOST_LIFE: Duration = Duration::from_millis(300);
