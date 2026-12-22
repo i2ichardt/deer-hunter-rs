@@ -6,7 +6,7 @@
 //! its width (dh-game `draw_side`), on surfaces of their own. view.rs shows the three as
 //! one picture. Only with a texture pack; the original art keeps its 4:3 picture.
 
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::Mutex;
 
 use dh_game::engine::small;
@@ -83,8 +83,20 @@ pub fn refresh() {
     WIDTH.store(w, Ordering::Relaxed);
 }
 
+/// A picture was left out so the game keeps its speed: the sides wait for the next one.
+/// Drawn anyway, they took longer than leaving the picture out had saved, and a game that
+/// was late once stayed slow.
+static LEFT_OUT: AtomicBool = AtomicBool::new(false);
+
+pub fn left_out() {
+    LEFT_OUT.store(true, Ordering::Relaxed);
+}
+
 /// A step begins and something moved beside the view only: the game showed no new picture.
 fn step() {
+    if LEFT_OUT.swap(false, Ordering::Relaxed) {
+        return;
+    }
     if width() > 0 {
         refresh();
         crate::fake::redraw_soon();
