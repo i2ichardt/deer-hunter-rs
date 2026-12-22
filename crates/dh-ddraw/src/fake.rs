@@ -1243,7 +1243,9 @@ unsafe fn copy_rect_clipped_(
                 continue;
             }
             if let Some(dh_buf) = dst_hd.as_deref_mut() {
-                hd_block(dh_buf, dst_w, tx, 0, src_hd.as_deref(), &map, x, y, old, dst_key, &pal, 0);
+                // Past the scope's low-res outline its art is spill: marked as opaque, the
+                // next copy leaves it out, and the outline gets steps and bright specks.
+                hd_block(dh_buf, dst_w, tx, 0, src_hd.as_deref(), &map, x, y, old, dst_key, &pal, if lens_hide { 2 } else { 0 });
             }
         }
     };
