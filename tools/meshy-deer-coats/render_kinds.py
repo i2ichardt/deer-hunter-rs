@@ -16,6 +16,12 @@ for t in ('OPTIX', 'CUDA'):
         for d in p.devices: d.use = d.type == t
         sc.cycles.device = 'GPU'; break
     except Exception as e: print('no', t, e)
+# the sky lights the deer from above; from below it is the ground's light, not blue
+nt = sc.world.node_tree; bg = nt.nodes['Background']; sky = tuple(bg.inputs[0].default_value)
+tc = nt.nodes.new('ShaderNodeTexCoord'); sx = nt.nodes.new('ShaderNodeSeparateXYZ'); mr = nt.nodes.new('ShaderNodeMapRange'); cr = nt.nodes.new('ShaderNodeValToRGB')
+mr.inputs[1].default_value, mr.inputs[2].default_value = -.35, .45
+cr.color_ramp.elements[0].color = (.66, .60, .49, 1); cr.color_ramp.elements[1].color = sky
+nt.links.new(tc.outputs['Generated'], sx.inputs[0]); nt.links.new(sx.outputs[2], mr.inputs[0]); nt.links.new(mr.outputs[0], cr.inputs[0]); nt.links.new(cr.outputs[0], bg.inputs[0])
 r.use_persistent_data = True; sc.cycles.denoising_use_gpu = True; r.image_settings.compression = 5
 if a.get('closeup'):
     x, y, z, d, e = a['closeup']; e = math.radians(e)
