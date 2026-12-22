@@ -14017,6 +14017,21 @@ unsafe fn release_cursor() {
     }
 }
 
+/// How far a mouse move turns the view through the scope. The original rounded each move
+/// by itself, and moves to the left and up wrongly (-1 to 0, +1 to 1): nearly all of a slow
+/// move was lost at many frames a second. Here what is less than a pixel waits for the next.
+fn scope_move(dx: i32, dy: i32, zoom: f64) -> (i32, i32) {
+    static REST: std::sync::Mutex<[f64; 2]> = std::sync::Mutex::new([0.0; 2]);
+    let mut rest = REST.lock().unwrap();
+    let turn = |d: i32, r: &mut f64| {
+        let want = d as f64 / zoom + *r;
+        *r = want - want.round();
+        want.round() as i32
+    };
+    let [rx, ry] = &mut *rest;
+    (turn(dx, rx), turn(dy, ry))
+}
+
 /// Sets the trophy-room scope's zoom (field_18) and its edge factor (field_20), then
 /// refreshes it (0x416190).
 unsafe fn set_scope_zoom(z: *mut u8, zoom: f64, edge: f64) {
@@ -14172,14 +14187,9 @@ pub unsafe extern "thiscall" fn trophy_wndproc(this: *mut u8, msg: u32, w: u32, 
                     wr(g, 0x194, rd::<i32>(g, 0x194) + dy);
                     pos(0x140, 0xd2);
                 } else if up(scope()) {
-                    let z: *const u8 = rd(this, 0x68);
-                    let half = *(0x0044_1fc8usize as *const f64);
-                    let mx = ftol(dx as f64 / rd::<f64>(z, 0x18) - half);
+                    let (mx, my) = scope_move(dx, dy, rd::<f64>(rd(this, 0x68), 0x18));
                     let g = game();
                     wr(g, 0x190, rd::<i32>(g, 0x190) + mx);
-                    let z: *const u8 = rd(this, 0x68);
-                    let my = ftol(dy as f64 / rd::<f64>(z, 0x18) - half);
-                    let g = game();
                     wr(g, 0x194, rd::<i32>(g, 0x194) + my);
                     pos(0x140, 0xd2);
                 }
@@ -14669,14 +14679,9 @@ pub unsafe extern "thiscall" fn hunt_wndproc(this: *mut u8, msg: u32, w: u32, l:
                     wr(g, 0x194, rd::<i32>(g, 0x194) + dy);
                     pos(0x140, 0xd2);
                 } else if up(scope()) {
-                    let z: *const u8 = rd(this, 0x5c);
-                    let half = *(0x0044_1b00usize as *const f64);
-                    let mx = ftol(dx as f64 / rd::<f64>(z, 0x18) - half);
+                    let (mx, my) = scope_move(dx, dy, rd::<f64>(rd(this, 0x5c), 0x18));
                     let g = game();
                     wr(g, 0x190, rd::<i32>(g, 0x190) + mx);
-                    let z: *const u8 = rd(this, 0x5c);
-                    let my = ftol(dy as f64 / rd::<f64>(z, 0x18) - half);
-                    let g = game();
                     wr(g, 0x194, rd::<i32>(g, 0x194) + my);
                     pos(0x140, 0xd2);
                 }

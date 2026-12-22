@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY};
+use windows_sys::Win32::Graphics::Gdi::{RedrawWindow, RDW_ALLCHILDREN, RDW_VALIDATE, GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use crate::view::{GH, GW};
@@ -65,6 +65,9 @@ pub unsafe fn setup(hwnd: HWND) {
     unsafe {
         GAME_PROC.store(SetWindowLongA(hwnd, GWL_WNDPROC, proc as *const () as usize as i32) as usize, Ordering::Relaxed);
         SetWindowLongA(hwnd, GWL_EXSTYLE, WS_EX_APPWINDOW as i32);
+        // Not every window in it is to paint itself again for each new size.
+        let st = GetClassLongA(hwnd, GCL_STYLE);
+        SetClassLongA(hwnd, GCL_STYLE, (st & !(CS_HREDRAW | CS_VREDRAW)) as i32);
     }
     set_fullscreen(crate::settings::fullscreen());
 }
@@ -85,7 +88,7 @@ pub fn set_fullscreen(on: bool) {
             }
             let (m, _) = monitor(hwnd);
             SetWindowLongA(hwnd, GWL_STYLE, (WS_POPUP | WS_VISIBLE) as i32);
-            SetWindowPos(hwnd, HWND_TOP, m.left, m.top, m.right - m.left, m.bottom - m.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+            place(hwnd, HWND_TOP, m);
         } else {
             SetWindowLongA(hwnd, GWL_STYLE, WINDOWED as i32);
             let before = BEFORE.lock().unwrap().take();
@@ -115,7 +118,27 @@ pub fn resize_client((w, h): (i32, i32)) {
         let (fw, fh) = frame();
         let (w, h) = ((w + fw).min(a.right - a.left), (h + fh).min(a.bottom - a.top));
         let (x, y) = (a.left + (a.right - a.left - w) / 2, a.top + (a.bottom - a.top - h) / 2);
-        SetWindowPos(hwnd, HWND_NOTOPMOST, x, y, w, h, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        place(hwnd, HWND_NOTOPMOST, RECT { left: x, top: y, right: x + w, bottom: y + h });
+    }
+}
+
+/// Moves the window to `r` on the screen. A minimized one (the game minimizes itself when
+/// another window comes to the front, also while it starts) goes there when it comes back.
+unsafe fn place(hwnd: HWND, after: HWND, r: RECT) {
+    unsafe {
+        if IsIconic(hwnd) != 0 {
+            let mut wp: WINDOWPLACEMENT = core::mem::zeroed();
+            wp.length = core::mem::size_of::<WINDOWPLACEMENT>() as u32;
+            GetWindowPlacement(hwnd, &mut wp);
+            // Counted from the corner of the part without the taskbar.
+            let (m, work) = monitor(hwnd);
+            let (dx, dy) = (work.left - m.left, work.top - m.top);
+            wp.rcNormalPosition = RECT { left: r.left - dx, top: r.top - dy, right: r.right - dx, bottom: r.bottom - dy };
+            wp.showCmd = SW_SHOWMINNOACTIVE as u32;
+            SetWindowPlacement(hwnd, &wp);
+            return;
+        }
+        SetWindowPos(hwnd, after, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
 }
 
@@ -188,6 +211,15 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: usize, l: isize) -> isiz
                 if IsZoomed(hwnd) == 0 && !FULL.load(Ordering::Relaxed) && GetClientRect(hwnd, &mut r) != 0 {
                     crate::settings::set_window_size(r.right, r.bottom);
                 }
+            }
+            WM_WINDOWPOSCHANGED => {
+                let r = game(msg, w, l);
+                if (*(l as *const WINDOWPOS)).flags & (SWP_NOSIZE | SWP_FRAMECHANGED) != SWP_NOSIZE {
+                    // The game's panels did not change, and one that paints itself loads the
+                    // saved name again: what was typed in the name box would be lost.
+                    RedrawWindow(hwnd, core::ptr::null(), core::ptr::null_mut(), RDW_VALIDATE | RDW_ALLCHILDREN);
+                }
+                return r;
             }
             // Part of the picture was lost.
             WM_PAINT => crate::fake::uncovered(),
