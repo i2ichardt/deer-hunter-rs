@@ -965,7 +965,10 @@ unsafe fn copy_rect_clipped_(
         }
         for c in &clips {
             let cl = isect(isect(dr, bounds), *c);
-            if !full && !carry && !dst.recs.is_empty() {
+            // Not under the hunt view (a piece of the scene all the way round): the scope is
+            // drawn anew over it for every picture, and the trees magnified for the last one
+            // would lie over its ring.
+            if !full && !carry && src.width != 2560 && !dst.recs.is_empty() {
                 let now = Instant::now();
                 let gone: Vec<Rec> = dst.recs.iter().filter(|x| contains(cl, x.clip)).cloned().collect();
                 dst.ghosts.retain(|(_, t)| t.elapsed() < GHOST_LIFE);
