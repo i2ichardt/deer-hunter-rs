@@ -689,6 +689,18 @@ pub fn start_watchdog() {
 mod tests {
     use super::*;
 
+    #[test]
+    fn wide_picture_scrolls_at_its_own_edges() {
+        // At the edge of the whole picture as at the view's in the original, nowhere else.
+        assert_eq!(at_wide_edge(-107, 107), 0);
+        assert_eq!(at_wide_edge(-83, 107), 24);
+        assert_eq!(at_wide_edge(746, 107), 639);
+        assert_eq!(at_wide_edge(722, 107), 615);
+        for x in [-82, -1, 0, 24, 320, 639, 721] {
+            assert_eq!(at_wide_edge(x, 107), 320);
+        }
+    }
+
     /// The same hand movement turns the gun equally far at every size, both ways.
     #[test]
     fn aiming_same_at_every_size() {
