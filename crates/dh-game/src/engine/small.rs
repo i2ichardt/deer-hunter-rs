@@ -10600,7 +10600,8 @@ pub static DEER_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::Atom
 pub static SCOPE_LENS_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 /// When set, render_scope tells it which piece of the panorama it is about to copy into
 /// the scratch surface's corner (true), and that the copy is done (false):
-/// `unsafe fn(surface, piece: *const i32 (l, t, r, b in the panorama), bool)`.
+/// `unsafe fn(surface, piece: *const i32 (l, t, r, b in the panorama), bool)`. With a null
+/// piece: the pieces are used, and sprites are composed in the scratch surface next.
 pub static SCOPE_PIECE_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 /// When set, called by the shot traces with the trace object and an event: 0 the trace
@@ -15252,6 +15253,11 @@ pub unsafe extern "thiscall" fn render_scope(this: *mut u8) {
             fetch(&mut a);
             let r: Rect = [0, 0, a[2] - a[0], a[3] - a[1]];
             dd_blt(game, pic_surf(), dst as *const i32, rd(back(), 8), r.as_ptr(), 0x100_0000, true);
+        }
+        let hook = SCOPE_PIECE_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+        if hook != 0 {
+            let h: unsafe fn(*mut u8, *const i32, bool) = transmute(hook);
+            h(rd(back(), 8), core::ptr::null(), false);
         }
         let dst: *const u8 = rd(this, 0xc);
         let mut lens: Rect = read_rect(dst);
