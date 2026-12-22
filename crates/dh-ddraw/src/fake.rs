@@ -1193,9 +1193,11 @@ unsafe fn copy_rect_clipped_(
             // magnified into the scratch surface included (they must not show past the
             // circle when it is copied, keyed, over the hunt view).
             let mut lens_hide = false;
+            let mut lens_out = false;
             if let Some((aim, r)) = &lens {
                 let (lx, ly) = ((sx - r.0 as i32) as f32 + 0.5, (sy - r.1 as i32) as f32 + 0.5);
                 let in_lens = aim.lenses.iter().any(|&(cx, cy, rr)| (lx - cx).powi(2) + (ly - cy).powi(2) <= rr * rr);
+                lens_out = !in_lens;
                 let art = src_hd.as_deref().map_or(0, |b| {
                     let i = (sy as usize * k + k / 2) * src.width as usize * k + sx as usize * k + k / 2;
                     b.get(i).copied().unwrap_or(0)
@@ -1211,6 +1213,17 @@ unsafe fn copy_rect_clipped_(
                     lens_hide = true;
                     lens_mask.unwrap_or(match key { Some((lo, _)) => lo, None => px })
                 };
+            }
+            // Beside the glass the magnified scene in the scratch surface is never shown, so the
+            // art's soft edge must not be blended over it: it keeps its own alpha, and is
+            // blended over the hunt view when the scratch surface is copied there.
+            if lens_out && !skip_hd {
+                if let Some(d) = dst_hd.as_deref_mut() {
+                    for j in 0..k {
+                        let at = (j * dst_w + tx as usize) * k;
+                        d[at..at + k].fill(HD_CLEAR);
+                    }
+                }
             }
             let old = unsafe { *drow.add(tx as usize) };
             let keyed = key.is_some_and(|(lo, hi)| px >= lo && px <= hi);
