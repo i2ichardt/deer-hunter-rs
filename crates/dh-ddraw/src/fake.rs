@@ -1638,7 +1638,46 @@ fn texture_check(s: *mut Surface) {
 
 fn is_screen(s: *const Surface) -> bool {
     let f = SCREEN.lock().unwrap().front as *const Surface;
-    !f.is_null() && (core::ptr::eq(s, f) || core::ptr::eq(s, unsafe { (*f).back }))
+    !f.is_null() && (core::ptr::eq(s, f) || core::ptr::eq(s, unsafe { (*f).back }) || is_side(s))
+}
+
+/// The surfaces for what is beside the hunt view (sides.rs): as large as the screen.
+static SIDES: [std::sync::atomic::AtomicUsize; 2] = [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
+
+fn is_side(s: *const Surface) -> bool {
+    SIDES.iter().any(|a| a.load(std::sync::atomic::Ordering::Relaxed) == s as usize)
+}
+
+/// The left (0) or right (1) one, empty.
+pub fn side_surface(i: usize) -> *mut u8 {
+    use std::sync::atomic::Ordering::Relaxed;
+    if SIDES[i].load(Relaxed) == 0 {
+        let s = unsafe { new_surface(crate::view::GW as u32, crate::view::GH as u32, CAPS_BACKBUFFER) };
+        SIDES[i].store(s as usize, Relaxed);
+    }
+    let p = SIDES[i].load(Relaxed) as *mut Surface;
+    let s = unsafe { &mut *p };
+    s.recs.clear();
+    s.ghosts.clear();
+    s.stamp = None;
+    p as *mut u8
+}
+
+/// Composes the columns x0..x1 (game pixels) of a side at the frame's scale, as present()
+/// does the view. `out` is a whole frame.
+pub fn compose_side(i: usize, x0: usize, x1: usize, out: &mut Vec<u32>) {
+    let p = SIDES[i].load(std::sync::atomic::Ordering::Relaxed) as *const Surface;
+    let s = unsafe { &*p };
+    let k = scale();
+    let (fw, fh) = (s.width as usize * k, s.height as usize * k);
+    out.resize(fw * fh, 0);
+    let pal32 = screen_pal32();
+    let _g = hd_lock();
+    let hd = s.hd.as_deref().filter(|h| h.len() >= fw * fh);
+    for (y, row) in out.chunks_exact_mut(fw).enumerate() {
+        unsafe { compose_row(s, hd, None, &pal32, k, y, x0 * k, x1 * k, row) };
+    }
+    unsafe { draw_recs(s, out, fw, fh, k, &pal32) };
 }
 
 /// A surface the game filled itself (a background, the ground texture): look up HD art
@@ -1940,7 +1979,7 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
         let (x, y) = (x as i32, y as i32);
         let drect = (x, y, x + srect.2 - srect.0, y + srect.3 - srect.1);
         let key = if trans & DDBLTFAST_SRCCOLORKEY != 0 { s.src_key } else { None };
-        if s.width == 2560 && is_screen(d) {
+        if s.width == 2560 && is_screen(d) && !is_side(d) {
             VIEW_X.store(srect.0, std::sync::atomic::Ordering::Relaxed);
         }
         copy_rect(d, drect, s, srect, key);
@@ -2006,6 +2045,7 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
         return DD_OK;
     }
     damage((0, 0, surf(this).width as i32, surf(this).height as i32));
+    crate::sides::refresh();
     present(front);
     DD_OK
 }

@@ -10407,6 +10407,11 @@ pub unsafe extern "thiscall" fn hunt_frame(this: *mut u8, run: u32) {
         if run == 0 {
             STEPPED.store(true, core::sync::atomic::Ordering::Relaxed);
             STEPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            let hook = SIDES_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+            if hook != 0 && SIDES_STALE.load(core::sync::atomic::Ordering::Relaxed) {
+                let f: fn() = transmute(hook);
+                f();
+            }
         }
         wr(this, 0xcc, rd::<u32>(this, 0xc8));
         let mut wind: i32 = rd(this, 0xb8);
@@ -11051,6 +11056,8 @@ pub unsafe extern "thiscall" fn copy_to_screens(this: *mut u8, src: *mut u8, whi
 /// +0x2fc over everything.
 pub unsafe extern "thiscall" fn redraw_view_rect(this: *mut u8, clip: *const i32) {
     unsafe {
+        VIEW_OWNER.store(this as usize, core::sync::atomic::Ordering::Relaxed);
+        SIDES_STALE.store(true, core::sync::atomic::Ordering::Relaxed);
         let view: *mut u8 = rd(this, 0x2f0);
         if view.is_null() || rd::<u32>(this, 0x2f8) == 0 {
             return;
@@ -11077,6 +11084,26 @@ pub unsafe extern "thiscall" fn redraw_view_rect(this: *mut u8, clip: *const i32
             orig::thiscall1(0x0041_a2c0, rd(this, 0x2f0), cut.as_mut_ptr() as u32);
             copy(area.as_mut_ptr(), cut.as_ptr());
         }
+        draw_scene_sprites(this, area);
+        orig::thiscall0(0x0041_a320, rd(this, 0x2f0));
+        let over: *const u8 = rd(this, 0x2fc);
+        if !over.is_null() {
+            let mut node: *const u8 = rd(over, 8);
+            while !node.is_null() {
+                let s: *mut u8 = rd(node, 8);
+                node = rd(node, 4);
+                let f: unsafe extern "thiscall" fn(*mut u8, *mut i32, u32, u32) -> u32 = transmute(vfn(s, 0x6c));
+                f(s, area.as_mut_ptr(), rd(this, 0x2ec), 1);
+            }
+        }
+    }
+}
+
+/// The sprites part of 0x0041d260: draws the list at +0x2f8 inside `area`, from the top
+/// down: the ones that move (+0xd4 above 1), and what stands before them where they are.
+unsafe fn draw_scene_sprites(this: *mut u8, mut area: [i32; 4]) {
+    unsafe {
+        let meet: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
         let draw = |s: *mut u8, rc: *mut i32| -> u32 {
             let f: unsafe extern "thiscall" fn(*mut u8, *mut i32, u32, u32) -> u32 = transmute(vfn(s, 0x6c));
             f(s, rc, rd(this, 0x2ec), 1)
@@ -11119,16 +11146,68 @@ pub unsafe extern "thiscall" fn redraw_view_rect(this: *mut u8, clip: *const i32
                 }
             }
         }
-        orig::thiscall0(0x0041_a320, rd(this, 0x2f0));
-        let over: *const u8 = rd(this, 0x2fc);
-        if !over.is_null() {
-            let mut node: *const u8 = rd(over, 8);
-            while !node.is_null() {
-                let s: *mut u8 = rd(node, 8);
-                node = rd(node, 4);
-                draw(s, area.as_mut_ptr());
-            }
+    }
+}
+
+/// The drawing object that last redrew its view (the `this` of 0x41d260), and whether it
+/// did since the mod last drew what is beside the view.
+static VIEW_OWNER: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+pub static SIDES_STALE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// For the mod's widescreen hunts, called at the start of a step whose picture beside the
+/// view is out of date (something moved only there, so the game showed no new picture).
+pub static SIDES_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// The game's state (app field_18; 8 is a hunt), the size of the picture behind the view,
+/// whether it goes round sideways, and the view's rectangle. None before the first view.
+pub unsafe fn scene_view() -> Option<(u32, [i32; 2], bool, [i32; 4])> {
+    unsafe {
+        let this = VIEW_OWNER.load(core::sync::atomic::Ordering::Relaxed) as *const u8;
+        let app = *(0x0044_f6ecusize as *const *const u8);
+        if this.is_null() || app.is_null() {
+            return None;
         }
+        let v: *const u8 = rd(this, 0x2f0);
+        if v.is_null() {
+            return None;
+        }
+        let (img, rc): (*const u8, *const i32) = (rd(v, 4), rd(v, 0x0c));
+        if img.is_null() || rc.is_null() || rd::<u32>(v, 8) == 0 {
+            return None;
+        }
+        Some((rd(app, 0x18), [rd(img, 0x14), rd(img, 0x18)], rd::<u32>(v, 0x5c) != 0, [*rc, *rc.add(1), *rc.add(2), *rc.add(3)]))
+    }
+}
+
+/// Draws what is just beside the view (scenery, trees and deer, not the gun) on the
+/// surface `dds`, which has the size of the screen: `w` pixels at its right edge for the
+/// left side, at its left edge for the right side. The game's own drawing does it, with
+/// the view moved over by its width.
+pub unsafe fn draw_side(dds: *mut u8, right: bool, w: i32) {
+    unsafe {
+        let this = VIEW_OWNER.load(core::sync::atomic::Ordering::Relaxed) as *mut u8;
+        let v: *mut u8 = rd(this, 0x2f0);
+        let target: *mut u8 = rd(v, 8);
+        let rc: *mut i32 = rd(v, 0x0c);
+        let view = [*rc, *rc.add(1), *rc.add(2), *rc.add(3)];
+        let (vw, size) = (view[2] - view[0], rd::<i32>(rd::<*const u8>(v, 4), 0x14));
+        let (screen, x): (u32, i32) = (rd(target, 8), rd(v, 0x14));
+        wr(target, 8, dds as u32);
+        // The background: only the part that shows.
+        let (from, l) = if right { (x + vw, view[0]) } else { (x - w, view[2] - w) };
+        *rc = l;
+        *rc.add(2) = l + w;
+        wr(v, 0x14, from.rem_euclid(size));
+        wr(v, 0x64, 0u32);
+        draw_view(v);
+        // The sprites, with the view as wide as ever.
+        *rc = view[0];
+        *rc.add(2) = view[2];
+        wr(v, 0x14, (if right { x + vw } else { x - vw }).rem_euclid(size));
+        draw_scene_sprites(this, [l, view[1], l + w, view[3]]);
+        wr(target, 8, screen);
+        wr(v, 0x14, x);
+        wr(v, 0x64, 0u32);
     }
 }
 

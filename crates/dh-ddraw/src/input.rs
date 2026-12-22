@@ -110,6 +110,34 @@ fn fake_cursor() -> Option<POINT> {
     let v = FAKE_POS.load(std::sync::atomic::Ordering::Relaxed);
     (v != u64::MAX).then(|| POINT { x: (v >> 32) as i32, y: v as u32 as i32 })
 }
+/// Where across the hunt view the mouse is while there is scenery beside it, for edge
+/// scrolling: counted from the edge of the whole picture near either one, else the middle.
+pub fn wide_x() -> Option<i32> {
+    let side = crate::sides::width();
+    if side == 0 || AIMING.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let x = if fake_cursor().is_some() {
+        FAKE_X.load(std::sync::atomic::Ordering::Relaxed)
+    } else {
+        crate::view::cursor_in_game().0
+    };
+    Some(at_wide_edge(x, side))
+}
+
+fn at_wide_edge(x: i32, side: i32) -> i32 {
+    const NEAR: i32 = 25;
+    if x < NEAR - side {
+        (x + side).max(0)
+    } else if x >= crate::view::GW + side - NEAR {
+        (x - side).min(crate::view::GW - 1)
+    } else {
+        crate::view::GW / 2
+    }
+}
+
+/// The posted mouse message's place, not kept inside the view.
+static FAKE_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static FAKE_POS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 unsafe extern "system" fn get_cursor_pos(p: *mut POINT) -> i32 {
@@ -237,6 +265,7 @@ unsafe fn remap_mouse(m: *mut Msg) {
             msg.message = 0; // a click on the black beside the picture
             return;
         }
+        FAKE_X.store(raw.x, std::sync::atomic::Ordering::Relaxed);
         FAKE_POS.store(((g.x as u32 as u64) << 32) | g.y as u32 as u64, std::sync::atomic::Ordering::Relaxed);
         let screen = POINT { x: g.x + o.x, y: g.y + o.y };
         if dd::menu_kept() {

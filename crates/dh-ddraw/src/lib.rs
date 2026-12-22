@@ -29,6 +29,7 @@ mod input;
 mod live;
 mod name_box;
 mod settings;
+mod sides;
 mod stats;
 mod view;
 mod vsr;
@@ -98,6 +99,7 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
         breath::install();
         dib::install();
         dh_game::engine::small::SCOPE_LENS_HOOK.store(fake::scope_lens as unsafe fn(*mut u8, *const i32, *mut i32) -> bool as usize, std::sync::atomic::Ordering::Relaxed);
+        sides::install();
         input::install_iat();
         input::start_watchdog();
     }
