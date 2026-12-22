@@ -988,7 +988,7 @@ unsafe fn copy_rect_clipped_(
             let cl = isect(isect(dr, bounds), *c);
             if !full && !carry && !dst.recs.is_empty() {
                 let now = Instant::now();
-                let gone: Vec<Rec> = dst.recs.iter().filter(|x| contains(cl, x.clip)).cloned().collect();
+                let gone: Vec<Rec> = dst.recs.iter().filter(|x| contains(cl, x.clip) && !is_deer(x)).cloned().collect();
                 dst.ghosts.retain(|(_, t)| t.elapsed() < GHOST_LIFE);
                 dst.ghosts.extend(gone.into_iter().map(|g| (g, now)));
                 if dst.ghosts.len() > 64 {
@@ -2752,6 +2752,13 @@ fn pick_art(a: &std::sync::Arc<crate::art::SpriteArt>) -> std::sync::Arc<crate::
     let t = now.duration_since(e.1).as_secs_f32() / e.2.max(0.02);
     let i = ((t * (a.extra.len() + 1) as f32) as usize).min(a.extra.len());
     if i == 0 { a.clone() } else { a.extra[i - 1].clone() }
+}
+
+/// A deer moves on or changes its pose every time it is drawn: kept as a ghost it would
+/// trail its last pictures behind it.
+fn is_deer(r: &Rec) -> bool {
+    let a = unsafe { &*r.src };
+    crate::art::is_atlas("DEER", a.width, a.height)
 }
 
 const GHOST_LIFE: Duration = Duration::from_millis(300);
