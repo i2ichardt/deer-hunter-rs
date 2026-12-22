@@ -2469,6 +2469,11 @@ pub fn redraw() {
     mark_dirty(true);
 }
 
+/// The same with the game's next picture, or a moment later when none comes.
+pub fn redraw_soon() {
+    mark_dirty(false);
+}
+
 /// Called from the watchdog thread every few ms.
 pub fn tick() {
     crate::stats::report();
@@ -2636,10 +2641,14 @@ unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usi
             let lvl = if foot > 1.0 { (foot.log2().floor() as usize).min(art.mips.len() - 1) } else { 0 };
             (ix, iy, lvl)
         });
-        for oy in cy0..cy1 {
+        let frame_at = frame.as_mut_ptr();
+        assert!(cy1 * fw <= frame.len());
+        let draw_row = |oy: i32| {
+            let oy = cy0 + oy as usize;
             let v = r.sr.1 as f32 + ((oy as f32 + 0.5) / kf - r.dr.1) / dh * sh;
             let srow = oy / k * sw_;
-            let row = &mut frame[oy * fw..(oy + 1) * fw];
+            // This row belongs to this thread alone.
+            let row = unsafe { std::slice::from_raw_parts_mut(frame_at.add(oy * fw), fw) };
             for ox in cx0..cx1 {
                 if let (Some(st), false) = (&s.stamp, ghost) {
                     if st[srow + ox / k] >= r.id {
@@ -2700,6 +2709,10 @@ unsafe fn draw_recs(s: &Surface, frame: &mut [u32], fw: usize, fh: usize, k: usi
                 let ch = |sh: u32, pc: u32| (pc + (((d >> sh) & 0xFF) * inv + 127) / 255).min(255) << sh;
                 row[ox] = ch(16, p[0]) | ch(8, p[1]) | ch(0, p[2]);
             }
+        };
+        if cy0 < cy1 && cx0 < cx1 {
+            // Each pixel takes a few times longer than one of a plain copy.
+            in_rows((cy1 - cy0) as i32, (cy1 - cy0) * (cx1 - cx0) * 4, &draw_row);
         }
     }
 }

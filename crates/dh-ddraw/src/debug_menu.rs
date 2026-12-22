@@ -169,7 +169,7 @@ pub unsafe fn frame(hunt: *mut u8) {
         }
     }
     drop(st);
-    crate::fake::redraw();
+    crate::fake::redraw_soon();
 }
 
 /// The deer's facing as the game keeps it (0..7, from the hunter's view): which way it
