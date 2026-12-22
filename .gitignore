@@ -11,3 +11,5 @@
 /mods/
 /dist/
 *.lnk
+# Python caches
+__pycache__/
