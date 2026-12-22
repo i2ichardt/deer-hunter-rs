@@ -62,7 +62,7 @@ def noise(scale, seed, octaves=3):
 rel = np.clip(L/88, .25, 1.9)                                            # brightness against plain fur
 out = {}
 # common coats: brown is the model's own texture
-g = tint((97, 95, 92), rel**.95); out['gray'] = mix(T, mix(g, T, white0), fur)
+g = tint((102, 94, 86), rel**.95); out['gray'] = mix(T, mix(g, T, white0), fur)
 r_ = tint((134, 83, 53), rel**.9); out['red'] = mix(T, mix(r_, T, white0*.95), fur)
 # white hair with the fur's relief
 W = lambda c: tint(c, np.clip(D, .65, 1.3)**.95*(0.93+.07*ss(Zz, .1, .45)))

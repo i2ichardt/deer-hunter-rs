@@ -50,7 +50,7 @@ def coats(n):
     rel=np.clip(L/med,.2,2.2); form=np.clip(Lb/med,.25,1.8)            # shape and shadows, less the dark face
     W=lambda c:tint(c,np.clip(gf(D,.6),.65,1.3)**.6*np.clip(form**.36,.5,1.1))
     out={}
-    out['gray']=mix(T,mix(tint((100,96,91),rel**.92),T,pale),fur)
+    out['gray']=mix(T,mix(tint((105,96,86),rel**.92),T,pale),fur)
     out['red']=mix(T,mix(tint((124,80,55),np.clip(rel,.2,1.8)**.85),T,pale*.95),fur)
     # patches with ragged edges along the hair; the light one keeps a mostly brown face
     face=ss(-y,-(nz[1]+30),-(nz[1]-10))
