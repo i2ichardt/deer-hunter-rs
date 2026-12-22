@@ -36,22 +36,26 @@ on your computer and uploads nothing.
 
 ![The hitbox editor with a kill zone painted on a deer](images/hitmask-editor.jpg)
 
-1. **Open the sprite.** Under *Sprite*, choose the PNG from `orig/sprites/<DLL>/`, for
-   example `orig/sprites/DEER/STANDE01.png`. To change a mask you made before, also open
-   it under *Existing mask*.
-2. **Start from the sprite's shape.** This fills the mask with the sprite's visible
-   pixels, which is exactly how the original game hits it.
-3. **Paint.**
-   - *Kill zone (red)*: paint the heart and lung area on a deer.
-   - *Solid / wound*: add areas that should be hit.
-   - *Pass through (erase)*: remove areas that shots should miss, like the gaps between
-     branches.
-   - *Brush size* and *Zoom* change the brush and the view. *Mask opacity* and *Show the
-     sprite* help you see the sprite under the mask.
-   - *Undo* (Ctrl+Z) takes back a stroke. *Clear mask* starts over.
-4. **Save mask PNG.** It saves to your Downloads folder under the sprite's name. Move it
-   to `mods/<DLL>/hit/`, using the folder the sprite came from (here `mods/DEER/hit/`).
-5. Start the game. Masks load when the game starts.
+1. **Choose your Deer Hunter HD folder** with the button at the top (Chrome or Edge), then
+   your pack. The pictures then load by themselves and everything saves into the right
+   place. Without a folder, you pick each picture yourself and files save to Downloads.
+2. **Choose *Deer*, then pick a picture.** They are grouped by the way the deer faces and
+   what it is doing, and *Play* shows a whole movement. *Choose a picture file* opens any
+   other PNG, such as a tree. The hit areas start as the picture's visible shape, or as
+   the ones you saved before for a deer in your pack.
+3. **Paint the hit areas.**
+   - *Kill zone* (red): the heart and lung area on a deer.
+   - *Body (wounds)* (grey): anywhere else a shot should hit.
+   - *Miss*: spots that shots should pass through, like the gaps between legs or branches.
+   - *Brush size* changes the brush and the mouse wheel zooms. *Undo* (Ctrl+Z) takes back
+     a stroke. *Start again from the deer's shape* starts over.
+4. **Next: save.** It saves to `mods/DEER/hit/` in your game folder. For a sprite that
+   isn't a deer, don't choose a folder: the file goes to Downloads, and you move it to
+   `mods/<DLL>/hit/` yourself, using the folder the sprite came from.
+5. Restart the game. Masks load when the game starts.
+
+The same page also sets where the rifle scope, shotgun and crossbow aim, for art packs with
+their own weapon pictures.
 
 Deer animations have many frames (`STANDE01`, `WALKE01` to `WALKE14`, and so on), and each
 frame needs its own mask. A frame without a mask uses the original rules.
