@@ -223,6 +223,8 @@ struct Surface {
     /// render_scope is copying a piece of the panorama here and says where it is from:
     /// no search for it (scope_piece).
     placed: bool,
+    /// The corner those pieces took up, as wide and high as the biggest.
+    pieces: (i32, i32),
 }
 
 /// A sprite the game drew from an art atlas: where it went, in this surface's pixels.
@@ -539,6 +541,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             tex_offsets: Vec::new(),
             lens: std::cell::Cell::new(false),
             placed: false,
+            pieces: (0, 0),
         }))
     }
 }
@@ -1576,6 +1579,7 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
 /// went wrong where the panorama's ends meet: the view is two pieces then, copied to the
 /// same corner in turn, and the second was taken for the first, or was too narrow to find.
 /// Part of the view showed the 8-bit picture until the binoculars had moved on.
+/// A null `piece`: no more pieces, sprites come next.
 pub unsafe fn scope_piece(dds: *mut u8, piece: *const i32, start: bool) {
     if dds.is_null() {
         return;
@@ -1585,11 +1589,20 @@ pub unsafe fn scope_piece(dds: *mut u8, piece: *const i32, start: bool) {
     if start {
         return;
     }
+    if piece.is_null() {
+        // The game composes the magnified trees and deer here next. Where a sprite's 8-bit
+        // outline is wider than its HD art, what is left of the panorama's art would come
+        // along as the background: light and dark specks round every tree.
+        let (w, h) = core::mem::take(&mut s.pieces);
+        hd_clear_rect(s, (0, 0, w, h));
+        return;
+    }
     let r = unsafe { core::slice::from_raw_parts(piece, 4) };
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
     if s.atlas || r[0] < 0 || r[1] < 0 || w <= 0 || h <= 0 || w > s.width as i32 || h > s.height as i32 {
         return;
     }
+    s.pieces = (s.pieces.0.max(w), s.pieces.1.max(h));
     if !place_piece(s, (r[0] as usize, r[1] as usize), (w as usize, h as usize)) && tex_match_target(s) {
         tex_match(s, (0, 0, w as usize, h as usize));
     }
