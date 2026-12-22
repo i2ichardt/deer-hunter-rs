@@ -2922,6 +2922,10 @@ const MAX_LAG: u32 = 250;
 /// When the game's next step is due (timeGetTime).
 static NEXT_STEP: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 
+/// For the debug statistics: the most a step was late (ms), and how often lost time was given up.
+pub static MOST_LATE: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+pub static GIVEN_UP: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
 /// A step of the hunt or the range was made and is not on the screen yet.
 static STEPPED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
@@ -2961,6 +2965,10 @@ pub unsafe extern "thiscall" fn timer_tick(this: *mut u8) -> u32 {
         let late = now.wrapping_sub(due);
         wr(this, 0x14, late);
         let period: u32 = rd(this, 0x0c);
+        MOST_LATE.fetch_max(late, core::sync::atomic::Ordering::Relaxed);
+        if late > MAX_LAG {
+            GIVEN_UP.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
         let next = if late > MAX_LAG { now } else { due.wrapping_add(period) };
         wr(this, 0x10, next);
         NEXT_STEP.store(next, core::sync::atomic::Ordering::Relaxed);

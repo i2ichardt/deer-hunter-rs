@@ -2080,6 +2080,7 @@ unsafe extern "system" fn s_flip(this: P, _target: P, _flags: u32) -> i32 {
         }
     }
     if skip {
+        crate::stats::LEFT_OUT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         return DD_OK;
     }
     damage((0, 0, surf(this).width as i32, surf(this).height as i32));
