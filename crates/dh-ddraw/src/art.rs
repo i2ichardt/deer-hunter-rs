@@ -713,29 +713,38 @@ pub struct SpriteArt {
 type ArtKey = (u32, u32, u32, u32, u32, u32);
 static SPRITE_ART: Mutex<Option<std::collections::HashMap<ArtKey, Option<std::sync::Arc<SpriteArt>>>>> = Mutex::new(None);
 
+/// The sprite at atlas pixel (x, y) of an atlas of this size: its art DLL, name and place.
+pub fn locate(w: u32, h: u32, x: u32, y: u32) -> Option<(String, String, (u32, u32, u32, u32))> {
+    let layouts = LAYOUTS.lock().unwrap();
+    let l = layouts.iter().rev().find(|l| l.atlas == (w, h))?;
+    let (n, sx, sy, sw, sh) = l.sprites.iter().find(|(_, sx, sy, sw, sh)| x >= *sx && x < sx + sw && y >= *sy && y < sy + sh)?;
+    Some((l.stem.clone(), n.clone(), (*sx, *sy, *sw, *sh)))
+}
+
 /// The HD art of the sprite at atlas pixel (x, y) of an atlas of this size, if the pack has it.
 pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<SpriteArt>> {
-    let (stem, name, rect) = {
-        let layouts = LAYOUTS.lock().unwrap();
-        let l = layouts.iter().rev().find(|l| l.atlas == (w, h))?;
-        let (n, sx, sy, sw, sh) = l.sprites.iter().find(|(_, sx, sy, sw, sh)| x >= *sx && x < sx + sw && y >= *sy && y < sy + sh)?;
-        (l.stem.clone(), n.clone(), (*sx, *sy, *sw, *sh))
-    };
+    let (stem, name, rect) = locate(w, h, x, y)?;
     let key = (w, h, rect.0, rect.1, rect.2, rect.3);
     let mut cache = SPRITE_ART.lock().unwrap();
     let cache = cache.get_or_insert_with(Default::default);
     if let Some(v) = cache.get(&key) {
         return v.clone();
     }
-    let hd = pack_dir().map(|d| d.join(&stem).join("hd"));
-    let art = hd.as_ref().and_then(|d| load_art(&d.join(format!("{name}.png")), rect, 768)).map(|base| {
+    let art = pack_dir().and_then(|d| load_sprite(&d.join(&stem).join("hd"), &stem, &name, rect));
+    cache.insert(key, art.clone());
+    art
+}
+
+/// `<hd>/<name>.png` and its in-between pictures.
+pub fn load_sprite(hd: &std::path::Path, stem: &str, name: &str, rect: (u32, u32, u32, u32)) -> Option<std::sync::Arc<SpriteArt>> {
+    load_art(&hd.join(format!("{name}.png")), rect, 768).map(|base| {
         let mut extra = Vec::new();
         // In-betweens older than the frame itself were cut for art that has since been
         // replaced: showing them would flash the old picture between the new frames.
         let mtime = |p: &std::path::Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
-        let base_time = hd.as_ref().and_then(|d| mtime(&d.join(format!("{name}.png"))));
+        let base_time = mtime(&hd.join(format!("{name}.png")));
         for i in 1..8 {
-            let path = match hd.as_ref() { Some(d) => d.join(format!("{name}_{i}.png")), None => break };
+            let path = hd.join(format!("{name}_{i}.png"));
             if let (Some(b), Some(t)) = (base_time, mtime(&path)) {
                 if t + std::time::Duration::from_secs(60) < b {
                     log::line(&format!("mods: {stem}\\hd\\{name}_{i}.png is older than {name}.png (left over from older art): not used"));
@@ -757,9 +766,7 @@ pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<Sprit
             }
             Err(b) => b,
         }
-    });
-    cache.insert(key, art.clone());
-    art
+    })
 }
 
 /// One HD picture, premultiplied and mipmapped, at most `cap` pixels on its long side.

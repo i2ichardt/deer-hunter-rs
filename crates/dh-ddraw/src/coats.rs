@@ -1,0 +1,310 @@
+//! Deer in different coats: each deer of a hunt gets one when it is made, the rare ones
+//! seldom, and is drawn with that coat's pictures from then on.
+//!
+//! A texture pack has the coats: `<pack>/DEER/coats/<coat>/hd/<SPRITE>.png` (and the
+//! in-betweens `_1`, `_2`), the same pictures as `<pack>/DEER/hd` with other fur, and
+//! `<pack>/DEER/coats/coats.txt` with the odds, one `<coat>=<weight>` a line; `brown` is
+//! the pack's usual deer. A pack without the folder, and the original art, stay as they
+//! are, and so do the hits: the game keeps testing shots against the usual sprite. A
+//! picture a coat lacks is drawn from the usual art.
+//!
+//! The game's own random numbers are not touched. DH_COAT=<coat> gives every deer that
+//! coat (for tests); the F10 menu changes the coat of a deer in the hunt.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+use crate::art::SpriteArt;
+use crate::log;
+
+/// Number of the coat of the deer being drawn (0: the usual art).
+static CURRENT: AtomicU32 = AtomicU32::new(0);
+
+struct Coat {
+    name: String,
+    /// The pictures; none for the usual deer.
+    hd: PathBuf,
+    weight: f64,
+}
+
+#[derive(Default)]
+struct State {
+    /// Deer object -> coat number, set anew for each deer made.
+    deer: HashMap<usize, u32>,
+    /// Deer sprite object -> coat number; a deer gets a new sprite with every animation.
+    sprites: HashMap<usize, u32>,
+}
+static STATE: Mutex<Option<State>> = Mutex::new(None);
+
+pub fn install() {
+    use dh_game::engine::small as g;
+    g::COAT_HOOK.store(hook as unsafe fn(u32, *mut u8, *mut u8) as usize, Ordering::Relaxed);
+}
+
+/// The coats of the pack: number 0 is the usual deer.
+fn coats() -> &'static [Coat] {
+    static COATS: OnceLock<Vec<Coat>> = OnceLock::new();
+    COATS.get_or_init(|| {
+        let Some(dir) = crate::art::pack_dir().map(|d| d.join("DEER").join("coats")).filter(|d| d.is_dir()) else {
+            return Vec::new();
+        };
+        let odds = std::fs::read_to_string(dir.join("coats.txt")).unwrap_or_default();
+        let odds: HashMap<String, f64> = parse_odds(&odds);
+        let weight = |n: &str| odds.get(n).copied().unwrap_or(1.0);
+        let mut v = vec![Coat { name: "brown".into(), hd: PathBuf::new(), weight: weight("brown") }];
+        let mut names: Vec<String> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().join("hd").is_dir())
+            .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
+            .filter(|n| n != "brown")
+            .collect();
+        // Common ones first, so the F10 button goes from common to rare.
+        names.sort_by(|a, b| weight(b).total_cmp(&weight(a)).then(a.cmp(b)));
+        v.extend(names.into_iter().map(|n| Coat { hd: dir.join(&n).join("hd"), weight: weight(&n), name: n }));
+        log::line(&format!("deer coats: {}", v.iter().map(|c| format!("{}={}", c.name, c.weight)).collect::<Vec<_>>().join(" ")));
+        v
+    })
+}
+
+/// `name=weight` lines; `#` starts a comment.
+fn parse_odds(text: &str) -> HashMap<String, f64> {
+    text.lines()
+        .filter_map(|l| l.split('#').next()?.split_once('='))
+        .filter_map(|(n, w)| Some((n.trim().trim_start_matches('\u{feff}').to_ascii_lowercase(), w.trim().parse::<f64>().ok()?)))
+        .filter(|(_, w)| w.is_finite() && *w >= 0.0)
+        .collect()
+}
+
+/// The coat for `u` in 0..1, each as likely as its weight says.
+fn pick(weights: &[f64], u: f64) -> usize {
+    let mut at = u * weights.iter().sum::<f64>();
+    for (i, w) in weights.iter().enumerate() {
+        if at < *w {
+            return i;
+        }
+        at -= w;
+    }
+    0
+}
+
+/// A random number in 0..1 of our own (the game's rand() decides what the deer do).
+fn random() -> f64 {
+    use std::hash::{BuildHasher, Hasher};
+    static N: AtomicU32 = AtomicU32::new(0);
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u32(N.fetch_add(1, Ordering::Relaxed));
+    if let Ok(t) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
+        h.write_u128(t.as_nanos());
+    }
+    (h.finish() >> 11) as f64 / (1u64 << 53) as f64
+}
+
+unsafe fn hook(what: u32, deer: *mut u8, sprite: *mut u8) {
+    use dh_game::engine::small as g;
+    if what == g::COAT_DRAW {
+        let c = if sprite.is_null() {
+            0
+        } else {
+            STATE.lock().unwrap().as_ref().and_then(|s| s.sprites.get(&(sprite as usize)).copied()).unwrap_or(0)
+        };
+        CURRENT.store(c, Ordering::Relaxed);
+        return;
+    }
+    let all = coats();
+    if all.is_empty() || deer.is_null() {
+        return;
+    }
+    let mut st = STATE.lock().unwrap();
+    let st = st.get_or_insert_with(Default::default);
+    if what == g::COAT_SPAWN {
+        let forced = std::env::var("DH_COAT").ok().and_then(|n| all.iter().position(|c| c.name.eq_ignore_ascii_case(&n)));
+        let weights: Vec<f64> = all.iter().map(|c| c.weight).collect();
+        let c = forced.unwrap_or_else(|| pick(&weights, random()));
+        st.deer.insert(deer as usize, c as u32);
+        log::line(&format!("deer coats: deer {deer:p} is {}", all[c].name));
+    } else if what == g::COAT_SPRITE {
+        let c = st.deer.get(&(deer as usize)).copied().unwrap_or(0);
+        if !sprite.is_null() {
+            st.sprites.insert(sprite as usize, c);
+        }
+    }
+}
+
+pub fn current() -> u32 {
+    CURRENT.load(Ordering::Relaxed)
+}
+
+/// The name of a deer's coat, for the F10 menu.
+pub fn name_of(deer: usize) -> String {
+    let c = STATE.lock().unwrap().as_ref().and_then(|s| s.deer.get(&deer).copied()).unwrap_or(0);
+    coats().get(c as usize).map_or("brown", |c| &c.name).replace('_', " ")
+}
+
+/// Gives a deer of the hunt the next coat (F10 menu). False when the pack has none.
+pub fn next(deer: usize) -> bool {
+    let all = coats();
+    if all.len() < 2 {
+        return false;
+    }
+    let sprite = unsafe { core::ptr::read_unaligned((deer + 0x5c) as *const usize) };
+    let mut st = STATE.lock().unwrap();
+    let st = st.get_or_insert_with(Default::default);
+    let c = st.deer.entry(deer).or_insert(0);
+    *c = (*c + 1) % all.len() as u32;
+    if sprite != 0 {
+        st.sprites.insert(sprite, *c);
+    }
+    log::line(&format!("deer coats: deer {deer:#x} changed to {}", all[*c as usize].name));
+    true
+}
+
+/// One pose in one coat.
+pub struct Picture {
+    pub art: Arc<SpriteArt>,
+    /// Its colours in the screen's 256-colour palette, and that palette.
+    low: Mutex<Option<([u32; 256], Arc<Vec<u8>>)>>,
+}
+
+impl Picture {
+    /// The coat's colour for every pixel of the sprite's rectangle, as palette numbers
+    /// (never 0 or 1: 1 is see-through).
+    pub fn low(&self, pal: &[u32; 256]) -> Arc<Vec<u8>> {
+        let mut g = self.low.lock().unwrap();
+        if let Some((p, v)) = g.as_ref() {
+            if p == pal {
+                return v.clone();
+            }
+        }
+        let v = Arc::new(low_colours(&self.art, pal));
+        *g = Some((*pal, v.clone()));
+        v
+    }
+}
+
+fn low_colours(art: &SpriteArt, pal: &[u32; 256]) -> Vec<u8> {
+    let (w, h) = (art.rect.2 as usize, art.rect.3 as usize);
+    // The smallest copy that still has a pixel for each of the sprite's.
+    let first = art.mips.iter().rposition(|m| m.0 >= w && m.1 >= h).unwrap_or(0);
+    let mut seen: HashMap<u32, u8> = HashMap::new();
+    let mut out = Vec::with_capacity(w * h);
+    for y in 0..h {
+        for x in 0..w {
+            // Where the art is see-through but the game's sprite is not, the colour next
+            // to it, from a coarser copy.
+            let c = art.mips[first..].iter().find_map(|(mw, mh, px)| {
+                let p = px[(y * mh / h).min(mh - 1) * mw + (x * mw / w).min(mw - 1)];
+                (p[3] >= 32).then(|| {
+                    let u = |v: u8| (v as u32 * 255 / p[3] as u32).min(255) >> 2 << 2;
+                    u(p[0]) << 16 | u(p[1]) << 8 | u(p[2])
+                })
+            });
+            let c = c.unwrap_or(0x60_5040);
+            out.push(*seen.entry(c).or_insert_with(|| nearest(c, pal)));
+        }
+    }
+    out
+}
+
+fn nearest(c: u32, pal: &[u32; 256]) -> u8 {
+    let d = |a: u32, b: u32, s: u32| ((a >> s & 255) as i32 - (b >> s & 255) as i32).pow(2);
+    (2..256).min_by_key(|&i| d(pal[i], c, 16) * 3 + d(pal[i], c, 8) * 4 + d(pal[i], c, 0) * 2).unwrap() as u8
+}
+
+struct Cached {
+    pic: Option<Arc<Picture>>,
+    bytes: usize,
+    used: u32,
+}
+#[derive(Default)]
+struct Cache {
+    all: HashMap<(u32, u32, u32, u32, u32), Cached>,
+    bytes: usize,
+    clock: u32,
+}
+static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
+
+/// How much of the coats' pictures is kept in memory: the game is a 32-bit program, and
+/// one whole coat takes some 400 MB. Beyond it, the ones drawn longest ago go first.
+const KEEP: usize = 256 << 20;
+
+/// The current coat's picture of the sprite at atlas pixel (x, y) of an atlas this size;
+/// none for the usual coat, other sprites, or a pose the coat lacks.
+pub fn picture(w: u32, h: u32, x: u32, y: u32) -> Option<Arc<Picture>> {
+    let c = current();
+    let coat = coats().get(c as usize).filter(|_| c != 0)?;
+    let (stem, name, rect) = crate::art::locate(w, h, x, y)?;
+    if stem != "DEER" {
+        return None;
+    }
+    let mut g = CACHE.lock().unwrap();
+    let g = g.get_or_insert_with(Default::default);
+    g.clock += 1;
+    let clock = g.clock;
+    let key = (c, w, h, rect.0, rect.1);
+    if let Some(e) = g.all.get_mut(&key) {
+        e.used = clock;
+        return e.pic.clone();
+    }
+    let pic = crate::art::load_sprite(&coat.hd, &stem, &name, rect).map(|mut art| {
+        // Its own timing: deer in different coats are seldom in step.
+        if let Some(a) = Arc::get_mut(&mut art) {
+            a.anim = format!("{}/{}", coat.name, a.anim);
+        }
+        Arc::new(Picture { art, low: Mutex::new(None) })
+    });
+    if pic.is_none() {
+        log::line(&format!("deer coats: {} has no picture of {name}", coat.name));
+    }
+    let size = |a: &SpriteArt| a.mips.iter().map(|m| m.2.len() * 4).sum::<usize>();
+    let bytes = pic.as_ref().map_or(0, |p| size(&p.art) + p.art.extra.iter().map(|e| size(e)).sum::<usize>());
+    g.bytes += bytes;
+    g.all.insert(key, Cached { pic: pic.clone(), bytes, used: clock });
+    while g.bytes > KEEP {
+        let Some(k) = g.all.iter().filter(|(k, e)| e.bytes > 0 && **k != key).min_by_key(|(_, e)| e.used).map(|(k, _)| *k) else { break };
+        g.bytes -= g.all.remove(&k).map_or(0, |e| e.bytes);
+    }
+    pic
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn odds_file() {
+        let o = parse_odds("# odds\nBrown = 40\nalbino=2 # rare\nbad\nx=-1\ny=nan\n");
+        assert_eq!(o.len(), 2);
+        assert_eq!((o["brown"], o["albino"]), (40.0, 2.0));
+    }
+
+    #[test]
+    fn weights_decide() {
+        let w = [40.0, 0.0, 10.0];
+        let mut n = [0; 3];
+        for i in 0..1000 {
+            n[pick(&w, i as f64 / 1000.0)] += 1;
+        }
+        assert_eq!(n, [800, 0, 200]);
+        assert_eq!(pick(&[0.0, 0.0], 0.5), 0);
+        for _ in 0..100 {
+            assert!((0.0..1.0).contains(&random()));
+        }
+    }
+
+    #[test]
+    fn colours_match_the_palette_and_never_the_key() {
+        let mut pal = [0u32; 256];
+        pal[1] = 0xffffff; // the see-through colour looks best but must not be used
+        pal[7] = 0xf0f0f0;
+        pal[9] = 0x201010;
+        let px = vec![[240, 240, 240, 255], [30, 16, 16, 255], [0, 0, 0, 0], [240, 240, 240, 255]];
+        let art = SpriteArt { rect: (5, 5, 2, 2), mips: vec![(2, 2, px), (1, 1, vec![[127, 124, 124, 191]])], extra: Vec::new(), anim: String::new() };
+        let low = low_colours(&art, &pal);
+        assert_eq!(low[..2], [7, 9]);
+        assert!(low[2] > 1);
+    }
+}

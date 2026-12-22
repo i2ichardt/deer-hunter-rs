@@ -269,8 +269,20 @@ pub unsafe fn scope_lens(dds: *mut u8, sr: *const i32, out: *mut i32) -> bool {
     true
 }
 
+/// The picture of the coat of the deer being drawn, when it is not the pack's usual one.
+fn coat_for(src: &Surface, sr: (i32, i32, i32, i32)) -> Option<std::sync::Arc<crate::coats::Picture>> {
+    if crate::coats::current() == 0 {
+        return None;
+    }
+    crate::coats::picture(src.width, src.height, ((sr.0 + sr.2) / 2).max(0) as u32, ((sr.1 + sr.3) / 2).max(0) as u32)
+}
+
 /// The sprite art for an atlas rectangle, looked up once.
 fn art_for(src: &Surface, sr: (i32, i32, i32, i32)) -> Option<std::sync::Arc<crate::art::SpriteArt>> {
+    // A deer in another coat: that coat's picture of the same pose (kept by coats.rs).
+    if let Some(e) = coat_for(src, sr) {
+        return Some(e.art.clone());
+    }
     type Key = (usize, u32, u32, i32, i32, i32, i32);
     static CACHE: Mutex<Option<std::collections::HashMap<Key, Option<std::sync::Arc<crate::art::SpriteArt>>>>> = Mutex::new(None);
     // The size too: a freed surface's address can come back as another atlas.
@@ -931,6 +943,8 @@ unsafe fn copy_rect_clipped_(
     } else {
         (src.bits as *const u8, src.pitch as i32)
     };
+    // The 8-bit pixels of a deer in another coat, matched to the screen's palette.
+    let coat = coat_for(src, sr).map(|e| (e.art.rect, e.low(&screen_pal32())));
     // HD layer: carried along when the source has one (a copy if it is the destination).
     let k = scale();
     let _hd_guard = hd_lock();
@@ -1158,6 +1172,12 @@ unsafe fn copy_rect_clipped_(
                 continue;
             }
             let mut px = unsafe { *srow.add(sx as usize) };
+            if let Some((r, low)) = &coat {
+                let (cx, cy) = (sx - r.0 as i32, sy - r.1 as i32);
+                if px != 1 && cx >= 0 && cy >= 0 && cx < r.2 as i32 && cy < r.3 as i32 {
+                    px = low[cy as usize * r.2 as usize + cx as usize];
+                }
+            }
             // Outside the lens circles and the solid art: hidden on purpose, sprites
             // magnified into the scratch surface included (they must not show past the
             // circle when it is copied, keyed, over the hunt view).
@@ -1941,7 +1961,8 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
         let drect = (x, y, x + srect.2 - srect.0, y + srect.3 - srect.1);
         let key = if trans & DDBLTFAST_SRCCOLORKEY != 0 { s.src_key } else { None };
         if s.width == 2560 && is_screen(d) {
-            VIEW_X.store(srect.0, std::sync::atomic::Ordering::Relaxed);
+            // Often only the part around a moving deer is copied: count back to the view's edge.
+            VIEW_X.store((srect.0 - x).rem_euclid(2560), std::sync::atomic::Ordering::Relaxed);
         }
         copy_rect(d, drect, s, srect, key);
     }

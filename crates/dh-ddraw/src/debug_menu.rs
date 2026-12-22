@@ -154,7 +154,8 @@ pub unsafe fn frame(hunt: *mut u8) {
         let name = ANIMS.get(anim as usize).copied().unwrap_or("?");
         let side: u32 = rd(deer, 0x7c);
         st.status = format!(
-            "Debug deer: {what}  |  art {name}{:02}{}  (frame {frame} of {frames})  |  facing {}  |  distance {dist:.0}",
+            "Debug deer: {what}  |  {}  |  art {name}{:02}{}  (frame {frame} of {frames})  |  facing {}  |  distance {dist:.0}",
+            crate::coats::name_of(h.deer),
             frame,
             if mirrored { " mirrored" } else { "" },
             facing_name(side)
@@ -287,6 +288,31 @@ fn command_inner(act: Act) {
     }
 }
 
+/// The deer the menu acts on: the held one, or the first of the hunt.
+unsafe fn target(st: &State) -> usize {
+    if let Some(h) = st.hold {
+        return h.deer;
+    }
+    let hunt = st.hunt as *const u8;
+    if hunt.is_null() {
+        return 0;
+    }
+    let node: *const u8 = unsafe { rd(hunt, 0x30) };
+    if node.is_null() { 0 } else { unsafe { rd(node, 8) } }
+}
+
+fn next_coat() {
+    let mut st = STATE.lock().unwrap();
+    let deer = unsafe { target(&st) };
+    st.note = if deer == 0 {
+        "Start a hunt first (this works in the hunt view).".into()
+    } else if !crate::coats::next(deer) {
+        "This texture pack has no other deer coats.".into()
+    } else {
+        String::new()
+    };
+}
+
 fn release() {
     let mut st = STATE.lock().unwrap();
     if let Some(h) = st.hold.take() {
@@ -369,7 +395,7 @@ unsafe fn deer_step(deer: *mut u8) {
 const PX: i32 = 400;
 const PY: i32 = 40;
 const PW: i32 = 228;
-const PH: i32 = 300;
+const PH: i32 = 360;
 const B: i32 = 44; // compass button size
 const GX: i32 = PX + (PW - 3 * B - 8) / 2;
 const GY: i32 = PY + 40;
@@ -384,6 +410,8 @@ enum Btn {
     Down,
     Release,
     Close,
+    /// The next coat for the held (or first) deer.
+    Coat,
 }
 
 /// Every button and its box (game pixels).
@@ -404,6 +432,7 @@ fn buttons() -> Vec<(Btn, RECT)> {
     v.push((Btn::Down, r(PX + 16 + w + 8, y + 30, w, 24)));
     v.push((Btn::Release, r(PX + 16, y + 60, w, 24)));
     v.push((Btn::Close, r(PX + 16 + w + 8, y + 60, w, 24)));
+    v.push((Btn::Coat, r(PX + 16, y + 90, PW - 32, 24)));
     v
 }
 
@@ -421,6 +450,7 @@ fn press(b: Btn) {
         Btn::Down => command(Act::Down),
         Btn::Release => release(),
         Btn::Close => toggle(),
+        Btn::Coat => next_coat(),
     }
     crate::fake::redraw();
 }
@@ -437,7 +467,7 @@ pub fn click(x: i32, y: i32) {
 }
 
 /// A key while the menu shows: the number pad (or 1-9) is the compass, 5 stands, R runs,
-/// W walks, E eats, D drops, Space releases, Esc / F10 close.
+/// W walks, E eats, D drops, C changes the coat, Space releases, Esc / F10 close.
 pub fn key(vk: u32) {
     if std::env::var_os("DH_TRACE").is_some() {
         log::line(&format!("debug deer: menu key {vk:#x}"));
@@ -459,6 +489,7 @@ pub fn key(vk: u32) {
         0x45 => Some(Btn::Eat),
         0x44 => Some(Btn::Down),
         0x20 => Some(Btn::Release),
+        0x43 => Some(Btn::Coat),
         _ => None,
     };
     if let Some(b) = b {
@@ -527,6 +558,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
                     _ => false,
                 };
                 fill(&br, if active { 0x0030_7040 } else { 0x0040_4a38 });
+                let coat = format!("Coat: {}", match target(&st) { 0 => "none".to_string(), d => crate::coats::name_of(d) });
                 let label = match b {
                     Btn::Dir(d) => DIRS[d].0,
                     Btn::Walk => "Walk",
@@ -536,6 +568,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
                     Btn::Down => "Drop (dead)",
                     Btn::Release => "Release",
                     Btn::Close => "Close",
+                    Btn::Coat => coat.as_str(),
                 };
                 text(label, &br, if active { WHITE } else { GOLD }, mid, ONE);
             }
@@ -544,7 +577,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
             } else {
                 st.note.as_str()
             };
-            text(note, &r(PX + 10, PY + PH - 44, PW - 20, 40), if st.note.is_empty() { DIM } else { GOLD }, small, DT_CENTER | DT_WORDBREAK);
+            text(note, &r(PX + 10, PY + PH - 54, PW - 20, 50), if st.note.is_empty() { DIM } else { GOLD }, small, DT_CENTER | DT_WORDBREAK);
             // Our own pointer: the game's cursor does not move while the menu has the mouse.
             let pt = crate::view::cursor_in_frame(k);
             let s = k.max(1);

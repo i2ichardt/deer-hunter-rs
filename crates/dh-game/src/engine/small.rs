@@ -6947,6 +6947,7 @@ pub unsafe extern "thiscall" fn spawn_deer(this: *mut u8) {
             let speed = 1000 / (crt_rand() % 160 + base);
             let m = orig::cdecl1(0x0043_31a5, 0xf0) as *mut u8;
             let deer = if m.is_null() { m } else { orig::thiscall1(0x0040_3450, m, this as u32) as *mut u8 };
+            coat_hook(COAT_SPAWN, deer, core::ptr::null_mut());
             wr(deer, 0x60, speed);
             loop {
                 orig::thiscall0(0x0040_4520, deer);
@@ -8413,6 +8414,7 @@ pub unsafe extern "thiscall" fn set_deer_anim(this: *mut u8, anim: u32, looped: 
             f(m, x, y, z, *(0x0044_f6f0usize as *const u32), anim, *(0x0044_f6f4usize as *const u32))
         };
         wr(this, 0x5c, s as u32);
+        coat_hook(COAT_SPRITE, this, s);
         wr(this, 0x6c, 0u32);
         wr(s, 0xd4, 2u32);
         orig::thiscall2(0x0041_7c60, rd(this, 0x5c), 0, rd(app(), 0x118));
@@ -10484,6 +10486,25 @@ pub static GAME: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsi
 /// mod uses it for tests such as the deer animation check (DH_CHECK_DEER=1).
 pub static FRAME_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
+/// Not in the original: set for tests, so the game does not pause and minimize when
+/// another window takes the focus.
+pub static NO_PAUSE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// Not in the original: the mod gives deer different coats. `fn(what, deer, sprite)`:
+/// COAT_SPAWN a deer was made for a hunt, COAT_SPRITE it got a new sprite, COAT_DRAW this
+/// sprite is about to be drawn (null: it is done). See dh-ddraw's coats.rs.
+pub static COAT_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+pub const COAT_SPAWN: u32 = 0;
+pub const COAT_SPRITE: u32 = 1;
+pub const COAT_DRAW: u32 = 2;
+unsafe fn coat_hook(what: u32, deer: *mut u8, sprite: *mut u8) {
+    let hook = COAT_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+    if hook != 0 {
+        let f: unsafe fn(u32, *mut u8, *mut u8) = unsafe { transmute(hook) };
+        unsafe { f(what, deer, sprite) };
+    }
+}
+
 /// When set, called in every deer's step (0x403890) after its mood and senses and before
 /// it decides (0x403dd0), so a test can steer the deer (the deer debug menu).
 pub static DEER_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -10620,6 +10641,14 @@ pub unsafe extern "thiscall" fn walk_to_map_point(this: *mut u8, x: i32, y: i32)
 /// the frame's source rect trimmed to match and mirrored for flipped sprites (field_7c /
 /// field_80); the source rect is kept at +0x94 and the frame drawn by 0x418330.
 pub unsafe extern "thiscall" fn draw_sprite_clipped(this: *mut u8, clip: *const i32, _a2: u32, to_view: u32) -> u32 {
+    unsafe {
+        coat_hook(COAT_DRAW, core::ptr::null_mut(), this);
+        let r = draw_sprite_clipped_(this, clip, _a2, to_view);
+        coat_hook(COAT_DRAW, core::ptr::null_mut(), core::ptr::null_mut());
+        r
+    }
+}
+unsafe fn draw_sprite_clipped_(this: *mut u8, clip: *const i32, _a2: u32, to_view: u32) -> u32 {
     unsafe {
         if rd::<u32>(this, 0x84) == 0 {
             return 0;
@@ -12209,8 +12238,16 @@ pub unsafe extern "thiscall" fn build_picker_popup(this: *mut u8, d: *mut u8, ba
 /// image. 0 when there is nothing to draw or `tmp` is too small.
 pub unsafe extern "thiscall" fn draw_sprite_scaled(this: *mut u8, clip: *const i32, tmp: *mut u8, to_view: u32) -> u32 {
     unsafe {
+        coat_hook(COAT_DRAW, core::ptr::null_mut(), this);
+        let r = draw_sprite_scaled_(this, clip, tmp, to_view);
+        coat_hook(COAT_DRAW, core::ptr::null_mut(), core::ptr::null_mut());
+        r
+    }
+}
+unsafe fn draw_sprite_scaled_(this: *mut u8, clip: *const i32, tmp: *mut u8, to_view: u32) -> u32 {
+    unsafe {
         if rd::<f64>(this, 0xf8) == *(0x0044_22e0usize as *const f64) {
-            draw_sprite_clipped(this, clip, tmp as u32, to_view);
+            draw_sprite_clipped_(this, clip, tmp as u32, to_view);
         }
         if rd::<u32>(this, 0x84) == 0 {
             return 0;
@@ -13018,7 +13055,7 @@ pub unsafe extern "thiscall" fn main_wndproc(this: *mut u8, _hwnd: u32, msg: u32
                     go(this, rd(this, 0x1c));
                     return 0;
                 }
-                if state == 0xf {
+                if state == 0xf || NO_PAUSE.load(core::sync::atomic::Ordering::Relaxed) {
                     return 0;
                 }
                 wr(this, 0x1c, state);
