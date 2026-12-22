@@ -17,9 +17,9 @@
 //!
 //! The game keeps doing what it did: it picks its own animation, and every frame of that
 //! sprite is given the canvas for its rectangle, so placing, redrawing and clipping work.
-//! What is drawn there, what a shot hits and what kills come from here. A pack without the
-//! folder and the original art never get this far (`install` sets no hook for them... the
-//! hooks answer "not mine").
+//! What is drawn there, what a shot hits and what kills come from here. For a pack
+//! without the folder and for the original art the hooks answer "not mine" and the game
+//! goes on by itself.
 //!
 //! DH_KIND=<kind> makes every deer one of that kind (for tests); the F10 menu changes it.
 

@@ -25,7 +25,9 @@ A mask is a PNG named after the sprite, in `mods/<DLL>/hit/<SPRITE>.png`. For ex
   stops the shot.
 
 Sprites without a mask work as in the original. Masks are used with every art pack,
-including the original art.
+including the original art. The exception is a pack with deer pictures of its own
+(`DEER/looks`, see [MODDING.md](MODDING.md)): those deer are hit where their picture is
+solid, and the kill zones are in the pack's `poses.txt`.
 
 ## Paint one with the hitbox editor
 

@@ -108,10 +108,20 @@ def turn(arm, act, bone, deg, axis='X'):
         for i in range(4):
             p = fc[i].keyframe_points[k]; d = q[i]-p.co[1]; p.co[1] = q[i]; p.handle_left[1] += d; p.handle_right[1] += d
 
+def widen(act, bone, w):
+    """Makes a bone (and what hangs on it) thicker in one clip, not longer."""
+    fc = [f for f in curves(act) if f.data_path == f'pose.bones["{bone}"].scale']
+    if not fc: print('no scale curve', act.name, bone)
+    for f in fc:
+        if f.array_index == 1: continue
+        for p in f.keyframe_points: p.co[1] *= w; p.handle_left[1] *= w; p.handle_right[1] *= w
+
 def flee(arm):
     """A whitetail runs with its tail straight up, the white side showing, and its head high."""
     act = bpy.data.actions['dog_run']
     for b, d in (('tail1', 78), ('tail2', 20), ('tail3', 6)): turn(arm, act, b, d)
+    # the raised tail is a wide brush of long white hair, not the hanging tail stood up
+    for b, w in (('tail1', 1.35), ('tail2', 1.45), ('tail3', 1.0)): widen(act, b, w)
     for b, d in (('neck_01', -7), ('neck1', -7), ('head', 8)): turn(arm, act, b, d)
 
 def feed(arm):

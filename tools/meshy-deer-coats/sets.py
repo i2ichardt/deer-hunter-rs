@@ -10,9 +10,11 @@ SIDES=dict(E=0,SE=-45,S=-90,NE=45,N=90)
 # pose: clip, its length in frames, pictures, how long it takes in the game (ms), goes round
 POSES=dict(STAND=('deer_idle',64,10,3600,1),EAT=('dog_chigouliang',100,16,4600,1),SCRAPE=('fox_mon_xiaohuli_01_xiuwen',84,16,3800,1),
            WALK=('deer_walk',32,16,1250,1),RUN=('dog_run',8.8,12,540,1),DEAD=('wolf_dead',30.4,14,1150,0))
+ONLY=os.environ.get('DEER_POSES','').split()   # e.g. RUN: takes only these again
 OUT=os.environ.get('DEER_OUT') or P+'DEER/looks'
 def shots():
     for p,(clip,n,k,ms,loop) in POSES.items():
+        if ONLY and p not in ONLY: continue
         for s,y in SIDES.items():
             for i in range(k): yield f'{p}{s}{i:02d}',clip,y,n*i/(k if loop else k-1)
 def boxes(d,coat,names):
@@ -44,6 +46,7 @@ def main(k,coats):
             L[n]=f"{n} {x0},{y0},{w},{h} "+' '.join(f"{(u-ox)/PX:.0f},{(v-oy)/PX:.0f}" for u,v in vit[n])
         with ThreadPoolExecutor(8) as e: list(e.map(save,names))
         T=[f"canvas={W},{Ht},{g['dn']}"]+[f"pose={p},{v[2]},{v[3]},{'loop' if v[4] else 'once'}" for p,v in POSES.items()]+[L[n] for n in names]
+        if ONLY: T=[next((L[n] for n in names if t.startswith(n+' ')),t) for t in open(f'{OUT}/{k}/poses.txt').read().splitlines()]
         open(f'{OUT}/{k}/poses.txt','w').write('\n'.join(T)+'\n')
         sz=sum(os.path.getsize(f'{o}/{f}') for f in os.listdir(o)); print(k,c,len(names),'pictures',round(sz/1e6,1),'MB',round(time.time()-t),'s',flush=True)
         if not os.environ.get('DEER_KEEP'): shutil.rmtree(d); [os.remove(d+f'_{i}.json') for i in range(4)]

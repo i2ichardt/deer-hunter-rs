@@ -20,6 +20,20 @@ python build.py <pack>/DEER/coats gray red
 python mounts.py <pack>/CTRLS/coats  the trophy room's mounts, from the pack's CTRLS/hd
 ```
 
+### Does, young bucks and bigger racks
+
+These make `<pack>/DEER/looks/`, the pack's own deer in every pose from every side:
+
+```
+python antlers.py                    which part of the mesh is antler
+python noantlers.py                  the doe's head: hair where the antlers were
+python sets.py doe brown gray red    420 pictures per kind and coat, with the kill zones
+```
+
+The kinds (`doe young mid big giant`) and their sizes, antlers and running are in
+`kinds.py`. A set takes about a minute and a half and 7 to 13 MB. `mounts.py` also does the
+doe's mount when `CTRLS/hd/DOE.png` is there. Afterwards write `coats.txt` and `kinds.txt`.
+
 `shots.py` has the angles and frames; `lib.py` has the camera. A coat takes about two
 minutes on an RTX 5060. A finished picture is skipped, so an interrupted run goes on where
 it stopped.
