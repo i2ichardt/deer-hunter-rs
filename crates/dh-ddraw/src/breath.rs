@@ -1,7 +1,7 @@
-//! Hold your breath: while Shift is held (with the game in front), the aim sways four
-//! times slower. A full breath lasts 5 seconds. Running out leaves you winded for 3
-//! seconds, when the sway is twice as fast and holding does nothing. Letting go refills
-//! the breath in 4 seconds.
+//! Hold your breath: while Shift is held (with the game in front), the aim sways only a
+//! quarter as far, at its usual pace; nothing else in the game changes. A full breath
+//! lasts 5 seconds. Running out leaves you winded for 3 seconds, when the sway is twice
+//! as fast and holding does nothing. Letting go refills the breath in 4 seconds.
 
 use std::sync::Mutex;
 use std::time::Instant;

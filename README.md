@@ -18,7 +18,7 @@ in Rust.
   line at the top naming the art the game shows, to check each animation's direction.
 - **In-game settings (F9)**: scroll speed, display mode, window size, art pack, NVIDIA RTX
   Video Super Resolution and the game's cheat codes.
-- **Hold your breath**: hold Shift while aiming and the sway slows to a quarter for up to
+- **Hold your breath**: hold Shift while aiming and the sway shrinks to a quarter for up to
   5 seconds. Hold too long and you're winded for 3 seconds, with a shakier aim.
 - **Fixes**: the help pages open again (Windows 11 can't show the old .HLP files), the
   map no longer glitches after walking, frames are paced smoothly, and edge scrolling runs

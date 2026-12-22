@@ -1890,23 +1890,34 @@ pub unsafe extern "thiscall" fn shutdown_41d510(this: *mut u8) -> u32 {
 }
 
 /// 0x00406920 (thiscall): pumps one window message if any is waiting; on WM_QUIT clears the
-/// run flag (field_28) and keeps the exit code (field_30).
+/// run flag (field_28) and keeps the exit code (field_30). Not in the original: only
+/// mouse, paint and timer messages, or a change of screen, end the frame's turn. Keys and
+/// what Windows posts along with them (0x60 while Shift is held) are handled on the way,
+/// at most 16 a frame, so the mouse aims on in every frame.
 pub unsafe extern "thiscall" fn pump_message(this: *mut u8) -> u32 {
     unsafe {
-        let mut msg = [0u32; 7];
         let peek: unsafe extern "system" fn(*mut u32, u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a1c));
-        if peek(msg.as_mut_ptr(), 0, 0, 0, 0) == 0 {
-            return 0;
-        }
         let get: unsafe extern "system" fn(*mut u32, u32, u32, u32) -> i32 = transmute(orig::import(0x0045_3a20));
-        if get(msg.as_mut_ptr(), 0, 0, 0) == 0 {
-            wr(this, 0x28, 0u32);
-            wr(this, 0x30, msg[2]);
-        }
         let tr: unsafe extern "system" fn(*const u32) -> i32 = transmute(orig::import(0x0045_3a24));
-        tr(msg.as_ptr());
         let disp: unsafe extern "system" fn(*const u32) -> i32 = transmute(orig::import(0x0045_3a28));
-        disp(msg.as_ptr()) as u32
+        let mut r = 0;
+        let screen: u32 = rd(this, 0x18);
+        for _ in 0..16 {
+            let mut msg = [0u32; 7];
+            if peek(msg.as_mut_ptr(), 0, 0, 0, 0) == 0 {
+                break;
+            }
+            if get(msg.as_mut_ptr(), 0, 0, 0) == 0 {
+                wr(this, 0x28, 0u32);
+                wr(this, 0x30, msg[2]);
+            }
+            tr(msg.as_ptr());
+            r = disp(msg.as_ptr()) as u32;
+            if matches!(msg[1], 0x0f | 0x12 | 0x113 | 0x200..=0x20e) || rd::<u32>(this, 0x18) != screen {
+                break;
+            }
+        }
+        r
     }
 }
 
@@ -6624,6 +6635,22 @@ fn breath() -> u32 {
     f()
 }
 
+/// The sway range `lo..hi` while the breath is held: a quarter as wide (at least 1 px),
+/// around the same middle. From farther out it closes in on `at` by up to 2 px a step, so
+/// the aim settles instead of jumping.
+fn held_range(lo: i32, hi: i32, at: i32) -> (i32, i32) {
+    let w = ((hi - lo) / 4).max(1);
+    let a = lo + (hi - lo - w) / 2;
+    let b = a + w;
+    if at < a {
+        (a.min(at + 2), b)
+    } else if at > b {
+        (a, b.max(at - 2))
+    } else {
+        (a, b)
+    }
+}
+
 /// Shared body of the scope-jiggle steps (0x410c40, 0x411d60): every `period` ticks the
 /// sprite (field_04) moves by its drift (field_24/28), bouncing inside a box: `calm` when
 /// the owner (field_40) has neither +0x190 nor +0x194 set, else the wider `shaky` box, in
@@ -6651,15 +6678,17 @@ unsafe fn jiggle_with(this: *mut u8, pick: impl Fn() -> (u32, [i32; 4], [i32; 4]
         let o: *const u8 = rd(this, 0x40);
         let shake = rd::<u32>(o, 0x190) != 0 || rd::<u32>(o, 0x194) != 0;
         let (period, calm, shaky) = pick();
-        // Mod: holding the breath (Shift) makes the sway four times slower; running out of
-        // breath makes it twice as fast for a while.
-        let period = match breath() {
-            1 => period * 4,
-            2 => (period / 2).max(1),
-            _ => period,
-        };
+        // Mod: holding the breath (Shift) keeps the sway's pace but makes it much smaller;
+        // running out of breath makes it twice as fast for a while.
+        let breath = breath();
+        let period = if breath == 2 { (period / 2).max(1) } else { period };
         wr(this, 0x14, period);
-        let b = if shake { shaky } else { calm };
+        let mut b = if shake { shaky } else { calm };
+        if breath == 1 {
+            let (x0, x1) = held_range(b[0], b[1], x);
+            let (y0, y1) = held_range(b[2], b[3], y);
+            b = [x0, x1, y0, y1];
+        }
         if x < b[0] {
             x = b[0];
             wr(this, 0x24, 1i32);
