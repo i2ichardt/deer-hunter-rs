@@ -215,8 +215,8 @@ struct Surface {
     ghosts: Vec<(Rec, Instant)>,
     /// Where recent pieces of registered pictures sit in this surface: (the picture's
     /// width and height, its x and y minus ours). A later partial redraw is matched with
-    /// these first.
-    tex_offsets: Vec<(usize, usize, i32, i32)>,
+    /// these first. Last, the share of its pixels that equalled the picture when it was found.
+    tex_offsets: Vec<(usize, usize, i32, i32, f32)>,
 }
 
 /// A sprite the game drew from an art atlas: where it went, in this surface's pixels.
@@ -1390,30 +1390,25 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
         }
         eq as f32 / (rows * n) as f32
     };
-    // The same piece as in an earlier redraw: pixels of this redraw that equal the picture
-    // at a known offset get its art (a redraw of only part of the piece cannot be found
-    // again by searching, and its neighbours kept their art).
-    let known = s.tex_offsets.clone();
-    for (tw, th, dx, dy) in known {
-        let Some(t) = srcs.iter().find(|t| t.w == tw && t.h == th) else { continue };
-        let (mut eq, mut tot) = (0usize, 0usize);
-        for y in by0..by1 {
-            let ty = y as i32 + dy;
-            if ty < 0 || ty >= t.h as i32 {
-                continue;
-            }
-            for x in bx0..bx1 {
-                let tx = x as i32 + dx;
-                if tx < 0 || tx >= t.w as i32 {
-                    continue;
-                }
-                tot += 1;
-                eq += (now[y * pitch + x] == t.px[ty as usize * t.w + tx as usize]) as usize;
-            }
+    // Share of the redrawn pixels that equal the picture at an offset.
+    let score = |tw: usize, th: usize, dx: i32, dy: i32| -> f32 {
+        let Some(t) = srcs.iter().find(|t| t.w == tw && t.h == th) else { return 0.0 };
+        let (x0, x1) = ((bx0 as i32).max(-dx), (bx1 as i32).min(tw as i32 - dx));
+        let (y0, y1) = ((by0 as i32).max(-dy), (by1 as i32).min(th as i32 - dy));
+        if x0 >= x1 || y0 >= y1 {
+            return 0.0;
         }
-        if tot == 0 || (eq as f32) < 0.6 * tot as f32 {
-            continue;
-        }
+        let n = (x1 - x0) as usize;
+        let eq: usize = (y0..y1).map(|y| {
+            let a = &now[y as usize * pitch + x0 as usize..][..n];
+            let b = &t.px[(y + dy) as usize * tw + (x0 + dx) as usize..][..n];
+            a.iter().zip(b).filter(|(p, q)| p == q).count()
+        }).sum();
+        eq as f32 / (n * (y1 - y0) as usize) as f32
+    };
+    // Gives the pixels that equal the picture at an offset its art.
+    let give = |s: &mut Surface, tw: usize, th: usize, dx: i32, dy: i32| {
+        let Some(t) = srcs.iter().find(|t| t.w == tw && t.h == th) else { return };
         let _g = hd_lock();
         let hd = s.hd.get_or_insert_with(|| vec![0u32; w * k * s.height as usize * k]);
         for y in by0..by1 {
@@ -1434,10 +1429,24 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
             }
         }
         s.live_asked = true;
-        if TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed) {
-            log::line(&format!("picture piece (known offset {dx},{dy}) in {}x{} at {bx0},{by0}-{bx1},{by1}: {eq}/{tot} pixels equal", s.width, s.height));
+    };
+    // The same piece as in an earlier redraw: pixels of this redraw that equal the picture
+    // at a known offset get its art (a redraw of only part of the piece cannot be found
+    // again by searching, and its neighbours kept their art). It must fit as well as when
+    // it was found: snow and grass look much alike everywhere, and an old offset fits
+    // most of their pixels by chance. The others would show the 8-bit picture, in blocks.
+    let fits = s.tex_offsets.iter().enumerate()
+        .map(|(i, &(tw, th, dx, dy, was))| (i, score(tw, th, dx, dy), was))
+        .max_by(|a, b| a.1.total_cmp(&b.1));
+    if let Some((i, sc, was)) = fits {
+        if sc >= 0.97 || (sc >= 0.6 && sc >= was - 0.03) {
+            let (tw, th, dx, dy, _) = s.tex_offsets[i];
+            give(s, tw, th, dx, dy);
+            if TRACE_NOW.load(std::sync::atomic::Ordering::Relaxed) {
+                log::line(&format!("picture piece (known offset {dx},{dy}) in {}x{} at {bx0},{by0}-{bx1},{by1}: {sc:.2} equal", s.width, s.height));
+            }
+            return;
         }
-        return;
     }
     while col < bx1 {
         let n = (bx1 - col).min(32);
@@ -1494,9 +1503,9 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
             }
             x += 1;
         }
-        let off = (t.w, t.h, sx as i32 - col as i32, sy0 as i32 - by0 as i32);
-        s.tex_offsets.retain(|o| *o != off);
-        s.tex_offsets.insert(0, off);
+        let (dx, dy) = (sx as i32 - col as i32, sy0 as i32 - by0 as i32);
+        s.tex_offsets.retain(|o| (o.0, o.1, o.2, o.3) != (t.w, t.h, dx, dy));
+        s.tex_offsets.insert(0, (t.w, t.h, dx, dy, score(t.w, t.h, dx, dy)));
         s.tex_offsets.truncate(4);
         let _g = hd_lock();
         let hd = s.hd.get_or_insert_with(|| vec![0u32; w * k * s.height as usize * k]);
@@ -1516,6 +1525,15 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
         }
         hits += wm;
         col += wm;
+    }
+    // Nothing found by searching: the known offset that fits best, if it fits well enough.
+    if let (0, Some((i, sc, _))) = (hits, fits) {
+        if sc >= 0.6 {
+            let o = &mut s.tex_offsets[i];
+            o.4 = sc;
+            let (tw, th, dx, dy, _) = *o;
+            give(s, tw, th, dx, dy);
+        }
     }
     if hits > 0 {
         // It has its art: no live upscale of the 8-bit copy over it.
