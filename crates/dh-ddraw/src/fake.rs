@@ -1641,6 +1641,43 @@ fn is_screen(s: *const Surface) -> bool {
     !f.is_null() && (core::ptr::eq(s, f) || core::ptr::eq(s, unsafe { (*f).back }) || is_side(s))
 }
 
+/// The hunt's scene, all the way round, holds hundreds of trees in full detail. Drawing the
+/// ones in view for every picture made dense woods too slow, so they are painted into the
+/// scene's HD layer once, exactly as present() would, when it is first shown.
+unsafe fn settle_scene(src: *mut Surface) {
+    let s = unsafe { &mut *src };
+    let k = scale();
+    if s.width != 2560 || s.recs.is_empty() || k < 2 || is_screen(src) {
+        return;
+    }
+    let pal32 = screen_pal32();
+    let _g = hd_lock();
+    let (fw, fh) = (s.width as usize * k, s.height as usize * k);
+    let Some(mut hd) = s.hd.take().filter(|h| h.len() == fw * fh) else { return };
+    let t = Instant::now();
+    {
+        let (s, at) = (&*s, hd.as_mut_ptr() as usize);
+        let row = |y: i32| unsafe {
+            let y = y as usize;
+            // This row belongs to this thread alone.
+            let line = core::slice::from_raw_parts_mut((at as *mut u32).add(y * fw), fw);
+            let old = line.to_vec();
+            compose_line(s, Some(&old), None, &pal32, k, y, 0, fw, line);
+        };
+        in_rows(fh as i32, fw * fh, &row);
+    }
+    unsafe { draw_recs(s, &mut hd, fw, fh, k, &pal32) };
+    for p in hd.iter_mut() {
+        *p |= 0xFF00_0000;
+    }
+    s.hd = Some(hd);
+    let n = s.recs.len();
+    s.recs.clear();
+    s.ghosts.clear();
+    s.stamp = None;
+    crate::log::line(&format!("scene: {n} trees painted in, {} ms", t.elapsed().as_millis()));
+}
+
 /// The surfaces for what is beside the hunt view (sides.rs): as large as the screen.
 static SIDES: [std::sync::atomic::AtomicUsize; 2] = [const { std::sync::atomic::AtomicUsize::new(0) }; 2];
 
@@ -1973,6 +2010,7 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
     }
     unsafe {
         ensure_atlas_hd(src as *mut Surface);
+        settle_scene(src as *mut Surface);
         let d = surf(this);
         let s = surf(src);
         let srect = clip_rect(sr, s.width, s.height);
@@ -2473,6 +2511,13 @@ fn over(v: u32, a: u32, b: u32) -> u32 {
 /// has one, else the upscaled (`base`) or the 8-bit pixel through the palette.
 #[allow(clippy::too_many_arguments)]
 unsafe fn compose_row(s: &Surface, hd: Option<&[u32]>, base: Option<&[u32]>, pal32: &[u32; 256], k: usize, y: usize, x0: usize, x1: usize, row: &mut [u32]) {
+    let fw = s.width as usize * k;
+    unsafe { compose_line(s, hd.map(|h| &h[y * fw..(y + 1) * fw]), base, pal32, k, y, x0, x1, row) }
+}
+
+/// The same with only this row of the HD layer.
+#[allow(clippy::too_many_arguments)]
+unsafe fn compose_line(s: &Surface, hrow: Option<&[u32]>, base: Option<&[u32]>, pal32: &[u32; 256], k: usize, y: usize, x0: usize, x1: usize, row: &mut [u32]) {
     static DBG: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("DH_HD_DEBUG").is_some());
     let fw = s.width as usize * k;
     let low = unsafe { core::slice::from_raw_parts(s.bits.add((y / k) * s.pitch as usize), s.width as usize) };
@@ -2480,14 +2525,13 @@ unsafe fn compose_row(s: &Surface, hd: Option<&[u32]>, base: Option<&[u32]>, pal
         Some(b) => b[y * fw + x] & 0xFF_FFFF,
         None => pal32[low[x / k] as usize],
     };
-    let Some(hd) = hd else {
+    let Some(hrow) = hrow else {
         for x in x0..x1 {
             row[x] = under(x);
         }
         return;
     };
     let dbg = *DBG;
-    let hrow = &hd[y * fw..(y + 1) * fw];
     for x in x0..x1 {
         let v = hrow[x];
         let a = v >> 24;
