@@ -172,6 +172,23 @@ unsafe fn remap_mouse(m: *mut Msg) {
         let g = to_game(phys);
         FAKE_POS.store(((g.x as u32 as u64) << 32) | g.y as u32 as u64, std::sync::atomic::Ordering::Relaxed);
         let screen = POINT { x: g.x + o.x, y: g.y + o.y };
+        if dd::menu_kept() {
+            match crate::name_box::mouse(msg.message, msg.wparam, phys.x - o.x, phys.y - o.y, k()) {
+                crate::name_box::Mouse::Pass => {}
+                crate::name_box::Mouse::Taken => {
+                    msg.message = 0;
+                    return;
+                }
+                crate::name_box::Mouse::Panel(w) => {
+                    let mut c = screen;
+                    ScreenToClient(w, &mut c);
+                    msg.hwnd = w;
+                    msg.lparam = ((c.y as u16 as u32) << 16 | c.x as u16 as u32) as isize;
+                    msg.pt = screen;
+                    return;
+                }
+            }
+        }
         let cap = windows_sys::Win32::UI::Input::KeyboardAndMouse::GetCapture();
         let target = if !cap.is_null() && (cap == main || IsChild(main, cap) != 0) {
             cap
@@ -328,8 +345,13 @@ unsafe extern "system" fn get_message(m: *mut Msg, h: HWND, a: u32, b: u32) -> i
     if r > 0 {
         unsafe { latest_move(&mut *m) };
         unsafe { overlay_filter(m, true) };
+        // The main window's own paint message: part of its picture was lost.
+        if unsafe { (*m).message == 0x0f && (*m).hwnd == dd::game_hwnd() } {
+            dd::menu_uncovered();
+        }
         unsafe { remap_mouse(m) };
         dd::overlay_controls();
+        dd::menu_step(false);
     }
     r
 }
@@ -357,7 +379,22 @@ unsafe extern "system" fn peek_message(m: *mut Msg, h: HWND, a: u32, b: u32, rem
             unsafe { latest_move(&mut *m) };
         }
         unsafe { overlay_filter(m, remove & 1 != 0) };
-        unsafe { remap_mouse(m) };
+        // Only looked at: get_message acts on it (the name box handles each click once).
+        if remove & 1 != 0 || !dd::menu_kept() {
+            unsafe { remap_mouse(m) };
+        }
+    } else if h.is_null() && a == 0 && b == 0 && dd::menu_kept() {
+        let waiting = dd::menu_step(true);
+        // The panels of the menu ask for messages without a pause, which kept a whole
+        // processor core busy. Wait for one, or a moment (the caret blinks, or a drawing
+        // is to be shown if no more of it follows).
+        if waiting || dh_game::engine::small::screen_state().1 {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{MsgWaitForMultipleObjectsEx, MWMO_INPUTAVAILABLE, QS_ALLINPUT};
+            let quiet = unsafe { MsgWaitForMultipleObjectsEx(0, core::ptr::null(), 15, QS_ALLINPUT, MWMO_INPUTAVAILABLE) } == 0x102;
+            if waiting && quiet {
+                dd::menu_step(true);
+            }
+        }
     }
     r
 }
