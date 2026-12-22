@@ -112,13 +112,16 @@ directly.
 The log is `orig/game/dh_ddraw.log`. It shows which art pack loaded, how many sprites
 were replaced, and why a file was skipped.
 
-## The Grok art pack
+## The i2ichardt Pack
 
-The **Grok** art pack (`mods/packs/Grok`, about 280 MB) is not in this repo; it stays on your PC. It has new art for
-the menus, buttons, weapons, deer, trees and all four hunting areas, made with Grok
-Imagine and fixed by hand. To use it, press F9, set **Art pack** to `Grok` and choose
-**Restart the game to apply**. `setup.ps1` must have run first, because the pack's
-full-screen pictures are matched through `mods/pictures/index.txt`, which setup writes.
+The **i2ichardt Pack** is the art pack that comes with the
+[download](https://github.com/i2ichardt/deer-hunter-rs/releases). It is not in this repo. It has new art for the
+menus, buttons, weapons, trees and all four hunting areas, and deer from a 3D model: does
+and four sizes of buck, each in eight coats. After the easy install it is already chosen.
+To use it with a build of your own, copy it to `mods/packs/`, press F9, set **Art pack** to
+`i2ichardt Pack` and choose **Restart the game to apply**. `setup.ps1` must have run first,
+because the pack's full-screen pictures are matched through `mods/pictures/index.txt`,
+which setup writes.
 
 The pack was made from the original art, so it's only for people who own the game.
 
@@ -193,4 +196,7 @@ Function status: `todo`, then `ported` (a Rust version is hooked in), then `veri
 
 ## Credits
 
-The deer sprites in the **i2ichardt Pack**: Deer model: 3D whitetail buck created with Meshy (https://www.meshy.ai), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Rendered into sprites with Blender.
+The shotgun, compound bow and arms in the **i2ichardt Pack** are models created with
+Meshy (https://www.meshy.ai), rendered into sprites with Blender.
+
+Its deer sprites: Deer model: 3D whitetail buck created with Meshy (https://www.meshy.ai), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Rendered into sprites with Blender.

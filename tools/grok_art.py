@@ -5,8 +5,8 @@ version with the same subject, pose and framing on a flat magenta background. Th
 result is keyed back to transparency, fitted to the original's size (4x) and written
 where the mod loads HD art:
 
-    sprites   orig/sprites/<DLL>/<NAME>.png  ->  mods/packs/Grok/<DLL>/hd/<NAME>.png
-    pictures  orig/pictures/<FILE>/<ID>.png  ->  mods/packs/Grok/pictures/<FILE>/<ID>.png
+    sprites   orig/sprites/<DLL>/<NAME>.png  ->  mods/packs/AI Redraw/<DLL>/hd/<NAME>.png
+    pictures  orig/pictures/<FILE>/<ID>.png  ->  mods/packs/AI Redraw/pictures/<FILE>/<ID>.png
 (another pack folder with --pack NAME; choose the pack in the game with F9)
 
 Needs an xAI API key in the XAI_API_KEY environment variable (https://console.x.ai;
@@ -175,7 +175,7 @@ def main():
                    help="patterns to leave out (default: the credits picture, which has photos of real people)")
     p.add_argument("--realpha", action="store_true",
                    help="redo the outline and edge clean-up of existing sprites (free, no API call)")
-    p.add_argument("--pack", default="Grok", help="texture pack folder under mods/packs (default Grok)")
+    p.add_argument("--pack", default="AI Redraw", help="texture pack folder under mods/packs (default AI Redraw)")
     a = p.parse_args()
     if (ROOT / "orig" / "pictures").exists() is False:
         print("Run tools/extract_pictures.py first to get the splash, menu and panorama pictures.")

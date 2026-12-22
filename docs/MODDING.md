@@ -212,7 +212,7 @@ python tools/grok_art.py --all              # everything not done yet
 ```
 
 Grok redraws each picture as modern, realistic art, using the original as a guide for
-shape and layout. It writes the `Grok` pack (`--pack NAME` for another). It skips
+shape and layout. It writes the `AI Redraw` pack (`--pack NAME` for another). It skips
 pictures that already exist, so you can stop and continue. `--force` redraws them, which
 also overwrites any fixes you made by hand.
 
@@ -222,12 +222,12 @@ environment when you're done (`Remove-Item Env:XAI_API_KEY`).
 
 ### Check the AI's work
 
-AI art needs a look-over. These are the problems that came up in the Grok pack, and how
-to fix them:
+AI art needs a look-over. These are the problems that came up so far, and how to fix
+them:
 
 | Problem | Cause | Fix |
 |---|---|---|
-| Pink or magenta edges | Grok draws sprites on magenta, and some of it stays at the edges | Remove the leftover tint from the edge pixels, or trim the edge by a pixel or two |
+| Pink or magenta edges | The AI draws sprites on magenta, and some of it stays at the edges | Remove the leftover tint from the edge pixels, or trim the edge by a pixel or two |
 | A thin outline or an old frame around something | The original sprite is bigger than the new art | Add a low-resolution sprite with the new outline (step 4) |
 | Blurry, odd or misspelled words on buttons | AI can't draw text well | Erase the words and type them with a real font. Use the same font everywhere |
 | The normal and highlighted button look different | They were drawn separately | Use one picture for both, and change only the text colour |

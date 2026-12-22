@@ -7,9 +7,11 @@
 #   tools\package.ps1 -NoZip     only fill dist\Deer Hunter HD (for testing)
 #   -Pack <name> -PackDir <folder>  ship another pack, such as the one in the installed
 #                                   game (its backup* folders are left out)
-param([switch]$NoZip, [string]$Pack = "Grok", [string]$PackDir = "", [string]$Pictures = "mods\pictures\index.txt")
+param([switch]$NoZip, [string]$Pack = "i2ichardt Pack", [string]$PackDir = "", [string]$Pictures = "mods\pictures\index.txt")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
+# No paths of this computer in the files that are shared.
+$env:CARGO_ENCODED_RUSTFLAGS = "--remap-path-prefix=$env:USERPROFILE=~"
 $ErrorActionPreference = "Continue"
 cargo build --release -p dh-ddraw -p dh-extract 2>&1 | ForEach-Object { "$_" } | Select-String -Pattern "^error" | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
@@ -22,7 +24,7 @@ New-Item -ItemType Directory -Force "$f\mods\packs", "$f\mods\pictures" | Out-Nu
 Copy-Item "installer\Install Deer Hunter HD.bat", "installer\How to install.txt" $out
 Copy-Item installer\install.ps1, "$bin\ddraw.dll", "$bin\dh-extract.exe", tools\hitmask-editor.html $f
 if (-not $PackDir) { $PackDir = "mods\packs\$Pack" }
-robocopy $PackDir "$f\mods\packs\$Pack" /E /XD "backup*" /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy $PackDir "$f\mods\packs\$Pack" /E /XD "backup*" /XF RIFLEold.png /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "copying the pack failed" }
 # The full-screen pictures are found by the hash of the original picture: the same for
 # every copy of this game version.
