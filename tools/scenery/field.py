@@ -35,6 +35,7 @@ for cols,q in P:
     q[G:]+=nd.gaussian_filter1d(.5*row+.5*old,60,axis=0)[:,None]-lo if m=="MAP1" else .8*(nd.gaussian_filter1d(row*.6+old*.4,60,axis=0)[:,None]-lo)
     acc[:,cols]+=q*w[None,:,None]; ws[:,cols]+=w[None,:,None]
 o=acc/ws
+if m=="MAP2": G=1318  # the pieces repeat the old strip above this row
 t=np.clip((np.arange(H)-(G-30))/70,0,1)[:,None,None]
 # meet the kept strip in colour at the join
 a=oa.astype(np.float32); jo=nd.gaussian_filter1d(a[G-60:G].mean(0),120,axis=0,mode="wrap")-nd.gaussian_filter1d(o[G+10:G+70].mean(0),120,axis=0,mode="wrap")

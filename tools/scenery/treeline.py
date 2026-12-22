@@ -8,7 +8,7 @@ P=__import__("os").environ.get("DH_PACK","pack")  # the pack to start from
 import os
 SRC="backup" if os.path.isdir("backup/pictures") else P+"/"
 C={ # number, ground row, wanted tree height (typical), field blend depth, order
- "MAP1":dict(n=150,g=1360,h=380,d=110),"MAP2":dict(n=150,g=1185,h=330,d=70),
+ "MAP1":dict(n=150,g=1360,h=380,d=110),"MAP2":dict(n=150,g=1185,h=330,d=200,solid=120),
  "MAP3":dict(n=150,g=1410,h=520,d=110),"MAP4":dict(n=129,g=1378,h=520,d=150)}
 def lum(a): return a@np.array([.3,.59,.11],np.float32)
 def load(p,lo_=9,hi_=45):
@@ -91,7 +91,7 @@ def make(m,files,flips=()):
     f=out[up:,:,:3]; o=old[g+110:g+110+f.shape[0]]
     bl=lambda z:np.dstack([nd.gaussian_filter(z[...,q],(60,200),mode=("nearest","wrap")) for q in range(3)])
     f=f+(bl(o)-bl(f)); out[up:,:,:3]=f
-    a[up:]=(1-np.clip((np.arange(d+40)-25)/(d-10),0,1))[:,None,None]
+    a[up:]=(1-np.clip((np.arange(d+40)-c.get("solid",25))/(d+15-c.get("solid",25)),0,1))[:,None,None]
     z=bg[y0:g+d+40]; bg[y0:g+d+40]=z*(1-a)+out[...,:3]*a
     os.makedirs(f"out/pictures/{m}",exist_ok=True); im=Image.fromarray(bg.clip(0,255).astype(np.uint8)); im.save(f"out/pictures/{m}/{c['n']}.png",compress_level=3)
     q=Image.new("RGB",(1600,2000)); K=W/10240
