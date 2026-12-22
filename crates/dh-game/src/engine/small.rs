@@ -10598,6 +10598,10 @@ pub static DEER_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::Atom
 /// frame: (frame atlas surface, frame rectangle in the atlas, out rect); true and the
 /// circles' bounding box in sprite pixels when the pack sets any.
 pub static SCOPE_LENS_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// When set, render_scope tells it which piece of the panorama it is about to copy into
+/// the scratch surface's corner (true), and that the copy is done (false):
+/// `unsafe fn(surface, piece: *const i32 (l, t, r, b in the panorama), bool)`.
+pub static SCOPE_PIECE_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 /// When set, called by the shot traces with the trace object and an event: 0 the trace
 /// starts, 1 it ends with no hit, 2 it hits; the mod logs it to show where shots land.
@@ -15219,7 +15223,17 @@ pub unsafe extern "thiscall" fn render_scope(this: *mut u8) {
         let dst: *const u8 = rd(this, 0xc);
         let fetch = |r: &mut Rect| {
             let f: unsafe extern "thiscall" fn(*mut u8, *mut u8, *mut i32, u32, u32) -> u32 = transmute(0x0041_c8e0usize);
+            let hook = SCOPE_PIECE_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+            let tell = |piece: &Rect, start: bool| {
+                if hook != 0 {
+                    let h: unsafe fn(*mut u8, *const i32, bool) = transmute(hook);
+                    h(rd(back(), 8), piece.as_ptr(), start);
+                }
+            };
+            let piece = *r;
+            tell(&piece, true);
             f(rd(vs2, 0xc), back(), r.as_mut_ptr(), 0, 0);
+            tell(&piece, false);
         };
         let pic_surf = || rd::<*mut u8>(rd::<*const u8>(this, 0x14), 8);
         if split {

@@ -16,7 +16,7 @@ use windows_sys::Win32::System::Memory::{VirtualProtect, PAGE_READWRITE};
 use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_F12, VK_SHIFT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    ClipCursor, GetWindow, IsWindowVisible, GW_CHILD, GW_HWNDNEXT, CreateWindowExA, GetCursorPos, GetMessageA, IsChild, PeekMessageA, GetForegroundWindow, GetMessagePos, GetSystemMetrics, GetWindowRect,
+    ClipCursor, GetWindow, IsWindowVisible, GW_CHILD, GW_HWNDNEXT, CreateWindowExA, ShowWindow, SW_SHOWNA, GetCursorPos, GetMessageA, IsChild, PeekMessageA, GetForegroundWindow, GetMessagePos, GetSystemMetrics, GetWindowRect,
     MoveWindow, SetCursorPos, SetWindowPos, WindowFromPoint, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
 };
 
@@ -626,7 +626,22 @@ unsafe extern "system" fn create_window_ex(
         style = (style & !WS_POPUP) | WS_CHILD;
         log::line(&format!("popup window at {x},{y} {w}x{h} -> child of the game window"));
     }
-    unsafe { CreateWindowExA(ex, class, name, style, x, y, w, h, parent, menu as _, inst as _, param) }
+    // The name box with a texture pack: name_box.rs draws it. The control itself is hidden
+    // before it first shows, or it paints a small box at its unscaled place for a moment.
+    const WS_VISIBLE: u32 = 0x1000_0000;
+    let edit = class as usize > 0xffff && unsafe { core::ffi::CStr::from_ptr(class as _) }.to_bytes().eq_ignore_ascii_case(b"edit");
+    let hide = edit && style & WS_VISIBLE != 0 && style & WS_CHILD != 0 && crate::art::pack_dir().is_some();
+    if hide {
+        style &= !WS_VISIBLE;
+    }
+    unsafe {
+        let made = CreateWindowExA(ex, class, name, style, x, y, w, h, parent, menu as _, inst as _, param);
+        if hide && !made.is_null() {
+            dd::hide_control(made);
+            ShowWindow(made, SW_SHOWNA);
+        }
+        made
+    }
 }
 
 pub static MAIN_TID:std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
