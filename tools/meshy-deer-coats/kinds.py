@@ -50,10 +50,10 @@ def shape(mesh, arm, kind, H):
         tubes = []
         for i in range(2):
             b = c+(base[i]-axis[i]*.044-c)*K['head']; o = unit(axis[i]-up*(axis[i]@up)); s = 1 if o@r > 0 else -1; o = unit(o*.35+r*s*.65)
-            L = (.155, .142)[i]; P = lambda t: b+L*(up*(.95*t)+o*(.62*t-.12*t*t)+f*(-.42*t+.62*t*t))
-            tubes.append([(P(t), .0108*(1-t)**.6+.0012, t) for t in np.linspace(0, 1, 17)])
-            q = P(.56); d = unit(up*.86+f*.34-o*.18); l = (.046, .038)[i]
-            tubes.append([(q+d*l*t+f*l*.18*t*t, .0062*(1-t)**.7+.001, .45+.55*t) for t in np.linspace(0, 1, 8)])
+            L = (.150, .138)[i]; P = lambda t: b+L*(up*(1.02*t-.22*t*t)+o*(.62*t+.05*t*t)+f*(-.50*t+.86*t*t))
+            tubes.append([(P(t), .0088*(1-t)**.6*(1+.35*max(0,1-t/.22-.0)*(t>.16))+.0011, t) for t in np.linspace(0, 1, 17)])
+            q = P(.52); d = unit(up*.95-f*.12-o*.10); l = (.058, .048)[i]
+            tubes.append([(q+d*l*t+f*l*.18*t*t, .0058*(1-t)**.7+.001, .45+.55*t) for t in np.linspace(0, 1, 8)])
         added.append(tube_mesh(tubes, arm, mesh))
     return added
 

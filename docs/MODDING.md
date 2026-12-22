@@ -112,6 +112,36 @@ or shots will pass through visible parts.
 
 HD art may reach a little outside the old sprite's outline, but not far.
 
+### Deer of your own (`DEER/looks/<kind>/<coat>/`)
+
+The game has few deer pictures: none of a deer running toward you, and one buck for all
+sizes. A pack can bring its own set, with every pose from every side and in several kinds:
+
+```text
+DEER/looks/
+  kinds.txt                       doe = 30   (does in a hundred deer)
+  coats.txt                       how often each coat is seen (see below)
+  doe/ young/ mid/ big/ giant/    the kinds you have; the nearest one stands in for the rest
+    poses.txt                     sizes, timing and kill zones
+    brown/ red/ ...               one folder per coat
+      RUNS00.webp RUNS01.webp ... <POSE><SIDE><number>, .webp or .png
+```
+
+- Poses: `STAND`, `EAT`, `SCRAPE`, `WALK`, `RUN`, `DEAD`. Sides: `E` (to the right), `SE`,
+  `S` (toward you), `NE`, `N` (away). The other three are mirrored. A kind needs all of them.
+- A buck's kind follows the points the game gives it: `young` up to 6, `mid` up to 10, `big`
+  up to 16, `giant` above. A `doe` counts 0 points and has its own mount,
+  `CTRLS/hd/DOE.png` (and `CTRLS/coats/<coat>/hd/DOE.png`). There is always a buck in a hunt.
+- `poses.txt`: `canvas=W,H,D` is the size of the whole picture in the game's own pixels (330
+  at most) with the feet `D` above its bottom; `pose=RUN,12,540,loop` is the number of
+  pictures, the milliseconds for all of them, and `loop` or `once`; then a line per picture,
+  `RUNS00 x,y,w,h x,y x,y ...`: where the file sits in the canvas, and the outline of the
+  heart and lungs. A shot hits where the picture is solid and kills inside that outline.
+- **Kind** in the F10 menu goes through the kinds. `tools/meshy-deer-coats/sets.py` makes all
+  of this from a 3D model.
+
+The original art and packs without the folder are not touched by any of it.
+
 ### Deer in other coats (`DEER/coats/<coat>/hd/`)
 
 A pack can bring the deer in more than one coat. Each coat is a folder with the same
