@@ -14,7 +14,7 @@
 //! The game's own random numbers are not touched. DH_COAT=<coat> gives every deer that
 //! coat (for tests); the F10 menu changes the coat of a deer in the hunt.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -26,6 +26,8 @@ use crate::log;
 static CURRENT: AtomicU32 = AtomicU32::new(0);
 /// The sprite being drawn is a mount in the trophy room.
 static MOUNT: AtomicBool = AtomicBool::new(false);
+/// It is a doe's.
+static MOUNT_DOE: AtomicBool = AtomicBool::new(false);
 
 struct Coat {
     name: String,
@@ -40,8 +42,8 @@ struct State {
     deer: HashMap<usize, u32>,
     /// Deer sprite object -> coat number; a deer gets a new sprite with every animation.
     sprites: HashMap<usize, u32>,
-    /// Which of them are mounts in the trophy room.
-    mounts: HashSet<usize>,
+    /// Which of them are mounts in the trophy room, and whether it is a doe's.
+    mounts: HashMap<usize, bool>,
 }
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
@@ -54,10 +56,13 @@ pub fn install() {
 fn coats() -> &'static [Coat] {
     static COATS: OnceLock<Vec<Coat>> = OnceLock::new();
     COATS.get_or_init(|| {
-        let Some(dir) = crate::art::pack_dir().map(|d| d.join("DEER").join("coats")).filter(|d| d.is_dir()) else {
+        // The deer of looks.rs have coats too; their list wins when a pack has both.
+        let looks = crate::looks::dir();
+        let old = crate::art::pack_dir().map(|d| d.join("DEER").join("coats")).filter(|d| d.is_dir());
+        let Some(dir) = old.clone().or(looks.clone()) else {
             return Vec::new();
         };
-        let odds = std::fs::read_to_string(dir.join("coats.txt")).unwrap_or_default();
+        let odds = [looks, old].into_iter().flatten().find_map(|d| std::fs::read_to_string(d.join("coats.txt")).ok()).unwrap_or_default();
         let odds: HashMap<String, f64> = parse_odds(&odds);
         let weight = |n: &str| odds.get(n).copied().unwrap_or(1.0);
         let mut v = vec![Coat { name: "brown".into(), hd: PathBuf::new(), weight: weight("brown") }];
@@ -68,7 +73,10 @@ fn coats() -> &'static [Coat] {
             .filter(|e| e.path().join("hd").is_dir())
             .map(|e| e.file_name().to_string_lossy().to_ascii_lowercase())
             .filter(|n| n != "brown")
+            .chain(crate::looks::coat_names())
             .collect();
+        names.sort();
+        names.dedup();
         // Common ones first, so the F10 button goes from common to rare.
         names.sort_by(|a, b| weight(b).total_cmp(&weight(a)).then(a.cmp(b)));
         v.extend(names.into_iter().map(|n| Coat { hd: dir.join(&n).join("hd"), weight: weight(&n), name: n }));
@@ -78,7 +86,7 @@ fn coats() -> &'static [Coat] {
 }
 
 /// `name=weight` lines; `#` starts a comment.
-fn parse_odds(text: &str) -> HashMap<String, f64> {
+pub fn parse_odds(text: &str) -> HashMap<String, f64> {
     text.lines()
         .filter_map(|l| l.split('#').next()?.split_once('='))
         .filter_map(|(n, w)| Some((n.trim().trim_start_matches('\u{feff}').to_ascii_lowercase(), w.trim().parse::<f64>().ok()?)))
@@ -113,15 +121,17 @@ fn random() -> f64 {
 unsafe fn hook(what: u32, deer: *mut u8, sprite: *mut u8) {
     use dh_game::engine::small as g;
     if what == g::COAT_DRAW {
+        unsafe { crate::looks::drawing(sprite) };
         let (c, mount) = match STATE.lock().unwrap().as_ref() {
             Some(s) if !sprite.is_null() => {
                 let sprite = sprite as usize;
-                (s.sprites.get(&sprite).copied().unwrap_or(0), s.mounts.contains(&sprite))
+                (s.sprites.get(&sprite).copied().unwrap_or(0), s.mounts.get(&sprite).copied())
             }
-            _ => (0, false),
+            _ => (0, None),
         };
         CURRENT.store(c, Ordering::Relaxed);
-        MOUNT.store(mount && !coats().is_empty(), Ordering::Relaxed);
+        MOUNT.store(mount.is_some() && !coats().is_empty(), Ordering::Relaxed);
+        MOUNT_DOE.store(mount == Some(true), Ordering::Relaxed);
         return;
     }
     let all = coats();
@@ -129,21 +139,34 @@ unsafe fn hook(what: u32, deer: *mut u8, sprite: *mut u8) {
     let st = st.get_or_insert_with(Default::default);
     if what == g::COAT_MOUNT {
         let name = if deer.is_null() { "".into() } else { unsafe { core::ffi::CStr::from_ptr(deer as *const _) }.to_string_lossy() };
+        // "doe", "doe:red" or "red".
+        let doe = name.get(..3).is_some_and(|n| n.eq_ignore_ascii_case("doe"));
+        let name = if doe { name.get(4..).unwrap_or("").to_string() } else { name.into_owned() };
         // A coat this pack does not have: the usual mount.
         let c = all.iter().position(|c| c.name.eq_ignore_ascii_case(&name)).unwrap_or(0);
         // Always set: the sprite may sit where a deer's was before.
         st.sprites.insert(sprite as usize, c as u32);
-        st.mounts.insert(sprite as usize);
+        st.mounts.insert(sprite as usize, doe);
         return;
     }
-    if all.is_empty() || deer.is_null() {
+    if deer.is_null() {
+        return;
+    }
+    if what == g::COAT_POINTS {
+        if let Some(p) = unsafe { crate::looks::trophy_points(deer as usize) } {
+            unsafe { core::ptr::write_unaligned(sprite as *mut u32, p) };
+        }
+        return;
+    }
+    if all.is_empty() {
         return;
     }
     if what == g::COAT_BAGGED {
         let c = st.deer.get(&(deer as usize)).copied().unwrap_or(0) as usize;
-        let name = all[c].name.as_bytes();
-        log::line(&format!("deer coats: trophy {deer:p} is {}", all[c].name));
-        if c != 0 && name.len() < 32 {
+        let name = trophy_name(if c == 0 { "" } else { &all[c].name }, crate::looks::is_doe(deer as usize));
+        log::line(&format!("deer coats: trophy {deer:p} is {}, kept as \"{name}\"", all[c].name));
+        let name = name.as_bytes();
+        if name.len() < 32 {
             unsafe { core::ptr::copy_nonoverlapping(name.as_ptr(), sprite, name.len()) };
         }
         return;
@@ -154,13 +177,30 @@ unsafe fn hook(what: u32, deer: *mut u8, sprite: *mut u8) {
         let c = forced.unwrap_or_else(|| pick(&weights, random()));
         st.deer.insert(deer as usize, c as u32);
         log::line(&format!("deer coats: deer {deer:p} is {}", all[c].name));
+        crate::looks::spawned(deer as usize, random());
     } else if what == g::COAT_SPRITE {
         let c = st.deer.get(&(deer as usize)).copied().unwrap_or(0);
         if !sprite.is_null() {
+            crate::looks::sprite(deer as usize, sprite as usize);
             st.sprites.insert(sprite as usize, c);
             st.mounts.remove(&(sprite as usize));
         }
     }
+}
+
+/// What is kept with a trophy: the coat (empty for the usual one), after "doe:" for a doe.
+fn trophy_name(coat: &str, doe: bool) -> String {
+    match (doe, coat) {
+        (false, c) => c.into(),
+        (true, "") => "doe".into(),
+        (true, c) => format!("doe:{c}"),
+    }
+}
+
+/// The folder name of a deer's coat.
+pub fn coat_of(deer: usize) -> String {
+    let c = STATE.lock().unwrap().as_ref().and_then(|s| s.deer.get(&deer).copied()).unwrap_or(0);
+    coats().get(c as usize).map_or("brown".into(), |c| c.name.clone())
 }
 
 pub fn current() -> u32 {
@@ -177,6 +217,8 @@ pub fn mount_tile(w: u32, h: u32, x: u32, y: u32, k: usize) -> Option<((u32, u32
     }
     let (stem, name, rect) = crate::art::locate(w, h, x, y)?;
     let dir = crate::art::pack_dir()?.join(&stem);
+    // The doe's head goes where a small buck's is.
+    let name = if MOUNT_DOE.load(Ordering::Relaxed) && dir.join("hd").join("DOE.png").is_file() { "DOE".to_string() } else { name };
     let usual = dir.join("hd").join(format!("{name}.png"));
     let file = match coats().get(current() as usize).filter(|_| current() != 0) {
         Some(c) => {
@@ -217,11 +259,35 @@ pub fn next(deer: usize) -> bool {
 /// One pose in one coat.
 pub struct Picture {
     pub art: Arc<SpriteArt>,
+    /// It has an outline of its own; otherwise the game's sprite says what is solid.
+    pub own_shape: bool,
     /// Its colours in the screen's 256-colour palette, and that palette.
     low: Mutex<Option<([u32; 256], Arc<Vec<u8>>)>>,
 }
 
 impl Picture {
+    /// A picture with its own outline (looks.rs).
+    pub fn cut_out(art: Arc<SpriteArt>) -> Picture {
+        Picture { art, own_shape: true, low: Mutex::new(None) }
+    }
+
+    pub fn bytes(&self) -> usize {
+        self.art.mips.iter().map(|m| m.2.len() * 4).sum()
+    }
+
+    /// Whether the picture is solid at this pixel of the sprite (or canvas) it is part of.
+    pub fn solid(&self, x: i32, y: i32) -> bool {
+        let r = self.art.rect;
+        let (x, y) = (x - r.0 as i32, y - r.1 as i32);
+        if x < 0 || y < 0 || x >= r.2 as i32 || y >= r.3 as i32 {
+            return false;
+        }
+        let m = fit(&self.art);
+        // The middle of the pixel.
+        let at = |v: i32, n: u32, size: usize| ((v as usize * 2 + 1) * size / (n as usize * 2)).min(size - 1);
+        m.2[at(y, r.3, m.1) * m.0 + at(x, r.2, m.0)][3] >= 128
+    }
+
     /// The coat's colour for every pixel of the sprite's rectangle, as palette numbers
     /// (never 0 or 1: 1 is see-through).
     pub fn low(&self, pal: &[u32; 256]) -> Arc<Vec<u8>> {
@@ -231,10 +297,26 @@ impl Picture {
                 return v.clone();
             }
         }
-        let v = Arc::new(low_colours(&self.art, pal));
+        let mut v = low_colours(&self.art, pal);
+        if self.own_shape {
+            let r = self.art.rect;
+            for (i, p) in v.iter_mut().enumerate() {
+                let (x, y) = (i as u32 % r.2, i as u32 / r.2);
+                if !self.solid((r.0 + x) as i32, (r.1 + y) as i32) {
+                    *p = 1;
+                }
+            }
+        }
+        let v = Arc::new(v);
         *g = Some((*pal, v.clone()));
         v
     }
+}
+
+/// The smallest copy that still has a pixel for each of the sprite's.
+fn fit(art: &SpriteArt) -> &(usize, usize, Vec<[u8; 4]>) {
+    let (w, h) = (art.rect.2 as usize, art.rect.3 as usize);
+    &art.mips[art.mips.iter().rposition(|m| m.0 >= w && m.1 >= h).unwrap_or(0)]
 }
 
 fn low_colours(art: &SpriteArt, pal: &[u32; 256]) -> Vec<u8> {
@@ -309,7 +391,7 @@ pub fn picture(w: u32, h: u32, x: u32, y: u32) -> Option<Arc<Picture>> {
         if let Some(a) = Arc::get_mut(&mut art) {
             a.anim = format!("{}/{}", coat.name, a.anim);
         }
-        Arc::new(Picture { art, low: Mutex::new(None) })
+        Arc::new(Picture { art, own_shape: false, low: Mutex::new(None) })
     });
     if pic.is_none() {
         log::line(&format!("deer coats: {} has no picture of {name}", coat.name));
@@ -334,6 +416,21 @@ mod tests {
         let o = parse_odds("# odds\nBrown = 40\nalbino=2 # rare\nbad\nx=-1\ny=nan\n");
         assert_eq!(o.len(), 2);
         assert_eq!((o["brown"], o["albino"]), (40.0, 2.0));
+    }
+
+    #[test]
+    fn trophies_say_doe() {
+        assert_eq!([trophy_name("", false), trophy_name("red", false), trophy_name("", true), trophy_name("red", true)], ["", "red", "doe", "doe:red"]);
+    }
+
+    #[test]
+    fn own_shape_is_see_through() {
+        let px = vec![[9, 9, 9, 255], [0, 0, 0, 0]];
+        let art = SpriteArt { rect: (5, 5, 2, 1), mips: vec![(2, 1, px)], extra: Vec::new(), anim: String::new() };
+        let p = Picture::cut_out(Arc::new(art));
+        assert_eq!([p.solid(5, 5), p.solid(6, 5), p.solid(4, 5), p.solid(5, 6)], [true, false, false, false]);
+        let low = p.low(&[0; 256]);
+        assert!(low[0] > 1 && low[1] == 1);
     }
 
     #[test]

@@ -32,3 +32,14 @@ def render(out,coats,shots,**kw):
     o=p.stdout+p.stderr
     if 'DONE' not in o or 'Traceback' in o: print(o[-2500:])
     return o
+def kind(out,kind,coats,shots,**kw):
+    """One kind of deer (kinds.py) in some coats, with render_kinds.py."""
+    cfg=H+f"_k_{kind}_{os.getpid()}_{next(_n)}.json"
+    a=dict(glb=G,out=H+out,work=H,kind=kind,w=800,h=800,headyaw=30,elev=8,dist=3.4,look='v2',sat=0.9,engine='CYCLES',samples=32,jobs=[],coats=coats,shots=shots); a.update(kw)
+    json.dump(a,open(cfg,'w'))
+    boot=f"import sys;sys.argv.append(open(r'{cfg}').read());p=r'{S}render_kinds.py';exec(compile(open(p).read(),p,'exec'),dict(__name__='__main__',__file__=p))"
+    p=subprocess.run([B,"-b","--python-expr",boot],capture_output=True,text=True); os.remove(cfg)
+    o=p.stdout+p.stderr
+    if 'DONE' not in o or 'Traceback' in o: print(o[-2500:])
+    return o
+import itertools; _n=itertools.count()

@@ -153,10 +153,15 @@ pub unsafe fn frame(hunt: *mut u8) {
         let (frame, frames) = frame_index(s);
         let name = ANIMS.get(anim as usize).copied().unwrap_or("?");
         let side: u32 = rd(deer, 0x7c);
+        let own = crate::looks::describe(h.deer);
+        let art = match &own {
+            Some((_, pic)) => pic.clone(),
+            None => format!("{name}{frame:02}"),
+        };
+        let own = own.map_or(format!("  (frame {frame} of {frames})"), |k| format!("  ({})", k.0));
         st.status = format!(
-            "Debug deer: {what}  |  {}  |  art {name}{:02}{}  (frame {frame} of {frames})  |  facing {}  |  distance {dist:.0}",
+            "Debug deer: {what}  |  {}  |  art {art}{}{own}  |  facing {}  |  distance {dist:.0}",
             crate::coats::name_of(h.deer),
-            frame,
             if mirrored { " mirrored" } else { "" },
             facing_name(side)
         );
@@ -301,13 +306,13 @@ unsafe fn target(st: &State) -> usize {
     if node.is_null() { 0 } else { unsafe { rd(node, 8) } }
 }
 
-fn next_coat() {
+fn next_look(next: fn(usize) -> bool, none: &str) {
     let mut st = STATE.lock().unwrap();
     let deer = unsafe { target(&st) };
     st.note = if deer == 0 {
         "Start a hunt first (this works in the hunt view).".into()
-    } else if !crate::coats::next(deer) {
-        "This texture pack has no other deer coats.".into()
+    } else if !next(deer) {
+        none.into()
     } else {
         String::new()
     };
@@ -395,7 +400,7 @@ unsafe fn deer_step(deer: *mut u8) {
 const PX: i32 = 400;
 const PY: i32 = 40;
 const PW: i32 = 228;
-const PH: i32 = 360;
+const PH: i32 = 390;
 const B: i32 = 44; // compass button size
 const GX: i32 = PX + (PW - 3 * B - 8) / 2;
 const GY: i32 = PY + 40;
@@ -412,6 +417,8 @@ enum Btn {
     Close,
     /// The next coat for the held (or first) deer.
     Coat,
+    /// The next kind: doe, bigger and bigger bucks.
+    Kind,
 }
 
 /// Every button and its box (game pixels).
@@ -433,6 +440,7 @@ fn buttons() -> Vec<(Btn, RECT)> {
     v.push((Btn::Release, r(PX + 16, y + 60, w, 24)));
     v.push((Btn::Close, r(PX + 16 + w + 8, y + 60, w, 24)));
     v.push((Btn::Coat, r(PX + 16, y + 90, PW - 32, 24)));
+    v.push((Btn::Kind, r(PX + 16, y + 120, PW - 32, 24)));
     v
 }
 
@@ -450,7 +458,8 @@ fn press(b: Btn) {
         Btn::Down => command(Act::Down),
         Btn::Release => release(),
         Btn::Close => toggle(),
-        Btn::Coat => next_coat(),
+        Btn::Coat => next_look(crate::coats::next, "This texture pack has no other deer coats."),
+        Btn::Kind => next_look(crate::looks::next, "This texture pack has no other kinds of deer."),
     }
     crate::fake::redraw();
 }
@@ -467,7 +476,7 @@ pub fn click(x: i32, y: i32) {
 }
 
 /// A key while the menu shows: the number pad (or 1-9) is the compass, 5 stands, R runs,
-/// W walks, E eats, D drops, C changes the coat, Space releases, Esc / F10 close.
+/// W walks, E eats, D drops, C changes the coat, K the kind, Space releases, Esc / F10 close.
 pub fn key(vk: u32) {
     if std::env::var_os("DH_TRACE").is_some() {
         log::line(&format!("debug deer: menu key {vk:#x}"));
@@ -490,6 +499,7 @@ pub fn key(vk: u32) {
         0x44 => Some(Btn::Down),
         0x20 => Some(Btn::Release),
         0x43 => Some(Btn::Coat),
+        0x4b => Some(Btn::Kind),
         _ => None,
     };
     if let Some(b) = b {
@@ -559,6 +569,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
                 };
                 fill(&br, if active { 0x0030_7040 } else { 0x0040_4a38 });
                 let coat = format!("Coat: {}", match target(&st) { 0 => "none".to_string(), d => crate::coats::name_of(d) });
+                let kind = format!("Kind: {}", match target(&st) { 0 => "none", d => crate::looks::describe(d).map_or("buck", |k| k.0) });
                 let label = match b {
                     Btn::Dir(d) => DIRS[d].0,
                     Btn::Walk => "Walk",
@@ -569,6 +580,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
                     Btn::Release => "Release",
                     Btn::Close => "Close",
                     Btn::Coat => coat.as_str(),
+                    Btn::Kind => kind.as_str(),
                 };
                 text(label, &br, if active { WHITE } else { GOLD }, mid, ONE);
             }

@@ -544,6 +544,11 @@ pub fn save_rgb(file: &std::path::Path, w: usize, h: usize, rgb: &[u8]) -> Resul
     Ok(())
 }
 
+/// Whether a surface of this size is the sprite atlas of this art DLL.
+pub fn is_atlas(stem: &str, w: u32, h: u32) -> bool {
+    LAYOUTS.lock().unwrap().iter().rev().find(|l| l.atlas == (w, h)).is_some_and(|l| l.stem == stem)
+}
+
 /// Whether a surface of this size is a sprite atlas from an art DLL.
 pub fn is_atlas_size(w: u32, h: u32) -> bool {
     LAYOUTS.lock().unwrap().iter().any(|l| l.atlas == (w, h))
@@ -621,8 +626,11 @@ fn sample(px: &[[u8; 4]], w: usize, h: usize, u: f32, v: f32) -> [u8; 4] {
     [(sum[0] / a).round() as u8, (sum[1] / a).round() as u8, (sum[2] / a).round() as u8, a.round().min(255.0) as u8]
 }
 
-/// Any PNG as RGBA.
+/// Any PNG or WebP as RGBA.
 pub fn load_rgba(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>), String> {
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("webp")) {
+        return load_webp(path);
+    }
     let f = std::fs::File::open(path).map_err(|e| e.to_string())?;
     let mut dec = png::Decoder::new(std::io::BufReader::new(f));
     dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
@@ -640,6 +648,20 @@ pub fn load_rgba(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>),
         })
         .collect();
     Ok((w, h, px))
+}
+
+fn load_webp(path: &std::path::Path) -> Result<(usize, usize, Vec<[u8; 4]>), String> {
+    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut dec = image_webp::WebPDecoder::new(std::io::Cursor::new(data)).map_err(|e| e.to_string())?;
+    let (w, h) = dec.dimensions();
+    let mut buf = vec![0u8; dec.output_buffer_size().ok_or("too big")?];
+    dec.read_image(&mut buf).map_err(|e| e.to_string())?;
+    let px = if dec.has_alpha() {
+        buf.chunks_exact(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
+    } else {
+        buf.chunks_exact(3).map(|c| [c[0], c[1], c[2], 255]).collect()
+    };
+    Ok((w as usize, h as usize, px))
 }
 
 fn cstr(b: &[u8]) -> String {
@@ -777,7 +799,7 @@ pub fn load_sprite(hd: &std::path::Path, stem: &str, name: &str, rect: (u32, u32
 }
 
 /// One HD picture, premultiplied and mipmapped, at most `cap` pixels on its long side.
-fn load_art(f: &std::path::Path, rect: (u32, u32, u32, u32), cap: usize) -> Option<std::sync::Arc<SpriteArt>> {
+pub fn load_art(f: &std::path::Path, rect: (u32, u32, u32, u32), cap: usize) -> Option<std::sync::Arc<SpriteArt>> {
     if !f.is_file() {
         return None;
     }

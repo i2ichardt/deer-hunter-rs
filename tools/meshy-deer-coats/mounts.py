@@ -14,6 +14,8 @@ M={1:([(93,303),(118,304),(140,318),(165,335),(188,350),(204,346),(224,322),(250
       [(269,383,12,11),(371,388,11,11)],(329,473,31,27)),
    4:([(122,290),(140,286),(170,295),(205,315),(230,335),(242,322),(252,306),(275,304),(325,304),(338,318),(348,330),(360,322),(372,300),(395,280),(420,271),(440,275),(442,290),(430,315),(410,340),(385,358),(368,370),(352,385),(353,420),(350,470),(353,500),(350,560),(338,590),(320,615),(295,630),(260,628),(235,615),(210,590),(192,560),(185,520),(190,480),(203,440),(225,405),(232,390),(215,380),(185,373),(160,360),(140,335),(125,308)],
       [(244,378,12,11),(343,371,11,11)],(307,447,30,29))}
+M[5]=M[4]   # DOE.png: the fourth without its antlers
+NAME=lambda n:'DOE' if n==5 else f'DEER{n}'
 ss=lambda x,a,b:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 def mix(a,b,w): return a*(1-w[...,None])+b*w[...,None]
 def tint(c,g): return np.array(c,np.float32)*g[...,None]
@@ -36,7 +38,7 @@ def head(img,poly):
     y=np.mgrid[:m.shape[0],:m.shape[1]][0]; f=m.astype(np.float32); low=ss(gf(.5*f+.5*s,5),.40,.60); up=gf(f,1.1); w=ss(y,poly[0][1]+100,poly[0][1]+140)
     return up*(1-w)+low*w
 def coats(n):
-    poly,eyes,nz=M[n]; im=np.asarray(Image.open(SRC+f'DEER{n}.png').convert('RGBA')).astype(np.float32); T,A=im[...,:3],im[...,3]
+    poly,eyes,nz=M[n]; im=np.asarray(Image.open(SRC+NAME(n)+'.png').convert('RGBA')).astype(np.float32); T,A=im[...,:3],im[...,3]
     h=head(T.astype(np.uint8),poly); sh=h.shape; L=T@np.array([.299,.587,.114],np.float32)
     bl=lambda a,s:gf(a*h,s)/np.maximum(gf(h,s),1e-3)
     Lb,Ls=bl(L,7),bl(L,3); D=np.clip(L/np.maximum(Lb,10),.5,1.7); med=np.median(Lb[h>.9])
@@ -63,11 +65,12 @@ def coats(n):
     a=mix(a,tint((196,140,130),np.clip(.66+L/120,.6,1.4)),nose*h); out['albino']=mix(a,tint((158,40,46),np.clip(.4+L/75,.4,2)),ball*h)
     return {c:np.dstack([np.clip(v,0,255),A]).astype(np.uint8) for c,v in out.items()},h
 # per mount: noise seed, patch size, how much white, how much less on the face
-PIE={1:(3,75,-.05,1.0),2:(5,75,-.05,1.0),3:(8,75,-.05,1.0),4:(11,75,-.05,1.0)}
-HEAVY={1:(21,80,.75,.35),2:(22,80,.75,.35),3:(23,80,.75,.35),4:(24,80,.75,.35)}
+PIE={1:(3,75,-.05,1.0),2:(5,75,-.05,1.0),3:(8,75,-.05,1.0),4:(11,75,-.05,1.0),5:(14,75,-.05,1.0)}
+HEAVY={1:(21,80,.75,.35),2:(22,80,.75,.35),3:(23,80,.75,.35),4:(24,80,.75,.35),5:(27,80,.75,.35)}
 if __name__=='__main__':
     out,want=sys.argv[1],sys.argv[2:]
     for n in M:
+        if not os.path.isfile(SRC+NAME(n)+'.png'): continue
         r,_=coats(n)
         for c in want or r:
-            os.makedirs(f'{out}/{c}/hd',exist_ok=True); Image.fromarray(r[c]).save(f'{out}/{c}/hd/DEER{n}.png')
+            os.makedirs(f'{out}/{c}/hd',exist_ok=True); Image.fromarray(r[c]).save(f'{out}/{c}/hd/{NAME(n)}.png')

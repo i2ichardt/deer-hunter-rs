@@ -9705,6 +9705,7 @@ pub unsafe extern "thiscall" fn place_deer_sprite(this: *mut u8) {
         if rd::<u32>(this, 0x5c) == 0 {
             return;
         }
+        let below_feet = look_canvas(this);
         let h: *const u8 = rd(this, 0x58);
         let c: *const u8 = rd(h, 0x9c);
         let dy = rd::<f64>(this, 0x18) - rd::<f64>(c, 0x18);
@@ -9733,7 +9734,7 @@ pub unsafe extern "thiscall" fn place_deer_sprite(this: *mut u8) {
         pt[0] = pt[0].wrapping_add(((w as f64 * scale - *(0x0044_1450usize as *const f64)) * *(0x0044_1458usize as *const f64)) as i32);
         let fr: *const i32 = rd(s, 0x74);
         let hgt = if fr.is_null() { 0 } else { *fr.add(4) - *fr.add(2) };
-        pt[1] = pt[1].wrapping_sub((hgt as f64 * scale) as i32);
+        pt[1] = pt[1].wrapping_sub(((hgt - below_feet) as f64 * scale) as i32);
         orig::thiscall2(0x0041_73b0, s, pt[0] as u32, pt[1] as u32);
         set_scale(rd(this, 0x5c), scale);
         let d3 = dist(this);
@@ -10507,6 +10508,8 @@ pub const COAT_SPRITE: u32 = 1;
 pub const COAT_DRAW: u32 = 2;
 pub const COAT_BAGGED: u32 = 3;
 pub const COAT_MOUNT: u32 = 4;
+/// `sprite` is a `*mut u32` with the points the deer is about to be saved with.
+pub const COAT_POINTS: u32 = 5;
 /// Where the coats of the deer in the trophy table are kept in the app profile: section
 /// Coats, one entry a trophy, named after its Time (so it stays with the trophy when the
 /// ranks shift, and trophies from before the coats have none).
@@ -10523,6 +10526,54 @@ unsafe fn coat_hook(what: u32, deer: *mut u8, sprite: *mut u8) {
     if hook != 0 {
         let f: unsafe fn(u32, *mut u8, *mut u8) = unsafe { transmute(hook) };
         unsafe { f(what, deer, sprite) };
+    }
+}
+
+/// Not in the original: the mod draws the deer with pictures of its own (dh-ddraw's
+/// looks.rs). `fn(deer, out: *mut [i32; 4]) -> bool`, called each time a deer is placed on
+/// screen: the size of the picture, how far it goes below the feet, and mirrored or not.
+pub static LOOK_PLACE_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// `fn(deer, x, y) -> i32`: whether a hit there kills (1) or wounds (0); -1: the original's
+/// fixed boxes decide.
+pub static LOOK_KILL_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// Gives every frame of the deer's sprite the size of the mod's own picture (the frame
+/// records belong to this sprite alone), and its mirroring. Returns how far the picture goes
+/// below the deer's feet; 0, and nothing is changed, without such pictures.
+unsafe fn look_canvas(deer: *mut u8) -> i32 {
+    let hook = LOOK_PLACE_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+    if hook == 0 {
+        return 0;
+    }
+    unsafe {
+        let f: unsafe fn(*mut u8, *mut i32) -> bool = transmute(hook);
+        let mut c = [0i32; 4];
+        if !f(deer, c.as_mut_ptr()) {
+            return 0;
+        }
+        let s: *mut u8 = rd(deer, 0x5c);
+        let want = [0, 0, c[0], c[1]];
+        let mut node: *const u8 = rd(s, 0x5c);
+        let first: *const u8 = if node.is_null() { node } else { rd(node, 8) };
+        if !first.is_null() && rd::<[i32; 4]>(first, 4) != want {
+            // Where it was drawn with the size it had.
+            let mut old = [0i32; 4];
+            let get: unsafe extern "thiscall" fn(*mut u8, *mut i32) -> u32 = transmute(vfn(s, 0x30));
+            get(s, old.as_mut_ptr());
+            let scr: *mut u8 = rd(s, 0x8c);
+            if !scr.is_null() {
+                mark_dirty(scr, old.as_mut_ptr(), 0);
+            }
+            while !node.is_null() {
+                let r: *mut u8 = rd(node, 8);
+                if !r.is_null() {
+                    wr(r, 4, want);
+                }
+                node = rd(node, 0);
+            }
+        }
+        wr(s, 0x7c, c[3] as u32);
+        c[2]
     }
 }
 
@@ -10854,7 +10905,9 @@ pub unsafe extern "thiscall" fn deer_shot_hit(this: *mut u8, spr: *mut u8, x: i3
         }
         let inside: unsafe extern "system" fn(*const i32, i32, i32) -> i32 = transmute(orig::import(0x0045_3a40));
         let hunt = || *(0x0044_f6ecusize as *const *mut u8);
-        if inside(rc.as_ptr(), px, ly) != 0 {
+        let hook = LOOK_KILL_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+        let own = if hook == 0 { -1 } else { transmute::<usize, unsafe fn(*mut u8, i32, i32) -> i32>(hook)(this, px, ly) };
+        if own > 0 || (own < 0 && inside(rc.as_ptr(), px, ly) != 0) {
             wr(this, 0x78, 4u32);
             wr(this, 0x88, rd::<u32>(this, 0xe8));
             wr(hunt(), 0x14, this as u32);
@@ -15198,7 +15251,9 @@ pub unsafe extern "thiscall" fn save_trophy_score(this: *mut u8) -> u32 {
             orig::thiscall0(0x0043_6087, n as *mut u32 as *mut u8);
         }
         let game: *const u8 = rd(this, 0x44);
-        let mut info: u32 = rd::<u32>(rd::<*const u8>(game, 0x14), 0x60) << 10;
+        let mut points: u32 = rd(rd::<*const u8>(game, 0x14), 0x60);
+        coat_hook(COAT_POINTS, rd(game, 0x14), &mut points as *mut u32 as *mut u8);
+        let mut info: u32 = points << 10;
         let area: u32 = rd(game, 0x20);
         let weapon: u32 = rd(game, 0x1a8);
         if area == 0xaa {
@@ -15349,17 +15404,20 @@ pub unsafe extern "thiscall" fn draw_trophy_entry(this: *mut u8, hdc: u32, mut s
             17..=20 => Some(0),
             _ => None,
         };
+        let mut coat = 0u32;
+        orig::thiscall4(0x0043_c86b, app(), cs(&mut coat) as u32, COATS.as_ptr() as u32, coat_entry(time).as_ptr() as u32, 0);
+        // A doe of the mod: in the place of the smallest buck.
+        let doe = points == 0 && coat != 0 && core::slice::from_raw_parts(coat as *const u8, 3) == b"doe";
+        let frame = if doe { Some(3) } else { frame };
         if let Some(fr) = frame {
             orig::thiscall1(0x0041_8130, spr, fr);
         }
-        let mut coat = 0u32;
-        orig::thiscall4(0x0043_c86b, app(), cs(&mut coat) as u32, COATS.as_ptr() as u32, coat_entry(time).as_ptr() as u32, 0);
         coat_hook(COAT_MOUNT, coat as *mut u8, spr);
         orig::thiscall0(0x0043_61d2, cs(&mut coat));
         orig::thiscall2(0x0041_7fe0, spr, x, y);
         orig::thiscall1(0x0041_6ec0, (rd::<*mut u8>(this, 0x44)).add(0xac), spr as u32);
         let format: unsafe extern "C" fn(*mut u8, u32, i32) = transmute(0x0043_15d6usize);
-        format(cs(&mut text), 0x0044_b4e4, points);
+        format(cs(&mut text), if doe { c"Doe\n\r".as_ptr() as u32 } else { 0x0044_b4e4 }, points);
         let mut name = 0u32;
         orig::thiscall4(0x0043_c86b, app(), &mut name as *mut u32 as u32, section, 0x0044_b1fc, 0);
         let mut r1 = 0u32;

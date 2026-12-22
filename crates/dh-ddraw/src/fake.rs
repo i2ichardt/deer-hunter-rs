@@ -271,6 +271,10 @@ pub unsafe fn scope_lens(dds: *mut u8, sr: *const i32, out: *mut i32) -> bool {
 
 /// The picture of the coat of the deer being drawn, when it is not the pack's usual one.
 fn coat_for(src: &Surface, sr: (i32, i32, i32, i32)) -> Option<std::sync::Arc<crate::coats::Picture>> {
+    // Our own picture of the deer (looks.rs): the whole canvas, whatever is in the atlas there.
+    if let Some(p) = crate::looks::current(src.width, src.height) {
+        return Some(p);
+    }
     if crate::coats::current() == 0 {
         return None;
     }
@@ -944,11 +948,14 @@ unsafe fn copy_rect_clipped_(
         (src.bits as *const u8, src.pitch as i32)
     };
     // The 8-bit pixels of a deer in another coat, matched to the screen's palette.
-    let coat = coat_for(src, sr).map(|e| (e.art.rect, e.low(&screen_pal32())));
+    let coat = coat_for(src, sr).map(|e| (e.art.rect, e.low(&screen_pal32()), e.own_shape));
+    let own_shape = coat.as_ref().is_some_and(|c| c.2);
     // HD layer: carried along when the source has one (a copy if it is the destination).
     let k = scale();
     let _hd_guard = hd_lock();
     let src_hd: Option<std::borrow::Cow<[u32]>> = match &src.hd {
+        // The atlas has some other sprite there.
+        _ if own_shape => None,
         Some(h) if core::ptr::eq(dst as *const Surface, src as *const Surface) => Some(std::borrow::Cow::Owned(h.clone())),
         Some(h) => Some(std::borrow::Cow::Borrowed(unsafe { &*(h.as_slice() as *const [u32]) })),
         None => None,
@@ -1172,10 +1179,14 @@ unsafe fn copy_rect_clipped_(
                 continue;
             }
             let mut px = unsafe { *srow.add(sx as usize) };
-            if let Some((r, low)) = &coat {
+            if let Some((r, low, own)) = &coat {
                 let (cx, cy) = (sx - r.0 as i32, sy - r.1 as i32);
-                if px != 1 && cx >= 0 && cy >= 0 && cx < r.2 as i32 && cy < r.3 as i32 {
-                    px = low[cy as usize * r.2 as usize + cx as usize];
+                if cx >= 0 && cy >= 0 && cx < r.2 as i32 && cy < r.3 as i32 {
+                    if px != 1 || *own {
+                        px = low[cy as usize * r.2 as usize + cx as usize];
+                    }
+                } else if *own {
+                    px = 1;
                 }
             }
             // Outside the lens circles and the solid art: hidden on purpose, sprites
