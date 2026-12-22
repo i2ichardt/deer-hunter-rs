@@ -217,6 +217,9 @@ struct Surface {
     /// width and height, its x and y minus ours). A later partial redraw is matched with
     /// these first. Last, the share of its pixels that equalled the picture when it was found.
     tex_offsets: Vec<(usize, usize, i32, i32, f32)>,
+    /// A scope with lens circles was just composed here, its art past the low-res outline
+    /// as spill: the next keyed copy takes that along.
+    lens: std::cell::Cell<bool>,
 }
 
 /// A sprite the game drew from an art atlas: where it went, in this surface's pixels.
@@ -531,6 +534,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             stamp: None,
             ghosts: Vec::new(),
             tex_offsets: Vec::new(),
+            lens: std::cell::Cell::new(false),
         }))
     }
 }
@@ -1136,6 +1140,11 @@ unsafe fn copy_rect_clipped_(
     } else {
         None
     };
+    if lens.is_some() {
+        dst.lens.set(true);
+    }
+    // The scope's edge comes along even when there are sprites in its glass.
+    let lens_spill = key.is_some() && !same && src.lens.take();
     let map = if src_hd.is_some() { HdMap::new(k, hsr, dw, dh, src.width as usize, src.height as usize) } else { HdMap { k, cols: vec![], rows: vec![] } };
     let is_key = |p: u8| key.is_some_and(|(lo, hi)| p >= lo && p <= hi);
     // The sprite's mask colour (what the next copy treats as see-through): its corners.
@@ -1240,7 +1249,7 @@ unsafe fn copy_rect_clipped_(
                 // outline. Drawn as "spill" (alpha byte 0xFE), which the next direct
                 // redraw of that area clears (hd_sync), as the 8-bit pixel underneath
                 // never changed.
-                if skip_hd {
+                if skip_hd && !lens_spill {
                     continue;
                 }
                 if let (Some(dh_buf), Some(b)) = (dst_hd.as_deref_mut(), src_hd.as_deref()) {
