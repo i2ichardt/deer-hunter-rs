@@ -31,6 +31,7 @@ WHILE PLAYING
 -------------
 
 F9               Settings: window size, full screen, art pack, scroll speed
+Alt+Enter        Full screen on or off (in a window, drag the edges to resize)
 Shift (hold)     Hold your breath to steady your aim (up to 5 seconds)
 Ctrl+Shift+F12   Closes the game at any time
 

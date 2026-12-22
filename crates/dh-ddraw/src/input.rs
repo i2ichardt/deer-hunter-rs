@@ -82,17 +82,22 @@ fn origin() -> POINT {
     p
 }
 
-/// Display scale: the window shows the game k times larger (DH_SCALE). The game itself
-/// and its child windows keep working in 640x480 coordinates; only the physical mouse
-/// position is scaled, here and in the message hooks below.
-fn k() -> i32 {
-    dd::scale() as i32
+/// Physical screen point -> the game's client coordinates. The game itself and its child
+/// windows keep working in 640x480 coordinates, whatever size the picture has (view.rs);
+/// only the physical mouse position is converted, here and in the message hooks below.
+/// Over the black beside the picture the mouse counts as being at the picture's edge.
+fn to_game(p: POINT) -> POINT {
+    let (o, v) = (origin(), crate::view::view());
+    let c = POINT { x: p.x - o.x, y: p.y - o.y };
+    let g = v.to_game(c);
+    // The black is as wide on both sides.
+    let inside = c.x >= 0 && c.y >= 0 && c.x < v.w + 2 * v.x + 1 && c.y < v.h + 2 * v.y + 1;
+    if inside { at_edge(g) } else { g }
 }
 
-/// Physical screen point -> the game's client coordinates.
-fn to_game(p: POINT) -> POINT {
-    let o = origin();
-    POINT { x: (p.x - o.x).div_euclid(k()), y: (p.y - o.y).div_euclid(k()) }
+/// The nearest point of the game's screen.
+fn at_edge(g: POINT) -> POINT {
+    POINT { x: g.x.clamp(0, crate::view::GW - 1), y: g.y.clamp(0, crate::view::GH - 1) }
 }
 
 /// Tests (DH_FAKE_CURSOR=1): the game sees the mouse where the last posted mouse message
@@ -105,6 +110,34 @@ fn fake_cursor() -> Option<POINT> {
     let v = FAKE_POS.load(std::sync::atomic::Ordering::Relaxed);
     (v != u64::MAX).then(|| POINT { x: (v >> 32) as i32, y: v as u32 as i32 })
 }
+/// Where across the hunt view the mouse is while there is scenery beside it, for edge
+/// scrolling: counted from the edge of the whole picture near either one, else the middle.
+pub fn wide_x() -> Option<i32> {
+    let side = crate::sides::width();
+    if side == 0 || AIMING.load(std::sync::atomic::Ordering::Relaxed) {
+        return None;
+    }
+    let x = if fake_cursor().is_some() {
+        FAKE_X.load(std::sync::atomic::Ordering::Relaxed)
+    } else {
+        crate::view::cursor_in_game().0
+    };
+    Some(at_wide_edge(x, side))
+}
+
+fn at_wide_edge(x: i32, side: i32) -> i32 {
+    const NEAR: i32 = 25;
+    if x < NEAR - side {
+        (x + side).max(0)
+    } else if x >= crate::view::GW + side - NEAR {
+        (x - side).min(crate::view::GW - 1)
+    } else {
+        crate::view::GW / 2
+    }
+}
+
+/// The posted mouse message's place, not kept inside the view.
+static FAKE_X: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
 static FAKE_POS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
 unsafe extern "system" fn get_cursor_pos(p: *mut POINT) -> i32 {
@@ -122,22 +155,77 @@ unsafe extern "system" fn get_cursor_pos(p: *mut POINT) -> i32 {
 }
 
 unsafe extern "system" fn set_cursor_pos(x: i32, y: i32) -> i32 {
-    let o = origin();
-    unsafe { SetCursorPos(x * k() + o.x + k() / 2, y * k() + o.y + k() / 2) }
+    let (o, v) = (origin(), crate::view::view());
+    let c = v.to_client(x, y);
+    let middle = POINT { x: o.x + c.x, y: o.y + c.y };
+    let mut to = middle;
+    let mut aim = AIM.lock().unwrap();
+    unsafe {
+        // What the mouse moved since the game's last aiming move stays for the next one.
+        let mut now = POINT { x: 0, y: 0 };
+        if let (Some((at, rest)), true) = (aim.taken.take(), GetCursorPos(&mut now) != 0) {
+            to.x += now.x - at.0;
+            to.y += now.y - at.1;
+            aim.rest = rest;
+        }
+        aim.middle = AIMING.load(std::sync::atomic::Ordering::Relaxed).then_some((middle.x, middle.y, x, y));
+        SetCursorPos(to.x, to.y)
+    }
+}
+
+/// Aiming: the game turns by the cursor's distance from the view's middle and puts the
+/// cursor back there. In the original a pixel of the mouse was a pixel of the game. It stays
+/// so at every window size: the same hand movement turns the gun equally far.
+struct Aim {
+    /// Where the cursor counts from, on the screen and in the game.
+    middle: Option<(i32, i32, i32, i32)>,
+    /// Movement not given to the game yet (more than fits in the picture).
+    rest: (i32, i32),
+    /// The cursor in the move the game got last, and the rest once it used that move.
+    taken: Option<((i32, i32), (i32, i32))>,
+}
+
+static AIM: std::sync::Mutex<Aim> = std::sync::Mutex::new(Aim { middle: None, rest: (0, 0), taken: None });
+
+impl Aim {
+    /// The game pixel an aiming move with the cursor at `p` goes to.
+    fn target(&mut self, p: POINT) -> Option<POINT> {
+        let Some((mx, my, gx, gy)) = self.middle else {
+            self.taken = Some(((p.x, p.y), (0, 0)));
+            return None;
+        };
+        let (wx, wy) = (gx + p.x - mx + self.rest.0, gy + p.y - my + self.rest.1);
+        let g = at_edge(POINT { x: wx, y: wy });
+        self.taken = Some(((p.x, p.y), (wx - g.x, wy - g.y)));
+        Some(g)
+    }
 }
 
 /// The game keeps the cursor inside the view while a gun or the binoculars are up.
 static AIMING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// The rectangle it asked for, in game pixels.
+static CLIP: std::sync::Mutex<Option<[i32; 4]>> = std::sync::Mutex::new(None);
+
 unsafe extern "system" fn clip_cursor(r: *const RECT) -> i32 {
-    AIMING.store(!r.is_null(), std::sync::atomic::Ordering::Relaxed);
+    if AIMING.swap(!r.is_null(), std::sync::atomic::Ordering::Relaxed) == r.is_null() {
+        *AIM.lock().unwrap() = Aim { middle: None, rest: (0, 0), taken: None };
+    }
+    *CLIP.lock().unwrap() = unsafe { r.as_ref() }.map(|r| [r.left, r.top, r.right, r.bottom]);
+    clip_again()
+}
+
+/// Keeps the cursor where the game wants it, also after the window has a new size.
+pub fn clip_again() -> i32 {
+    let clip = *CLIP.lock().unwrap();
     unsafe {
-        if r.is_null() || GetForegroundWindow() != dd::game_hwnd() {
-            return ClipCursor(core::ptr::null());
+        match clip {
+            Some([left, top, right, bottom]) if GetForegroundWindow() == dd::game_hwnd() => {
+                let (o, r) = (origin(), crate::view::view().rect(&RECT { left, top, right, bottom }));
+                ClipCursor(&RECT { left: r.left + o.x, top: r.top + o.y, right: r.right + o.x, bottom: r.bottom + o.y })
+            }
+            _ => ClipCursor(core::ptr::null()),
         }
-        let (o, k) = (origin(), k());
-        let t = RECT { left: (*r).left * k + o.x, top: (*r).top * k + o.y, right: (*r).right * k + o.x, bottom: (*r).bottom * k + o.y };
-        ClipCursor(&t)
     }
 }
 
@@ -151,7 +239,7 @@ struct Msg {
     pt: POINT,
 }
 
-/// In a scaled window, mouse messages arrive for whatever real window is under the
+/// Mouse messages arrive for whatever real window is under the
 /// physical cursor. Send each one to the game window that is under the cursor in game
 /// coordinates instead (or to the window that has the mouse captured), with matching
 /// coordinates.
@@ -161,7 +249,7 @@ unsafe fn remap_mouse(m: *mut Msg) {
     unsafe {
         let msg = &mut *m;
         let main = dd::game_hwnd();
-        if k() == 1 || main.is_null() || !(WM_MOUSEFIRST..=WM_MOUSELAST).contains(&msg.message) {
+        if main.is_null() || !(WM_MOUSEFIRST..=WM_MOUSELAST).contains(&msg.message) {
             return;
         }
         let o = origin();
@@ -169,11 +257,21 @@ unsafe fn remap_mouse(m: *mut Msg) {
         // (msg.pt would do for real input, but not for posted messages).
         let mut phys = POINT { x: (msg.lparam & 0xffff) as i16 as i32, y: ((msg.lparam >> 16) & 0xffff) as i16 as i32 };
         ClientToScreen(msg.hwnd, &mut phys);
-        let g = to_game(phys);
+        let client = POINT { x: phys.x - o.x, y: phys.y - o.y };
+        let view = crate::view::view();
+        let raw = view.to_game(client);
+        let g = at_edge(raw);
+        if (g.x, g.y) != (raw.x, raw.y) && !matches!(msg.message, 0x200 | 0x202 | 0x205 | 0x208) {
+            msg.message = 0; // a click on the black beside the picture
+            return;
+        }
+        FAKE_X.store(raw.x, std::sync::atomic::Ordering::Relaxed);
         FAKE_POS.store(((g.x as u32 as u64) << 32) | g.y as u32 as u64, std::sync::atomic::Ordering::Relaxed);
         let screen = POINT { x: g.x + o.x, y: g.y + o.y };
         if dd::menu_kept() {
-            match crate::name_box::mouse(msg.message, msg.wparam, phys.x - o.x, phys.y - o.y, k()) {
+            let k = dd::scale() as i32;
+            let f = view.to_frame(client, k);
+            match crate::name_box::mouse(msg.message, msg.wparam, f.x, f.y, k) {
                 crate::name_box::Mouse::Pass => {}
                 crate::name_box::Mouse::Taken => {
                     msg.message = 0;
@@ -195,7 +293,7 @@ unsafe fn remap_mouse(m: *mut Msg) {
         } else {
             // Deepest visible game window under the point.
             // By rectangle, not ChildWindowFromPointEx: that honours window regions, and
-            // the name box has an empty one in a scaled window (see fake.rs).
+            // the name box has an empty one (see fake.rs).
             let mut w = main;
             'down: loop {
                 let mut child = GetWindow(w, GW_CHILD);
@@ -238,6 +336,14 @@ unsafe fn overlay_filter(m: *mut Msg, removed: bool) {
             msg.message = 0;
             return;
         }
+        // Alt+Enter: fullscreen or a window.
+        if matches!(msg.message, 0x104..=0x106) && msg.wparam == 0x0d {
+            if removed && msg.message == 0x104 && first_press {
+                crate::settings::toggle_fullscreen();
+            }
+            msg.message = 0;
+            return;
+        }
         // F10 (a system key): the deer debug menu.
         if (msg.message == 0x100 || msg.message == 0x104) && msg.wparam == 0x79 && !crate::settings::overlay_open() {
             if removed && first_press {
@@ -261,11 +367,8 @@ unsafe fn overlay_filter(m: *mut Msg, removed: bool) {
                 0x101 | 0x102 | 0x105 | 0x106 => msg.message = 0,
                 0x200..=0x20e => {
                     if removed && (msg.message == 0x201 || msg.message == 0x203) {
-                        let mut p = POINT { x: 0, y: 0 };
-                        GetCursorPos(&mut p);
-                        ScreenToClient(dd::game_hwnd(), &mut p);
-                        let k = dd::scale() as i32;
-                        crate::debug_menu::click(p.x.div_euclid(k), p.y.div_euclid(k));
+                        let (x, y) = crate::view::cursor_in_game();
+                        crate::debug_menu::click(x, y);
                     }
                     if removed && msg.message == 0x200 {
                         crate::fake::redraw();
@@ -290,11 +393,7 @@ unsafe fn overlay_filter(m: *mut Msg, removed: bool) {
             0x200..=0x20e => {
                 if removed {
                     // The real cursor, in game pixels.
-                    let mut p = POINT { x: 0, y: 0 };
-                    GetCursorPos(&mut p);
-                    ScreenToClient(dd::game_hwnd(), &mut p);
-                    let k = dd::scale() as i32;
-                    let (x, y) = (p.x.div_euclid(k), p.y.div_euclid(k));
+                    let (x, y) = crate::view::cursor_in_game();
                     match msg.message {
                         0x200 => crate::settings::hover(x, y),
                         0x201 | 0x203 => crate::settings::click(x, y, 1),
@@ -332,6 +431,11 @@ unsafe fn latest_move(m: &mut Msg) {
         if aiming && fake_cursor().is_none() && GetForegroundWindow() == dd::game_hwnd() {
             let mut p = POINT { x: 0, y: 0 };
             if GetCursorPos(&mut p) != 0 {
+                let v = crate::view::view();
+                if let Some(g) = AIM.lock().unwrap().target(p) {
+                    let (o, c) = (origin(), v.to_client(g.x, g.y));
+                    p = POINT { x: o.x + c.x, y: o.y + c.y };
+                }
                 m.pt = p;
                 ScreenToClient(m.hwnd, &mut p);
                 m.lparam = ((p.y as u16 as u32) << 16 | p.x as u16 as u32) as isize;
@@ -345,10 +449,6 @@ unsafe extern "system" fn get_message(m: *mut Msg, h: HWND, a: u32, b: u32) -> i
     if r > 0 {
         unsafe { latest_move(&mut *m) };
         unsafe { overlay_filter(m, true) };
-        // The main window's own paint message: part of its picture was lost.
-        if unsafe { (*m).message == 0x0f && (*m).hwnd == dd::game_hwnd() } {
-            dd::menu_uncovered();
-        }
         unsafe { remap_mouse(m) };
         dd::overlay_controls();
         dd::menu_step(false);
@@ -439,8 +539,7 @@ unsafe extern "system" fn map_window_points(from: HWND, to: HWND, pts: *mut POIN
     }
 }
 
-/// In a scaled window the main window's client area is k times the game's screen;
-/// the game must keep seeing 640x480 (it centres dialogs with it).
+/// The main window's client area can have any size; the game must keep seeing 640x480 (it centres dialogs with it).
 unsafe extern "system" fn get_client_rect(h: HWND, r: *mut RECT) -> i32 {
     unsafe {
         if h == dd::game_hwnd() && !h.is_null() && !r.is_null() {
@@ -584,4 +683,50 @@ pub fn start_watchdog() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wide_picture_scrolls_at_its_own_edges() {
+        // At the edge of the whole picture as at the view's in the original, nowhere else.
+        assert_eq!(at_wide_edge(-107, 107), 0);
+        assert_eq!(at_wide_edge(-83, 107), 24);
+        assert_eq!(at_wide_edge(746, 107), 639);
+        assert_eq!(at_wide_edge(722, 107), 615);
+        for x in [-82, -1, 0, 24, 320, 639, 721] {
+            assert_eq!(at_wide_edge(x, 107), 320);
+        }
+    }
+
+    /// The same hand movement turns the gun equally far at every size, both ways.
+    #[test]
+    fn aiming_same_at_every_size() {
+        for (w, h) in [(640, 480), (1000, 750), (1440, 1080), (2880, 2160)] {
+            let v = crate::view::View { x: 0, y: 0, w, h };
+            let c = v.to_client(320, 210);
+            let mut aim = Aim { middle: Some((c.x, c.y, 320, 210)), rest: (0, 0), taken: None };
+            for (step, n) in [(1, 120), (-1, 120), (3, 40), (-3, 40), (9, 14), (-9, 14)] {
+                let mut turned = 0;
+                for _ in 0..n {
+                    let g = aim.target(POINT { x: c.x + step, y: c.y }).unwrap();
+                    aim.rest = aim.taken.take().unwrap().1;
+                    // As the game reads it from the message.
+                    turned += v.to_game(v.to_client(g.x, g.y)).x - 320;
+                }
+                assert_eq!(turned, step * n, "{w}");
+            }
+            // More than fits in the picture at once comes with the next moves.
+            let mut turned = aim.target(POINT { x: c.x + 700, y: c.y }).unwrap().x - 320;
+            while aim.rest.0 != 0 || aim.taken.is_some() {
+                aim.rest = aim.taken.take().unwrap().1;
+                if aim.rest.0 != 0 {
+                    turned += aim.target(POINT { x: c.x, y: c.y }).unwrap().x - 320;
+                }
+            }
+            assert_eq!(turned, 700);
+        }
+    }
 }

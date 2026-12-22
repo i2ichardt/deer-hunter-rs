@@ -6,9 +6,10 @@
 //! 1/60 s, the original's fullscreen rate) and multiplied by the setting (10% to 400%),
 //! with fractions carried over so slow settings still move smoothly.
 //!
-//! Video: windowed or fullscreen (a borderless window at the largest whole size that
-//! fits the screen, on black), and the window size. Both apply at the next start; the
-//! overlay can restart the game.
+//! Video: windowed or fullscreen (a borderless window over the whole screen), and the
+//! window size, which dragging the window's edges also changes. Both apply at once. The
+//! art is prepared for the size the game starts at; at a larger one it is enlarged until
+//! the next start, and the overlay can restart the game.
 //!
 //! Cheats: the game's own three typed cheats (DHDOEINHEAT, DHSTEALTH, DHBAMBI), as
 //! switches. Like typing them, turning one on marks the hunt's trophies "Cheated!".
@@ -19,6 +20,7 @@ use windows_sys::Win32::Foundation::{POINT, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
 
 use crate::log;
+use crate::view::{GH, GW};
 
 static SCROLL_PCT: AtomicU32 = AtomicU32::new(100);
 /// The overlay is showing, and which of its rows is selected.
@@ -26,6 +28,8 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 static SEL: AtomicU32 = AtomicU32::new(0);
 /// NVIDIA RTX Video Super Resolution on the whole screen (see vsr.rs).
 static RTX: AtomicBool = AtomicBool::new(false);
+/// Hunts fill a wide screen with more scenery (sides.rs).
+static WIDE: AtomicBool = AtomicBool::new(true);
 /// Hold your breath with Shift (breath.rs).
 static BREATH: AtomicBool = AtomicBool::new(true);
 /// Texture pack chosen in the window; used at the next start.
@@ -36,9 +40,9 @@ static LOADED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 const MIN_PCT: i32 = 10;
 const MAX_PCT: i32 = 400;
 const SPEEDS: [i32; 10] = [10, 25, 50, 75, 100, 125, 150, 200, 300, 400];
-/// Fullscreen (borderless) instead of a window; and the window size (1..4 times 640x480).
+/// Fullscreen (borderless) instead of a window; and the size of the window's inside.
 static FULL: AtomicBool = AtomicBool::new(false);
-static SIZE: AtomicU32 = AtomicU32::new(2);
+static SIZE: std::sync::Mutex<(i32, i32)> = std::sync::Mutex::new((1280, 960));
 /// The game object (the `this` of 0x406980), for the cheats; 0 until the game loop runs.
 static GAME: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -56,6 +60,9 @@ pub fn load() {
         if let Some(v) = l.strip_prefix("hold_breath=") {
             BREATH.store(v.trim() != "0", Ordering::Relaxed);
         }
+        if let Some(v) = l.strip_prefix("wide_hunts=") {
+            WIDE.store(v.trim() != "0", Ordering::Relaxed);
+        }
         if let Some(v) = l.strip_prefix("rtx_vsr=") {
             RTX.store(v.trim() == "1", Ordering::Relaxed);
         }
@@ -63,8 +70,13 @@ pub fn load() {
             FULL.store(v.trim().eq_ignore_ascii_case("fullscreen"), Ordering::Relaxed);
         }
         if let Some(v) = l.strip_prefix("window_size=") {
-            if let Ok(n) = v.trim().parse::<u32>() {
-                SIZE.store(n.clamp(1, 4), Ordering::Relaxed);
+            // Pixels, or how many times 640x480 (older versions).
+            let size = match v.trim().split_once('x') {
+                Some((w, h)) => w.parse().ok().zip(h.parse().ok()),
+                None => v.trim().parse::<i32>().ok().map(|n| n.clamp(1, 4)).map(|n| (GW * n, GH * n)),
+            };
+            if let Some((w, h)) = size {
+                *SIZE.lock().unwrap() = (w.clamp(GW, 16384), h.clamp(GH, 16384));
             }
         }
         if let Some(v) = l.strip_prefix("scroll_speed=") {
@@ -79,46 +91,70 @@ pub fn load() {
 fn save() {
     let _ = std::fs::create_dir_all(crate::art::mods_dir());
     let pack = PACK.lock().unwrap().clone();
+    let (w, h) = *SIZE.lock().unwrap();
     let _ = std::fs::write(
         ini(),
         format!(
-            "scroll_speed={}\nhold_breath={}\npack={}\nrtx_vsr={}\ndisplay={}\nwindow_size={}\n",
+            "scroll_speed={}\nhold_breath={}\npack={}\nrtx_vsr={}\ndisplay={}\nwindow_size={w}x{h}\nwide_hunts={}\n",
             SCROLL_PCT.load(Ordering::Relaxed),
             BREATH.load(Ordering::Relaxed) as u8,
             pack,
             RTX.load(Ordering::Relaxed) as u8,
             if FULL.load(Ordering::Relaxed) { "fullscreen" } else { "windowed" },
-            SIZE.load(Ordering::Relaxed)
+            WIDE.load(Ordering::Relaxed) as u8
         ),
     );
 }
 
-/// The screen size in pixels (as this DPI-unaware game sees it).
-fn screen() -> (i32, i32) {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
-    unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) }
-}
-
-/// The largest window size that fits the screen: whole (fullscreen) or with a title bar
-/// and the taskbar (windowed).
-fn max_size(full: bool) -> u32 {
-    let (w, h) = screen();
-    let h = if full { h } else { h - 80 };
-    ((w / 640).min(h / 480)).clamp(1, 4) as u32
-}
-
-/// Whether the game starts fullscreen (borderless).
+/// Whether the game fills the screen (borderless).
 pub fn fullscreen() -> bool {
     load_once();
     FULL.load(Ordering::Relaxed)
 }
 
-/// The window scale the settings ask for (used when DH_SCALE is not set).
-pub fn scale() -> usize {
+/// Alt+Enter, or the Display row: fills the screen or goes back to a window.
+pub fn toggle_fullscreen() {
+    let on = !FULL.fetch_xor(true, Ordering::Relaxed);
+    save();
+    log::line(if on { "settings: fullscreen" } else { "settings: windowed" });
+    crate::window::set_fullscreen(on);
+}
+
+/// The size for the window's inside: DH_SCALE (run.ps1 -Scale) wins over the setting. No
+/// larger than fits the screen.
+pub fn window_size() -> (i32, i32) {
     load_once();
-    let full = FULL.load(Ordering::Relaxed);
-    let want = if full { 4 } else { SIZE.load(Ordering::Relaxed) };
-    want.min(max_size(full)) as usize
+    let forced = std::env::var("DH_SCALE").ok().and_then(|v| v.parse::<i32>().ok()).map(|n| n.clamp(1, 4));
+    let (w, h) = forced.map_or(*SIZE.lock().unwrap(), |n| (GW * n, GH * n));
+    let max = crate::window::largest();
+    if w > max.0 && h > max.1 { max } else { (w, h) }
+}
+
+/// The player dragged the window to this size.
+pub fn set_window_size(w: i32, h: i32) {
+    let old = std::mem::replace(&mut *SIZE.lock().unwrap(), (w, h));
+    if old != (w, h) {
+        save();
+    }
+}
+
+/// How many times the game's size the frame should be composed at for the picture's size
+/// now (see fake::scale): the next whole number up, so that HD art is not enlarged.
+pub fn scale() -> usize {
+    let (w, h) = if fullscreen() { crate::window::full_size() } else { window_size() };
+    let w = w.min(h * GW / GH);
+    // For tests: DH_FRAME_SCALE=4 composes as for a 4K screen.
+    if let Some(k) = std::env::var("DH_FRAME_SCALE").ok().and_then(|v| v.parse::<usize>().ok()) {
+        return k.clamp(2, 4);
+    }
+    // Not a whole step more for a few pixels.
+    ((w - GW / 8) / GW + 1).clamp(2, 4) as usize
+}
+
+/// Whether hunts fill the sides of a wide picture. Never with the original art.
+pub fn wide_hunts() -> bool {
+    load_once();
+    WIDE.load(Ordering::Relaxed) && !shown_pack(&LOADED.lock().unwrap()).eq_ignore_ascii_case("Original")
 }
 
 /// Whether holding Shift holds the breath (steadies the aim).
@@ -181,6 +217,10 @@ unsafe extern "thiscall" fn edge_scroll(this: *mut u8) {
         let mut p = POINT { x: 0, y: 0 };
         if get_cursor(&mut p) == 0 {
             return;
+        }
+        // With scenery beside the view, the edges are those of the whole picture.
+        if let Some(x) = crate::input::wide_x() {
+            p.x = x;
         }
         let dx = if p.x < 0x19 {
             -(1i32 << (4 - p.x / 6))
@@ -250,6 +290,7 @@ enum Row {
     Breath,
     Display,
     Size,
+    Wide,
     Rtx,
     Pack,
     Doe,
@@ -259,13 +300,14 @@ enum Row {
     Close,
 }
 
-const LAYOUT: [Row; 15] = [
+const LAYOUT: [Row; 16] = [
     Row::Head("Controls"),
     Row::Scroll,
     Row::Breath,
     Row::Head("Video"),
     Row::Display,
     Row::Size,
+    Row::Wide,
     Row::Rtx,
     Row::Pack,
     Row::Head("Cheats"),
@@ -283,7 +325,7 @@ const PY: i32 = 3;
 const PW: i32 = 440;
 const PH: i32 = 474;
 const TOP: i32 = PY + 44;
-const ROW_H: i32 = 26;
+const ROW_H: i32 = 24;
 const HEAD_H: i32 = 22;
 /// The value column: "<" and ">" buttons around the value.
 const VAL_L: i32 = PX + PW - 190;
@@ -343,12 +385,12 @@ pub fn toggle() {
     if !open {
         save();
         log::line(&format!(
-            "settings: scroll speed {}%, pack '{}', RTX {}, {} {}x",
+            "settings: scroll speed {}%, pack '{}', RTX {}, {} {:?}",
             SCROLL_PCT.load(Ordering::Relaxed),
             PACK.lock().unwrap(),
             RTX.load(Ordering::Relaxed) as u8,
             if FULL.load(Ordering::Relaxed) { "fullscreen" } else { "windowed" },
-            SIZE.load(Ordering::Relaxed)
+            *SIZE.lock().unwrap()
         ));
     }
     crate::fake::redraw();
@@ -387,11 +429,22 @@ unsafe fn cheat_flag(row: Row) -> Option<*mut u32> {
 
 /// Settings that only apply at the next start differ from the running game's.
 fn restart_needed() -> bool {
-    let (full, k) = (FULL.load(Ordering::Relaxed), crate::fake::scale());
-    let want = if std::env::var("DH_SCALE").is_ok_and(|v| !v.is_empty()) { k } else { scale() };
     !shown_pack(&PACK.lock().unwrap()).eq_ignore_ascii_case(&shown_pack(&LOADED.lock().unwrap()))
-        || full != crate::fake::started_fullscreen()
-        || want != k
+        || art_enlarged()
+}
+
+/// The picture is larger than the art was prepared for.
+fn art_enlarged() -> bool {
+    scale() > crate::fake::scale()
+}
+
+/// The sizes the Window size row goes through: steps of half the game's size, and the
+/// largest that fits.
+fn sizes() -> Vec<(i32, i32)> {
+    let max = crate::window::largest();
+    let mut v: Vec<_> = (2..).map(|i| (GW * i / 2, GH * i / 2)).take_while(|s| s.0 < max.0).collect();
+    v.push(max);
+    v
 }
 
 /// Starts the game again (to apply video or art changes) and ends this one.
@@ -433,16 +486,20 @@ fn change(row: usize, dir: i32) {
             let cur = *SPEEDS.iter().min_by_key(|&&v| (v - cur).abs()).unwrap();
             SCROLL_PCT.store(step_in(&SPEEDS, cur, dir, false) as u32, Ordering::Relaxed);
         }
-        Row::Display => {
-            FULL.fetch_xor(true, Ordering::Relaxed);
-        }
+        Row::Display => toggle_fullscreen(),
         Row::Size => {
             if FULL.load(Ordering::Relaxed) {
                 return;
             }
-            let sizes: Vec<u32> = (1..=max_size(false)).collect();
-            let cur = SIZE.load(Ordering::Relaxed).min(max_size(false));
-            SIZE.store(step_in(&sizes, cur, dir, false), Ordering::Relaxed);
+            // The setting counts from here on, not a -Scale given to run.ps1.
+            let cur = window_size().0;
+            unsafe { windows_sys::Win32::System::Environment::SetEnvironmentVariableW(wide("DH_SCALE").as_ptr(), core::ptr::null()) };
+            let all = sizes();
+            let next = if dir > 0 { all.iter().find(|s| s.0 > cur) } else { all.iter().rev().find(|s| s.0 < cur) };
+            if let Some(&s) = next {
+                *SIZE.lock().unwrap() = s;
+                crate::window::resize_client(s);
+            }
         }
         Row::Pack => {
             let names = pack_names();
@@ -451,6 +508,9 @@ fn change(row: usize, dir: i32) {
             let i = names.iter().position(|n| n.eq_ignore_ascii_case(&cur)).unwrap_or(0);
             let n = names[step_in(&idx, i, dir, true)].clone();
             *PACK.lock().unwrap() = if n == "Original" { String::new() } else { n };
+        }
+        Row::Wide => {
+            WIDE.fetch_xor(true, Ordering::Relaxed);
         }
         Row::Rtx => {
             RTX.fetch_xor(true, Ordering::Relaxed);
@@ -548,9 +608,6 @@ fn rtx_status() -> (String, u32) {
     if !RTX.load(Ordering::Relaxed) {
         return ("Off: the window is scaled the usual way.".into(), GREY);
     }
-    if crate::fake::scale() < 2 {
-        return ("Has no effect at 1x: choose a larger window size.".into(), AMBER);
-    }
     match crate::vsr::status() {
         crate::vsr::Status::Ai => ("Running on the GPU; the NVIDIA driver accepted AI upscaling.".into(), GREEN),
         crate::vsr::Status::Plain => ("Running, but the driver refused AI upscaling (plain scaling).".into(), AMBER),
@@ -562,6 +619,15 @@ fn rtx_status() -> (String, u32) {
 const GREEN: u32 = 0x0060_e070;
 const AMBER: u32 = 0x0040_c0f0;
 const DIM: u32 = 0x00b0_b0b0;
+
+/// The note of a row about the picture's size.
+fn size_note(value: String, note: &str) -> (String, String, u32) {
+    if art_enlarged() {
+        (value, "Works now; restart the game for the sharpest art at this size.".into(), AMBER)
+    } else {
+        (value, note.into(), DIM)
+    }
+}
 
 /// A row's value text and its note (shown at the bottom when the row is selected).
 fn row_text(r: Row) -> (String, String, u32) {
@@ -575,20 +641,25 @@ fn row_text(r: Row) -> (String, String, u32) {
         ),
         Row::Display => {
             let v = if FULL.load(Ordering::Relaxed) { "Fullscreen" } else { "Windowed" };
-            (v.into(), "Fullscreen fills the screen with the largest size that fits, on black. Applies on restart.".into(), DIM)
+            size_note(v.into(), "Fullscreen is as large as the screen allows in the game's shape. Alt+Enter also switches.")
         }
         Row::Size => {
             if FULL.load(Ordering::Relaxed) {
-                let k = max_size(true);
-                (format!("{k}x (fits)"), "In fullscreen the game uses the largest size that fits the screen.".into(), DIM)
+                let (w, h) = crate::window::full_size();
+                size_note(format!("{w}x{h}"), "In fullscreen the picture is as large as the screen allows.")
             } else {
-                let k = SIZE.load(Ordering::Relaxed).min(max_size(false));
-                (format!("{k}x  {}x{}", 640 * k, 480 * k), "The window's size. Applies on restart.".into(), DIM)
+                let (w, h) = window_size();
+                size_note(format!("{w}x{h}"), "The size of the window. You can also drag its edges.")
             }
         }
         Row::Breath => (
             on_off(BREATH.load(Ordering::Relaxed)),
             "Hold Shift while aiming to steady the sway, for up to 5 seconds.".into(),
+            DIM,
+        ),
+        Row::Wide => (
+            on_off(WIDE.load(Ordering::Relaxed)),
+            "In fullscreen, more of the scenery instead of black beside the hunt. Not with the Original art.".into(),
             DIM,
         ),
         Row::Rtx => {
@@ -627,7 +698,7 @@ fn row_text(r: Row) -> (String, String, u32) {
     }
 }
 
-/// Draws the overlay on the window DC; `k` is the window scale.
+/// Draws the overlay on the frame, which is `k` times the game's size.
 pub unsafe fn draw(dc: HDC, k: i32) {
     if !OPEN.load(Ordering::Relaxed) {
         return;
@@ -681,6 +752,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
                 Row::Breath => "Hold breath (Shift)",
                 Row::Display => "Display",
                 Row::Size => "Window size",
+                Row::Wide => "Widescreen hunts",
                 Row::Rtx => "RTX Video Super Resolution",
                 Row::Pack => "Art pack",
                 Row::Doe => "Doe in heat",
@@ -724,9 +796,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
         ci.cbSize = core::mem::size_of_val(&ci) as u32;
         let shown = windows_sys::Win32::UI::WindowsAndMessaging::GetCursorInfo(&mut ci) != 0 && ci.flags & 1 != 0;
         if !shown {
-            let mut pt = POINT { x: 0, y: 0 };
-            windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt);
-            ScreenToClient(crate::fake::game_hwnd(), &mut pt);
+            let pt = crate::view::cursor_in_frame(k);
             let s = k.max(1);
             let pts = [(0, 0), (0, 17), (4, 13), (7, 20), (10, 19), (7, 12), (12, 12)];
             let poly: Vec<POINT> = pts.iter().map(|&(x, y)| POINT { x: pt.x + x * s, y: pt.y + y * s }).collect();

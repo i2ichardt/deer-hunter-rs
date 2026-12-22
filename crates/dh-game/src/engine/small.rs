@@ -2916,11 +2916,41 @@ pub unsafe extern "thiscall" fn palette_entries(this: *const u8, start: i32, cou
 
 // --- batch 19 --------------------------------------------------------------------------
 
+/// The longest wait (ms) the game makes up for; after a longer one it goes on from now.
+const MAX_LAG: u32 = 250;
+
+/// When the game's next step is due (timeGetTime).
+static NEXT_STEP: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// For the debug statistics: the most a step was late (ms), and how often lost time was given up.
+pub static MOST_LATE: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+pub static GIVEN_UP: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// A step of the hunt or the range was made and is not on the screen yet.
+static STEPPED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// The steps of the hunt and the range so far, for the mod's statistics.
+pub static STEPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+
+/// For the mod's flip: true when this picture belongs to a step of the hunt or the range
+/// and the next step is already due, so showing it would only make the game later.
+pub fn step_is_late() -> bool {
+    if !STEPPED.swap(false, core::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    let t: unsafe extern "system" fn() -> u32 = unsafe { transmute(orig::import(0x0045_3ab0)) };
+    unsafe { t() }.wrapping_sub(NEXT_STEP.load(core::sync::atomic::Ordering::Relaxed)) as i32 >= 0
+}
+
 /// 0x0041ea20 (thiscall): frame timer tick: stamps now (timeGetTime) in field_18; before the
 /// next due time (field_10) it only clears the "due" flag (field_20). Otherwise: field_14 =
 /// lateness, next due = now + period (field_0c) minus the lateness (or now when later than a
 /// whole period), field_08 = frames per second from the time since the last tick (field_1c),
 /// and the flag is set.
+///
+/// Mod: a frame that took longer than a period is made up for by the next ones, up to
+/// `MAX_LAG`. Sway, deer and everything else move a step a frame, so in the original they
+/// go slower wherever drawing takes longer.
 pub unsafe extern "thiscall" fn timer_tick(this: *mut u8) -> u32 {
     unsafe {
         let t: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
@@ -2935,7 +2965,13 @@ pub unsafe extern "thiscall" fn timer_tick(this: *mut u8) -> u32 {
         let late = now.wrapping_sub(due);
         wr(this, 0x14, late);
         let period: u32 = rd(this, 0x0c);
-        wr(this, 0x10, if late > period { now } else { period.wrapping_sub(late).wrapping_add(now) });
+        MOST_LATE.fetch_max(late, core::sync::atomic::Ordering::Relaxed);
+        if late > MAX_LAG {
+            GIVEN_UP.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        }
+        let next = if late > MAX_LAG { now } else { due.wrapping_add(period) };
+        wr(this, 0x10, next);
+        NEXT_STEP.store(next, core::sync::atomic::Ordering::Relaxed);
         wr(this, 0x1c, now);
         wr(this, 0x20, 1u32);
         let fps = if since == 0 { 0 } else { 1000 / since as i32 };
@@ -10376,6 +10412,15 @@ pub unsafe extern "thiscall" fn pick_deer_anim(this: *mut u8) {
 /// hunter moves (0x40adb0) and every animal in the list at +0x2c steps (0x403890).
 pub unsafe extern "thiscall" fn hunt_frame(this: *mut u8, run: u32) {
     unsafe {
+        if run == 0 {
+            STEPPED.store(true, core::sync::atomic::Ordering::Relaxed);
+            STEPS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            let hook = SIDES_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+            if hook != 0 && SIDES_STALE.load(core::sync::atomic::Ordering::Relaxed) {
+                let f: fn() = transmute(hook);
+                f();
+            }
+        }
         wr(this, 0xcc, rd::<u32>(this, 0xc8));
         let mut wind: i32 = rd(this, 0xb8);
         let time: unsafe extern "system" fn() -> u32 = transmute(orig::import(0x0045_3ab0));
@@ -11019,6 +11064,8 @@ pub unsafe extern "thiscall" fn copy_to_screens(this: *mut u8, src: *mut u8, whi
 /// +0x2fc over everything.
 pub unsafe extern "thiscall" fn redraw_view_rect(this: *mut u8, clip: *const i32) {
     unsafe {
+        VIEW_OWNER.store(this as usize, core::sync::atomic::Ordering::Relaxed);
+        SIDES_STALE.store(true, core::sync::atomic::Ordering::Relaxed);
         let view: *mut u8 = rd(this, 0x2f0);
         if view.is_null() || rd::<u32>(this, 0x2f8) == 0 {
             return;
@@ -11045,6 +11092,26 @@ pub unsafe extern "thiscall" fn redraw_view_rect(this: *mut u8, clip: *const i32
             orig::thiscall1(0x0041_a2c0, rd(this, 0x2f0), cut.as_mut_ptr() as u32);
             copy(area.as_mut_ptr(), cut.as_ptr());
         }
+        draw_scene_sprites(this, area);
+        orig::thiscall0(0x0041_a320, rd(this, 0x2f0));
+        let over: *const u8 = rd(this, 0x2fc);
+        if !over.is_null() {
+            let mut node: *const u8 = rd(over, 8);
+            while !node.is_null() {
+                let s: *mut u8 = rd(node, 8);
+                node = rd(node, 4);
+                let f: unsafe extern "thiscall" fn(*mut u8, *mut i32, u32, u32) -> u32 = transmute(vfn(s, 0x6c));
+                f(s, area.as_mut_ptr(), rd(this, 0x2ec), 1);
+            }
+        }
+    }
+}
+
+/// The sprites part of 0x0041d260: draws the list at +0x2f8 inside `area`, from the top
+/// down: the ones that move (+0xd4 above 1), and what stands before them where they are.
+unsafe fn draw_scene_sprites(this: *mut u8, mut area: [i32; 4]) {
+    unsafe {
+        let meet: unsafe extern "system" fn(*mut i32, *const i32, *const i32) -> i32 = transmute(orig::import(0x0045_3a70));
         let draw = |s: *mut u8, rc: *mut i32| -> u32 {
             let f: unsafe extern "thiscall" fn(*mut u8, *mut i32, u32, u32) -> u32 = transmute(vfn(s, 0x6c));
             f(s, rc, rd(this, 0x2ec), 1)
@@ -11087,16 +11154,75 @@ pub unsafe extern "thiscall" fn redraw_view_rect(this: *mut u8, clip: *const i32
                 }
             }
         }
-        orig::thiscall0(0x0041_a320, rd(this, 0x2f0));
-        let over: *const u8 = rd(this, 0x2fc);
-        if !over.is_null() {
-            let mut node: *const u8 = rd(over, 8);
-            while !node.is_null() {
-                let s: *mut u8 = rd(node, 8);
-                node = rd(node, 4);
-                draw(s, area.as_mut_ptr());
-            }
+    }
+}
+
+/// The drawing object that last redrew its view (the `this` of 0x41d260), and whether it
+/// did since the mod last drew what is beside the view.
+static VIEW_OWNER: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+pub static SIDES_STALE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// For the mod's widescreen hunts, called at the start of a step whose picture beside the
+/// view is out of date (something moved only there, so the game showed no new picture).
+pub static SIDES_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+/// The game's state: the app's field_18 (8 is a hunt, 10 the target range).
+pub fn app_state() -> u32 {
+    unsafe {
+        let app = *(0x0044_f6ecusize as *const *const u8);
+        if app.is_null() { 0 } else { rd(app, 0x18) }
+    }
+}
+
+/// The game's state, the size of the picture behind the view,
+/// whether it goes round sideways, and the view's rectangle. None before the first view.
+pub unsafe fn scene_view() -> Option<(u32, [i32; 2], bool, [i32; 4])> {
+    unsafe {
+        let this = VIEW_OWNER.load(core::sync::atomic::Ordering::Relaxed) as *const u8;
+        if this.is_null() {
+            return None;
         }
+        let v: *const u8 = rd(this, 0x2f0);
+        if v.is_null() {
+            return None;
+        }
+        let (img, rc): (*const u8, *const i32) = (rd(v, 4), rd(v, 0x0c));
+        if img.is_null() || rc.is_null() || rd::<u32>(v, 8) == 0 {
+            return None;
+        }
+        Some((app_state(), [rd(img, 0x14), rd(img, 0x18)], rd::<u32>(v, 0x5c) != 0, [*rc, *rc.add(1), *rc.add(2), *rc.add(3)]))
+    }
+}
+
+/// Draws what is just beside the view (scenery, trees and deer, not the gun) on the
+/// surface `dds`, which has the size of the screen: `w` pixels at its right edge for the
+/// left side, at its left edge for the right side. The game's own drawing does it, with
+/// the view moved over by its width.
+pub unsafe fn draw_side(dds: *mut u8, right: bool, w: i32) {
+    unsafe {
+        let this = VIEW_OWNER.load(core::sync::atomic::Ordering::Relaxed) as *mut u8;
+        let v: *mut u8 = rd(this, 0x2f0);
+        let target: *mut u8 = rd(v, 8);
+        let rc: *mut i32 = rd(v, 0x0c);
+        let view = [*rc, *rc.add(1), *rc.add(2), *rc.add(3)];
+        let (vw, size) = (view[2] - view[0], rd::<i32>(rd::<*const u8>(v, 4), 0x14));
+        let (screen, x): (u32, i32) = (rd(target, 8), rd(v, 0x14));
+        wr(target, 8, dds as u32);
+        // The background: only the part that shows.
+        let (from, l) = if right { (x + vw, view[0]) } else { (x - w, view[2] - w) };
+        *rc = l;
+        *rc.add(2) = l + w;
+        wr(v, 0x14, from.rem_euclid(size));
+        wr(v, 0x64, 0u32);
+        draw_view(v);
+        // The sprites, with the view as wide as ever.
+        *rc = view[0];
+        *rc.add(2) = view[2];
+        wr(v, 0x14, (if right { x + vw } else { x - vw }).rem_euclid(size));
+        draw_scene_sprites(this, [l, view[1], l + w, view[3]]);
+        wr(target, 8, screen);
+        wr(v, 0x14, x);
+        wr(v, 0x64, 0u32);
     }
 }
 
@@ -14017,6 +14143,21 @@ unsafe fn release_cursor() {
     }
 }
 
+/// How far a mouse move turns the view through the scope. The original rounded each move
+/// by itself, and moves to the left and up wrongly (-1 to 0, +1 to 1): nearly all of a slow
+/// move was lost at many frames a second. Here what is less than a pixel waits for the next.
+fn scope_move(dx: i32, dy: i32, zoom: f64) -> (i32, i32) {
+    static REST: std::sync::Mutex<[f64; 2]> = std::sync::Mutex::new([0.0; 2]);
+    let mut rest = REST.lock().unwrap();
+    let turn = |d: i32, r: &mut f64| {
+        let want = d as f64 / zoom + *r;
+        *r = want - want.round();
+        want.round() as i32
+    };
+    let [rx, ry] = &mut *rest;
+    (turn(dx, rx), turn(dy, ry))
+}
+
 /// Sets the trophy-room scope's zoom (field_18) and its edge factor (field_20), then
 /// refreshes it (0x416190).
 unsafe fn set_scope_zoom(z: *mut u8, zoom: f64, edge: f64) {
@@ -14172,14 +14313,9 @@ pub unsafe extern "thiscall" fn trophy_wndproc(this: *mut u8, msg: u32, w: u32, 
                     wr(g, 0x194, rd::<i32>(g, 0x194) + dy);
                     pos(0x140, 0xd2);
                 } else if up(scope()) {
-                    let z: *const u8 = rd(this, 0x68);
-                    let half = *(0x0044_1fc8usize as *const f64);
-                    let mx = ftol(dx as f64 / rd::<f64>(z, 0x18) - half);
+                    let (mx, my) = scope_move(dx, dy, rd::<f64>(rd(this, 0x68), 0x18));
                     let g = game();
                     wr(g, 0x190, rd::<i32>(g, 0x190) + mx);
-                    let z: *const u8 = rd(this, 0x68);
-                    let my = ftol(dy as f64 / rd::<f64>(z, 0x18) - half);
-                    let g = game();
                     wr(g, 0x194, rd::<i32>(g, 0x194) + my);
                     pos(0x140, 0xd2);
                 }
@@ -14669,14 +14805,9 @@ pub unsafe extern "thiscall" fn hunt_wndproc(this: *mut u8, msg: u32, w: u32, l:
                     wr(g, 0x194, rd::<i32>(g, 0x194) + dy);
                     pos(0x140, 0xd2);
                 } else if up(scope()) {
-                    let z: *const u8 = rd(this, 0x5c);
-                    let half = *(0x0044_1b00usize as *const f64);
-                    let mx = ftol(dx as f64 / rd::<f64>(z, 0x18) - half);
+                    let (mx, my) = scope_move(dx, dy, rd::<f64>(rd(this, 0x5c), 0x18));
                     let g = game();
                     wr(g, 0x190, rd::<i32>(g, 0x190) + mx);
-                    let z: *const u8 = rd(this, 0x5c);
-                    let my = ftol(dy as f64 / rd::<f64>(z, 0x18) - half);
-                    let g = game();
                     wr(g, 0x194, rd::<i32>(g, 0x194) + my);
                     pos(0x140, 0xd2);
                 }
