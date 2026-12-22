@@ -5219,6 +5219,16 @@ pub unsafe extern "thiscall" fn init_instance(this: *mut u8) -> u32 {
     1
 }
 
+/// For the mod's presenter: the game's screen (field_18; 4 is the main menu with the
+/// panels it opens) and whether such a panel is open (field_50). (0, false) before the
+/// game object exists.
+pub fn screen_state() -> (u32, bool) {
+    unsafe {
+        let g: *const u8 = rd(0x0044_f620 as *const u8, 0xc4);
+        if g.is_null() { (0, false) } else { (rd(g, 0x18), rd::<u32>(g, 0x50) != 0) }
+    }
+}
+
 /// 0x0040bfc0 (thiscall): kind (+0x28, 21..24) of the nearest such object (iterated with
 /// 0x40b970 / 0x40b990) within 250 of the hunter view field_9c; 25 when there is none.
 pub unsafe extern "thiscall" fn nearest_sign(this: *mut u8) -> i32 {
