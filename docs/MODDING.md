@@ -112,6 +112,26 @@ or shots will pass through visible parts.
 
 HD art may reach a little outside the old sprite's outline, but not far.
 
+### Deer in other coats (`DEER/coats/<coat>/hd/`)
+
+A pack can bring the deer in more than one coat. Each coat is a folder with the same
+pictures as `DEER/hd`, under the same names, with the deer in the same place:
+
+```
+DEER/
+  hd/STANDE01.png ...               the usual deer
+  coats/
+    coats.txt                       how often each coat is seen
+    piebald/hd/STANDE01.png ...
+    albino/hd/STANDE01.png ...
+```
+
+Every deer of a hunt gets a coat when it appears and keeps it. `coats.txt` has a line per
+coat, `name = number`; the numbers are shares of the total, `brown` is the usual deer, and
+0 switches a coat off. Shots hit by the usual deer's outline, so keep the shape.
+**Coat** in the F10 menu goes through the coats. `tools/meshy-deer-coats` has the scripts
+that made the coats from a 3D model.
+
 ## 5. Full-screen pictures (`pictures/<FILE>/<ID>.png`)
 
 - Same names as `orig/pictures`, any size. 4x (2560 x 1920 for a 640 x 480 screen) is

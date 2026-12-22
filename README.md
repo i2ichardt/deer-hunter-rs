@@ -17,6 +17,8 @@ in Rust.
 - **Deer debug menu (F10, in the hunt view)**: brings a deer into view and makes it walk or run
   N/NE/E/SE/S/SW/W/NW (as seen from you), stand, eat/scrape or drop, over and over, with a
   line at the top naming the art the game shows, to check each animation's direction.
+- **Deer in different coats**: an art pack can bring gray, red, piebald, black, white and
+  albino deer next to the usual brown ones, the rare ones seldom.
 - **In-game settings (F9)**: scroll speed, display mode, window size, art pack, NVIDIA RTX
   Video Super Resolution and the game's cheat codes.
 - **Hold your breath**: hold Shift while aiming and the sway shrinks to a quarter for up to
