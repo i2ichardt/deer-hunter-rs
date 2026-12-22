@@ -14264,13 +14264,48 @@ unsafe fn release_cursor() {
 fn scope_move(dx: i32, dy: i32, zoom: f64) -> (i32, i32) {
     static REST: std::sync::Mutex<[f64; 2]> = std::sync::Mutex::new([0.0; 2]);
     let mut rest = REST.lock().unwrap();
-    let turn = |d: i32, r: &mut f64| {
-        let want = d as f64 / zoom + *r;
-        *r = want - want.round();
-        want.round() as i32
-    };
     let [rx, ry] = &mut *rest;
-    (turn(dx, rx), turn(dy, ry))
+    (scope_turn(dx, zoom, rx), scope_turn(dy, zoom, ry))
+}
+
+/// One axis of `scope_move`; `rest` is what waits, never more than half a pixel. An exact
+/// half has to wait too. Putting the cursor back in the middle makes Windows send another
+/// move, of 0: with the half rounded up, that left minus a half, the next move turned one
+/// back, and the view jumped to and fro for as long as the mouse lay still.
+fn scope_turn(d: i32, zoom: f64, rest: &mut f64) -> i32 {
+    let want = d as f64 / zoom + *rest;
+    let turn = (want.abs() - 0.5).ceil().max(0.0).copysign(want);
+    *rest = want - turn;
+    turn as i32
+}
+
+#[cfg(test)]
+mod scope_turn_tests {
+    use super::scope_turn;
+
+    #[test]
+    fn a_still_mouse_does_not_turn_the_view() {
+        for zoom in [1.5, 2.0, 2.5, 3.0, 4.0] {
+            for d in -9..=9 {
+                let mut rest = 0.0;
+                scope_turn(d, zoom, &mut rest);
+                for _ in 0..50 {
+                    assert_eq!(scope_turn(0, zoom, &mut rest), 0, "moved {d} at zoom {zoom}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn slow_moves_add_up_the_same_both_ways() {
+        for zoom in [2.0, 3.0, 4.0] {
+            for step in [1, -1] {
+                let mut rest = 0.0;
+                let sum: i32 = (0..120).map(|_| scope_turn(step, zoom, &mut rest)).sum();
+                assert_eq!(sum, step * 120 / zoom as i32);
+            }
+        }
+    }
 }
 
 /// Sets the trophy-room scope's zoom (field_18) and its edge factor (field_20), then

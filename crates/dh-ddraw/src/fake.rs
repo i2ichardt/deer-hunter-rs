@@ -1214,7 +1214,15 @@ unsafe fn copy_rect_clipped_(
                     let i = (sy as usize * k + k / 2) * src.width as usize * k + sx as usize * k + k / 2;
                     b.get(i).copied().unwrap_or(0)
                 });
-                let solid = art != 0 && art != HD_CLEAR && art >> 24 >= 0x80;
+                let is_solid = |v: u32| v != 0 && v != HD_CLEAR && v >> 24 >= 0x80;
+                // The binoculars (several circles): a pixel their rim only touches is rim too.
+                // Trees and deer are drawn later, in whole pixels, and would lie over its
+                // smooth edge in steps. Not for a scope: its thin reticle would get wider.
+                let touched = |b: &[u32]| {
+                    let (x, y, w) = (sx as usize * k, sy as usize * k, src.width as usize * k);
+                    [(0, 0), (k - 1, 0), (0, k - 1), (k - 1, k - 1)].iter().any(|&(i, j)| b.get((y + j) * w + x + i).is_some_and(|&v| is_solid(v)))
+                };
+                let solid = is_solid(art) || (in_lens && aim.lenses.len() > 1 && src_hd.as_deref().is_some_and(touched));
                 // Solid art inside the circle (the reticle drawn on the glass) is a real
                 // pixel too, so sprites drawn later at present() (targets, deer) go behind it.
                 px = if in_lens && !solid {
