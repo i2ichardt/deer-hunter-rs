@@ -220,6 +220,9 @@ struct Surface {
     /// A scope with lens circles was just composed here, its art past the low-res outline
     /// as spill: the next keyed copy takes that along.
     lens: std::cell::Cell<bool>,
+    /// render_scope is copying a piece of the panorama here and says where it is from:
+    /// no search for it (scope_piece).
+    placed: bool,
 }
 
 /// A sprite the game drew from an art atlas: where it went, in this surface's pixels.
@@ -535,6 +538,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             ghosts: Vec::new(),
             tex_offsets: Vec::new(),
             lens: std::cell::Cell::new(false),
+            placed: false,
         }))
     }
 }
@@ -1566,6 +1570,66 @@ fn tex_match(s: &mut Surface, bb: (usize, usize, usize, usize)) {
     }
 }
 
+/// For render_scope (dh-game SCOPE_PIECE_HOOK): it copies a piece of the panorama (left,
+/// top, right, bottom there) into the corner of surface `dds`; called before and after.
+/// The place is known, so the piece gets its art from there. Searching for it by its pixels
+/// went wrong where the panorama's ends meet: the view is two pieces then, copied to the
+/// same corner in turn, and the second was taken for the first, or was too narrow to find.
+/// Part of the view showed the 8-bit picture until the binoculars had moved on.
+pub unsafe fn scope_piece(dds: *mut u8, piece: *const i32, start: bool) {
+    if dds.is_null() {
+        return;
+    }
+    let s = unsafe { &mut *(dds as *mut Surface) };
+    s.placed = start;
+    if start {
+        return;
+    }
+    let r = unsafe { core::slice::from_raw_parts(piece, 4) };
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    if s.atlas || r[0] < 0 || r[1] < 0 || w <= 0 || h <= 0 || w > s.width as i32 || h > s.height as i32 {
+        return;
+    }
+    if !place_piece(s, (r[0] as usize, r[1] as usize), (w as usize, h as usize)) && tex_match_target(s) {
+        tex_match(s, (0, 0, w as usize, h as usize));
+    }
+}
+
+/// Gives the piece of a registered picture at `at`, now in the corner of `s`, its art.
+/// False if no picture has these pixels there.
+fn place_piece(s: &mut Surface, at: (usize, usize), size: (usize, usize)) -> bool {
+    let (k, w, pitch) = (scale(), s.width as usize, s.pitch as usize);
+    let now = unsafe { std::slice::from_raw_parts(s.bits, pitch * s.height as usize) };
+    let srcs = TEX_SRCS.lock().unwrap();
+    let Some(t) = srcs.iter().find(|t| {
+        at.0 + size.0 <= t.w && at.1 + size.1 <= t.h && {
+            let eq: usize = (0..size.1).map(|y| {
+                let (a, b) = (&now[y * pitch..][..size.0], &t.px[(at.1 + y) * t.w + at.0..][..size.0]);
+                a.iter().zip(b).filter(|(p, q)| p == q).count()
+            }).sum();
+            eq * 10 >= size.0 * size.1 * 6
+        }
+    }) else { return false };
+    let _g = hd_lock();
+    let hd = s.hd.get_or_insert_with(|| vec![0u32; w * k * s.height as usize * k]);
+    for y in 0..size.1 {
+        for x in 0..size.0 {
+            let same = now[y * pitch + x] == t.px[(at.1 + y) * t.w + at.0 + x];
+            for j in 0..k {
+                let d = (y * k + j) * w * k + x * k;
+                let o = ((at.1 + y) * k + j) * t.w * k + (at.0 + x) * k;
+                if same {
+                    hd[d..d + k].copy_from_slice(&t.hd[o..o + k]);
+                } else {
+                    hd[d..d + k].fill(0);
+                }
+            }
+        }
+    }
+    s.live_asked = true; // has its art
+    true
+}
+
 /// Before the game draws into a surface's memory or DC: remember its pixels.
 fn hd_snapshot(s: &mut Surface) {
     if (s.hd.is_some() || !s.recs.is_empty() || tex_match_target(s)) && !s.hd_checked_atlas() {
@@ -1616,7 +1680,7 @@ fn hd_sync(s: &mut Surface) {
                     (x0, y0, x1, y1) = (x0.min(f), y0.min(y), x1.max(l + 1), y1.max(y + 1));
                 }
             }
-            if x0 < x1 {
+            if x0 < x1 && !s.placed {
                 tex_match(s, (x0, y0, x1, y1));
             }
         }
@@ -1647,7 +1711,7 @@ fn hd_sync(s: &mut Surface) {
         }
     }
     drop(g);
-    if target && x0 < x1 {
+    if target && !s.placed && x0 < x1 {
         tex_match(s, (x0, y0, x1, y1));
     }
 }
@@ -3068,8 +3132,10 @@ pub unsafe fn hide_control(child: HWND) {
             let st = windows_sys::Win32::UI::WindowsAndMessaging::GetClassLongA(child, -26);
             windows_sys::Win32::UI::WindowsAndMessaging::SetClassLongA(child, -26, (st & !0x80) as i32);
             // It may already have painted itself unscaled: draw the frame over that again.
-            MENU.lock().unwrap().push = true;
-            SCREEN.lock().unwrap().dirty = true;
+            if IsWindowVisible(child) != 0 {
+                MENU.lock().unwrap().push = true;
+                SCREEN.lock().unwrap().dirty = true;
+            }
         }
     }
 }
