@@ -192,6 +192,8 @@ struct Surface {
     hd_checked: bool,
     /// A sprite atlas with HD art: its HD layer is fixed.
     atlas: bool,
+    /// The button pictures its HD layer holds in place of the usual ones (buttons.rs).
+    faces: crate::buttons::Faces,
     /// The 8-bit pixels at Lock/GetDC time, to find what the game drew directly.
     snap: Option<Vec<u8>>,
     /// How many different pictures the game wrote into this surface directly. Surfaces it
@@ -533,6 +535,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             hd: None,
             hd_checked: false,
             atlas: false,
+            faces: Default::default(),
             snap: None,
             content_changes: 0,
             content_hash: 0,
@@ -1770,15 +1773,17 @@ unsafe fn ensure_atlas_hd(s: *mut Surface) {
     }
 }
 
-/// A mount in the trophy room: its coat goes into the atlas's HD layer first (coats.rs).
-unsafe fn dress_mount(s: *mut Surface, sr: (i32, i32, i32, i32)) {
+/// Pictures the atlas has no place for go into its HD layer just before they are drawn: a
+/// trophy mount in its coat (coats.rs), a button in its third state (buttons.rs).
+unsafe fn dress(s: *mut Surface, sr: (i32, i32, i32, i32)) {
     let s = unsafe { &mut *s };
     let k = scale();
     let (w, h) = (s.width as usize * k, s.height as usize * k);
     if !s.atlas {
         return;
     }
-    let Some((r, tile)) = crate::coats::mount_tile(s.width, s.height, ((sr.0 + sr.2) / 2).max(0) as u32, ((sr.1 + sr.3) / 2).max(0) as u32, k) else { return };
+    let (cx, cy) = (((sr.0 + sr.2) / 2).max(0) as u32, ((sr.1 + sr.3) / 2).max(0) as u32);
+    let Some((r, tile)) = crate::coats::mount_tile(s.width, s.height, cx, cy, k).or_else(|| crate::buttons::tile(&mut s.faces, s.width, s.height, cx, cy, k)) else { return };
     let _g = hd_lock();
     let Some(hd) = s.hd.as_mut() else { return };
     let (x, y, tw) = (r.0 as usize * k, r.1 as usize * k, r.2 as usize * k);
@@ -2182,7 +2187,7 @@ unsafe extern "system" fn s_blt(this: P, dr: *const RECT, src: P, sr: *const REC
                 None
             };
             let srect = clip_rect(sr, s.width, s.height);
-            dress_mount(src as *mut Surface, srect);
+            dress(src as *mut Surface, srect);
             let clip: &[(i32, i32, i32, i32)] = if d.clipper.is_null() { &[] } else { &(*d.clipper).rects };
             // DDBLT_DDFX with DDBLTFX.dwDDFX & DDBLTFX_MIRRORLEFTRIGHT.
             let mirror = flags & 0x800 != 0 && !fx.is_null() && *fx.add(1) & 2 != 0;
@@ -2214,7 +2219,7 @@ unsafe extern "system" fn s_blt_fast(this: P, x: u32, y: u32, src: P, sr: *const
         let d = surf(this);
         let s = surf(src);
         let srect = clip_rect(sr, s.width, s.height);
-        dress_mount(src as *mut Surface, srect);
+        dress(src as *mut Surface, srect);
         let (x, y) = (x as i32, y as i32);
         let drect = (x, y, x + srect.2 - srect.0, y + srect.3 - srect.1);
         let key = if trans & DDBLTFAST_SRCCOLORKEY != 0 { s.src_key } else { None };
@@ -2429,8 +2434,24 @@ unsafe extern "system" fn s_lock(this: P, r: *const RECT, d: *mut SurfaceDesc, _
     }
     DD_OK
 }
-unsafe extern "system" fn s_release_dc(this: P, _dc: HDC) -> i32 {
+/// The trophy room's text goes into the HD layer of the surface the game writes it on.
+fn trophy_text(s: &mut Surface, dc: HDC) {
+    let k = scale();
+    let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
+    let q = palette_rgbquads(effective_palette(s));
+    let px = unsafe { std::slice::from_raw_parts(s.bits, pitch * h) };
+    let _g = hd_lock();
+    let hd = s.hd.get_or_insert_with(|| vec![0; w * k * h * k]);
+    crate::trophy_text::draw(dc as usize as u32, hd, w, h, k, |x, y| {
+        let c = q[px[y * pitch + x] as usize];
+        (c.rgbRed as u32) << 16 | (c.rgbGreen as u32) << 8 | c.rgbBlue as u32
+    });
+}
+unsafe extern "system" fn s_release_dc(this: P, dc: HDC) -> i32 {
     hd_sync(surf(this));
+    if crate::trophy_text::waiting(dc as usize as u32) {
+        trophy_text(surf(this), dc);
+    }
     texture_check(this as *mut Surface);
     if is_front(this) {
         damage((0, 0, surf(this).width as i32, surf(this).height as i32));
