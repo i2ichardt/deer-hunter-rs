@@ -186,6 +186,8 @@ a full circle, and **Check my pack** finds common mistakes. It needs Chrome or E
    click **Code**, then **Download ZIP**, and unzip it.
 3. Open the `tools` folder and double-click `modding-guide.html` or `pack-maker.html`.
    Later releases put both in your *Deer Hunter HD* folder.
+4. In the Pack Maker, choose your *Deer Hunter HD* folder. Browsers hide `.dll` files from web
+   pages, so the first time it also asks you to select the game's files there.
 
 With release 1.2.1, a pack that has new trees but no new hunt view shows some extra small
 trees inside the binoculars. That is fixed in the code here and will be in the next release.

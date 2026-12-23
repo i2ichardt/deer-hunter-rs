@@ -96,6 +96,10 @@ try {
     Copy-Item "$files\hitmask-editor.html", "$files\pack-maker.html", "$files\modding-guide.html" $Dest -Force -ErrorAction SilentlyContinue
     if (Test-Path "$files\guide-images") { Copy-Item "$files\guide-images" $Dest -Recurse -Force }
     Copy-Item "$files\mods" $Dest -Recurse -Force
+    # Browsers hide .dll files from web pages; the Pack Maker reads these copies instead.
+    $copies = Join-Path $Dest "mods\pack-maker-files"
+    New-Item -ItemType Directory -Force $copies | Out-Null
+    foreach ($n in "CTRLS", "DEER", "MAP1", "MAP2", "MAP3", "MAP4") { Copy-Item -LiteralPath (Join-Path $Dest "$n.DLL") (Join-Path $copies "$n.bin") -Force }
     $ini = Join-Path $Dest "mods\settings.ini"
     # The pack that comes in the zip.
     $pack = (Get-ChildItem -LiteralPath "$files\mods\packs" -Directory | Select-Object -First 1).Name

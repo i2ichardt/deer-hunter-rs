@@ -54,7 +54,7 @@
   #status { position:fixed; right:12px; bottom:10px; background:#000d; padding:7px 12px; border-radius:8px; max-width:560px; font-size:14px; z-index:9; } #status:empty { display:none; }
   #check { flex-direction:column; padding:18px; gap:10px; } #check h2 { margin:0; }
   .find { background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:10px 14px; max-width:900px; } .find.err { border-left-color:var(--bad); } .find.info { border-left-color:#7d9bb5; }
-  .find b { display:block; } .find code, .dim code, aside code { background:#0005; padding:1px 5px; border-radius:4px; overflow-wrap:anywhere; }
+  .find b { display:block; } .find li b, .find p b { display:inline; } .find .dim { margin:10px 0 0; text-align:left; max-width:none; } .find code, .dim code, aside code { background:#0005; padding:1px 5px; border-radius:4px; overflow-wrap:anywhere; }
   progress { width:min(500px, 100%); accent-color:var(--accent); }
   @media (max-width:820px) { #work { flex-direction:column; } aside { width:100%; border-right:0; border-bottom:1px solid var(--line); overflow:visible; } main { overflow:visible; min-height:60vh; } }
 </style>
@@ -82,6 +82,19 @@
     <a class="card" href="modding-guide.html"><b>Read the guide</b><span>How the i2ichardt Pack was made, step by step, with the prompts.</span></a>
   </div>
   <div class="dim" id="homeNote">First choose your Deer Hunter HD folder (button at the top): the one with DEERHUNT.EXE in it. Works in Chrome and Edge. Nothing is uploaded; everything stays on this computer.</div>
+  <div id="needFiles" class="find" style="display:none">
+    <b>One more step: show me the game's picture files</b>
+    <p>That is the right folder. But Chrome and Edge hide <code>.dll</code> files from web pages, and the game keeps its pictures in them. You only do this once.</p>
+    <ol>
+      <li>Click the button below and go to the same <b>Deer Hunter HD</b> folder.</li>
+      <li>Click any file in the list, then press <b>Ctrl+A</b> to select them all.</li>
+      <li>Click <b>Open</b>.</li>
+    </ol>
+    <button class="go" id="giveFiles">Choose the game's files</button>
+    <input type="file" id="gameFiles" accept=".dll" multiple hidden>
+    <p id="needNote" class="bad" role="alert"></p>
+    <p class="dim">The page only reads them. It keeps copies in <code>mods\pack-maker-files</code> in your game folder, and nothing leaves this computer.</p>
+  </div>
 </section>
 
 <section class="screen" id="list"></section>
@@ -129,9 +142,26 @@ $('reopen').onclick = async () => { try { if (await saved.requestPermission({ mo
 $('pick').onclick = pickRoot;
 async function pickRoot() { let d; try { d = await showDirectoryPicker({ mode: 'readwrite', id: 'dh-folder', startIn: saved || 'desktop' }); } catch { return false; } return openRoot(d); }
 
-async function openRoot(d) {
-  status('Reading the game\'s own pictures…', true);
-  try { GAME = await readGame(d); } catch (e) { status(''); alert('That folder doesn\'t look right: ' + e.message + '\n\nPick the folder that has DEERHUNT.EXE in it. The easy installer puts it at C:\\Users\\<your name>\\Deer Hunter HD.'); return false; }
+// Browsers hide .dll files from web pages, so the page reads copies of them called .bin. The
+// installer makes those; without them the player picks the files once (needFiles).
+const DLLS = ['CTRLS', 'DEER', 'MAP1', 'MAP2', 'MAP3', 'MAP4'], COPIES = ['mods', 'pack-maker-files'];
+let waiting = null; // the folder that still needs its files
+$('giveFiles').onclick = () => { $('gameFiles').value = ''; $('gameFiles').click(); };
+$('gameFiles').onchange = async () => {
+  const got = {}; for (const f of $('gameFiles').files) { const n = f.name.replace(/\.dll$/i, '').toUpperCase(); if (DLLS.includes(n)) got[n] = f; }
+  const lack = DLLS.filter(n => !got[n]); if (!waiting) return;
+  if (lack.length) { $('needNote').textContent = 'Still missing: ' + lack.map(n => n + '.DLL').join(', ') + '. Select all the files at once with Ctrl+A.'; return; }
+  await openRoot(waiting, got);
+};
+
+async function openRoot(d, picked) {
+  status('Reading the game\'s own pictures…', true); $('needNote').textContent = '';
+  try {
+    GAME = await readGame(d, picked);
+    if (!GAME) { waiting = d; status(''); show('home'); $('needFiles').style.display = ''; $('needFiles').scrollIntoView({ block: 'nearest' }); $('giveFiles').focus(); return false; }
+    if (picked) { const to = await dirAt(COPIES, true, d); if (to) for (const n of DLLS) { const w = await (await to.getFileHandle(n + '.bin', { create: true })).createWritable(); await w.write(picked[n]); await w.close(); } }
+    waiting = null; $('needFiles').style.display = 'none';
+  } catch (e) { status(''); alert('That folder doesn\'t look right: ' + e.message + '\n\nPick the folder that has DEERHUNT.EXE in it. The easy installer puts it at C:\\Users\\<your name>\\Deer Hunter HD.'); return false; }
   root = d; saved = d; remember(d);
   await dirAt(['mods', 'packs'], true); await listPacks();
   $('folderInfo').textContent = 'Folder: ' + d.name; $('pick').textContent = 'Change folder'; $('reopen').style.display = 'none'; $('newPack').style.display = '';
@@ -186,12 +216,13 @@ function readBitmap(dll, r) {
   const at = hs + used * 4, stride = (w + 3) & ~3;
   return { kind: 'picture', dll, name: String(r.id), w, h, pal, get idx() { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) { const s = at + (hh > 0 ? h - 1 - y : y) * stride; o.set(d.subarray(s, s + w), y * w); } return o; } };
 }
-async function readGame(d) {
+async function readGame(d, picked) { // null: the .dll files are not to be seen
   const g = { sprites: [], pictures: [] };
   if (!await fileNoCase(d, 'DEERHUNT.EXE')) throw new Error('there is no DEERHUNT.EXE in it.');
+  const copies = await dirAt(COPIES, false, d);
   for (const f of ['CTRLS.DLL', 'DEER.DLL', 'MAP1.DLL', 'MAP2.DLL', 'MAP3.DLL', 'MAP4.DLL', 'DEERHUNT.EXE']) {
-    const file = await fileNoCase(d, f); if (!file) throw new Error(f + ' is missing.');
-    const buf = await file.arrayBuffer(), stem = f.split('.')[0];
+    const stem = f.split('.')[0], file = picked?.[stem] || await fileNoCase(d, f) || copies && await fileIn(copies, stem + '.bin'); if (!file) return null;
+    const buf = await file.arrayBuffer();
     if (stem !== 'DEERHUNT') for (const r of resources(buf, 'SPRITEMAP').slice(0, 1)) g.sprites.push(...readSprites(stem, r.data));
     for (const r of resources(buf, 2)) { const p = readBitmap(stem, r); if (p) g.pictures.push(p); }
   }
