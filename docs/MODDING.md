@@ -5,6 +5,10 @@ trees), full-screen pictures (menus, hunt panoramas, map ground) and the backgro
 game builds itself. You can paint the art by hand, upscale the original with Real-ESRGAN,
 or have Grok Imagine draw new art. Packs are picked in the F9 menu.
 
+**New to this?** Open `tools/modding-guide.html` in Chrome or Edge: a step-by-step guide with
+photos and prompts. `tools/pack-maker.html` does the cutting out, fitting and saving for you,
+and needs only an installed game. This page is the reference, for making packs by hand.
+
 Before you start, run `tools\setup.ps1` once (see the [README](../README.md)). It exports
 the original art that you work from:
 
@@ -90,6 +94,7 @@ Then press F9, set **Art pack** to your pack, and choose **Restart the game to a
   there. Leave those areas fully transparent in your art.
   For smooth edges also give the sprite an aim file with `lens=X,Y,R` circles that cover
   the opening and reach a little under its rim (`tools/binoculars` has an example).
+  The Pack Maker writes it for the binoculars.
 - The game keeps the resized art in `mods/cache/<pack>` so screens open at once the
   next time. Changing a picture (or its aim file) makes it redo that part by itself;
   deleting the cache folder is always safe.

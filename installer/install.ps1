@@ -93,7 +93,8 @@ try {
     Get-ChildItem -LiteralPath $Dest -Recurse -File | ForEach-Object { $_.IsReadOnly = $false }
     Copy-Item "$files\ddraw.dll" $Dest -Force
     if (Test-Path "$files\help") { Copy-Item "$files\help" $Dest -Recurse -Force }
-    Copy-Item "$files\hitmask-editor.html" $Dest -Force -ErrorAction SilentlyContinue
+    Copy-Item "$files\hitmask-editor.html", "$files\pack-maker.html", "$files\modding-guide.html" $Dest -Force -ErrorAction SilentlyContinue
+    if (Test-Path "$files\guide-images") { Copy-Item "$files\guide-images" $Dest -Recurse -Force }
     Copy-Item "$files\mods" $Dest -Recurse -Force
     $ini = Join-Path $Dest "mods\settings.ini"
     # The pack that comes in the zip.

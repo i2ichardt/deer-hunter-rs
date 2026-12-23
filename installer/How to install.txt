@@ -36,6 +36,14 @@ Shift (hold)     Hold your breath to steady your aim (up to 5 seconds)
 Ctrl+Shift+F12   Closes the game at any time
 
 
+MAKE YOUR OWN ART
+-----------------
+
+Open the "Deer Hunter HD" folder in your user folder and double-click
+"modding-guide.html". It shows step by step how the art was made, with the
+prompts, and how to make your own with "pack-maker.html".
+
+
 UNINSTALL
 ---------
 

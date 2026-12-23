@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deer Hunter HD: Make your own art</title>
+<style>
+  :root { color-scheme: dark; --bg:#1b1d1f; --panel:#26292c; --line:#3a3e42; --text:#e6e6e6; --dim:#a3a9af; --accent:#d9a441; --ok:#6cc070; --bad:#ef7f6c; }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; scroll-padding-top:16px; }
+  @media (prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
+  body { margin:0; font:17px/1.6 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  a { color:var(--accent); } :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .wrap { display:grid; grid-template-columns:250px minmax(0, 780px); gap:44px; max-width:1120px; margin:0 auto; padding:0 22px; }
+  nav { position:sticky; top:0; align-self:start; max-height:100vh; overflow:auto; padding:26px 0; font-size:15px; }
+  nav b { display:block; margin-bottom:8px; } nav a { display:block; color:var(--dim); text-decoration:none; padding:5px 10px; border-left:2px solid var(--line); } nav a:hover, nav a.on { color:var(--text); border-color:var(--accent); }
+  nav .tool { border:1px solid var(--line); border-radius:8px; margin-top:8px; color:var(--text); background:var(--panel); } nav .tool:hover { border-color:var(--accent); }
+  main { padding:34px 0 90px; min-width:0; }
+  h1 { font-size:36px; line-height:1.15; margin:0 0 12px; text-wrap:balance; } h2 { font-size:27px; line-height:1.25; margin:64px 0 10px; padding-top:22px; border-top:1px solid var(--line); text-wrap:balance; } h3 { font-size:19px; margin:32px 0 6px; }
+  p { margin:10px 0; } li { margin:6px 0; } ul, ol { padding-left:24px; } .lead { font-size:19px; color:#cfd3d6; }
+  figure { margin:20px 0; } figure img { width:100%; height:auto; display:block; border-radius:10px; border:1px solid var(--line); background:var(--panel); } figure.small { max-width:430px; } figcaption { color:var(--dim); font-size:14.5px; margin-top:6px; }
+  .steps { list-style:none; padding:0; counter-reset:s; } .steps > li { counter-increment:s; position:relative; padding:2px 0 14px 48px; margin:0; } .steps > li::before { content:counter(s); position:absolute; left:0; top:0; width:32px; height:32px; border-radius:50%; background:#3d3727; border:1px solid var(--accent); display:grid; place-items:center; font-weight:700; font-size:15px; }
+  .p { background:#121314; border:1px solid var(--line); border-radius:10px; margin:14px 0; } .p div { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 8px 8px 14px; border-bottom:1px solid var(--line); font-size:14.5px; color:var(--dim); } .p pre { margin:0; padding:12px 14px; white-space:pre-wrap; overflow-wrap:anywhere; font:14.5px/1.55 ui-monospace, Consolas, monospace; max-height:330px; overflow:auto; }
+  .p mark { background:#d9a44133; color:#ffd98f; border-radius:3px; padding:0 2px; }
+  button, a.btn { font:inherit; font-size:15px; background:#33373b; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 12px; cursor:pointer; text-decoration:none; display:inline-block; } button:hover, a.btn:hover { border-color:var(--accent); } a.btn.go { background:#3d3727; border-color:var(--accent); padding:11px 18px; font-size:17px; } .p button { white-space:nowrap; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 18px; margin:18px 0; } .box > :first-child { margin-top:0; } .box > :last-child { margin-bottom:0; } .box.warn { border-color:#8a5a3a; } .box.tip { border-color:#4f6f50; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin:18px 0; } .cards > * { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; color:var(--text); text-decoration:none; font-size:15.5px; line-height:1.5; } .cards b { display:block; font-size:17px; } a.card:hover { border-color:var(--accent); } .cards span { color:var(--dim); }
+  .scroll { overflow-x:auto; } table { border-collapse:collapse; width:100%; font-size:15.5px; margin:14px 0; } th, td { text-align:left; vertical-align:top; padding:9px 10px; border-bottom:1px solid var(--line); } th { color:var(--dim); font-weight:600; }
+  code { background:#0006; padding:1px 6px; border-radius:4px; font-size:.9em; overflow-wrap:anywhere; } kbd { background:#33373b; border:1px solid var(--line); border-bottom-width:3px; border-radius:5px; padding:0 7px; font:inherit; font-size:.9em; }
+  details { border:1px solid var(--line); border-radius:10px; padding:10px 16px; margin:14px 0; } summary { cursor:pointer; font-weight:600; }
+  .level { display:inline-block; font-size:13.5px; border-radius:20px; padding:1px 12px; background:#1d3a20; color:#aef0b2; } .level.mid { background:#3d3727; color:#ffd98f; } .level.hard { background:#472a25; color:#ffb9ab; }
+  @media (max-width:880px) { .wrap { display:block; } nav { position:static; max-height:none; padding:18px 0 0; } nav > div { columns:2; } nav a { break-inside:avoid; } h1 { font-size:30px; } h2 { font-size:24px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav aria-label="Contents">
+  <b>Contents</b>
+  <div>
+  <a href="#start">What you need</a>
+  <a href="#first">Your first picture</a>
+  <a href="#prompts">How to write a prompt</a>
+  <a href="#ai">Which AI, and what it costs</a>
+  <a href="#trees">Trees, bushes and rocks</a>
+  <a href="#views">Hunt views</a>
+  <a href="#binoculars">Binoculars</a>
+  <a href="#weapons">Rifle, bow and shotgun</a>
+  <a href="#deer">Deer</a>
+  <a href="#mounts">Trophy mounts</a>
+  <a href="#buttons">Buttons and screens</a>
+  <a href="#ground">Map ground</a>
+  <a href="#play">Play, check and share</a>
+  <a href="#problems">When something looks wrong</a>
+  <a href="#files">Where the files go</a>
+  </div>
+  <a class="tool" href="pack-maker.html">Open the Pack Maker</a>
+  <a class="tool" href="hitmask-editor.html">Open sights and hit areas</a>
+</nav>
+
+<main>
+<h1>Make your own art for Deer Hunter HD</h1>
+<p class="lead">This is how the i2ichardt Pack was made: the prompts, the photos, the tools and the mistakes. You don't need to draw or write code to follow along.</p>
+<figure><img src="guide-images/before-after-menu.jpg" width="1200" height="447" alt="The 1997 main menu beside the same menu with new art"><figcaption>The 1997 game on the left, the same screen with an art pack on the right.</figcaption></figure>
+
+<div class="cards">
+  <a class="card" href="#first"><b>I'm new</b><span>Make one tree and see it in the game. About 15 minutes.</span></a>
+  <a class="card" href="#trees"><b>I want a prompt</b><span>Every section has the prompts we used, with a Copy button.</span></a>
+  <a class="card" href="#problems"><b>Something looks wrong</b><span>Pink edges, floating trees, old art showing. Find it in the list.</span></a>
+</div>
+
+<h2 id="start">What you need</h2>
+<ul>
+  <li><b>Deer Hunter HD, installed.</b> You need your own copy of the 1997 game for that.</li>
+  <li><b>Chrome or Edge.</b> The helper pages can't open folders in Firefox or Safari.</li>
+  <li><b>An AI that draws pictures</b>, such as Gemini or Grok. A free account is enough to try it.</li>
+</ul>
+<p>Three helper pages sit in your Deer Hunter HD folder, next to the game. Double-click one to open it. They work on your own computer and upload nothing.</p>
+<div class="cards">
+  <a class="card" href="pack-maker.html"><b>Pack Maker</b><span>Gives you the prompt and the guide picture, cuts out what the AI drew, fits it and saves it. It also checks a whole pack.</span></a>
+  <a class="card" href="hitmask-editor.html"><b>Sights and hit areas</b><span>Where each weapon aims, and where a deer can be hit.</span></a>
+  <div><b>This guide</b><span>You are reading it.</span></div>
+</div>
+
+<h2 id="first">Your first picture</h2>
+<p>A snowy pine for the Indiana hunt. Trees are the easiest thing to start with.</p>
+<ol class="steps">
+  <li><b>Open the <a href="pack-maker.html">Pack Maker</a></b> and click <b>Choose your Deer Hunter HD folder</b>. It is normally <code>C:\Users\your name\Deer Hunter HD</code>. When the browser asks if the page may change files there, say yes.</li>
+  <li><b>Click New pack…</b> and give it a name, such as <i>My Pack</i>.</li>
+  <li><b>Click Make a picture</b>, then <b>Indiana</b>, then <b>Tree 2</b>.</li>
+  <li><b>Click Save the guide picture</b>, then <b>Copy the prompt</b>. The guide picture shows the AI what kind of tree it is and how it sits in the frame.</li>
+  <li><b>Open the AI.</b> Attach the guide picture, paste the prompt and send it.</li>
+  <li><b>Save the picture it draws.</b> If you don't like it, ask again. The same prompt gives a new tree every time.</li>
+  <li><b>Go back to the Pack Maker, click Next, and drop the picture in.</b> The pink disappears, and the tree lands where the old one stood.</li>
+  <li><b>Click Save to my pack.</b></li>
+  <li><b>Start the game and press <kbd>F9</kbd>.</b> Set <b>Art pack</b> to your pack, then choose <b>Restart the game to apply</b>.</li>
+</ol>
+<figure><img src="guide-images/settings-f9.jpg" width="1000" height="750" loading="lazy" alt="The F9 settings menu in the game"><figcaption>The F9 menu. Click a row to change it.</figcaption></figure>
+<figure><img src="guide-images/pack-maker-fit.jpg" width="1100" height="675" loading="lazy" alt="The Pack Maker with an autumn oak cut out on a dry grass colour"><figcaption>The Pack Maker after dropping in a tree. The buttons at the bottom left show it on snow, dry grass, green or black, so you can check the edges.</figcaption></figure>
+<div class="box tip"><p>You can stop here and just repeat this for everything you want to change. Anything you don't make keeps its original art.</p></div>
+
+<h2 id="prompts">How to write a prompt</h2>
+<p>A prompt is the text you give the AI. Ours all say the same five things:</p>
+<ol>
+  <li><b>What it is</b>, with details. "A tall bare leafless white oak in winter" works better than "a tree".</li>
+  <li><b>Where it is</b>: the place, season, weather and light. This makes the trees match the scenery.</li>
+  <li><b>What the guide picture is for.</b> Say "only a rough guide". Otherwise the AI copies the old blur too.</li>
+  <li><b>That all of it must be visible.</b> "Whole tree visible, centred, nothing cropped."</li>
+  <li><b>One flat background colour</b>, so it can be cut out.</li>
+</ol>
+<div class="p" data-t="Blank prompt: fill in the yellow parts"><pre>Draw <mark>[what it is, with details]</mark>, as a photorealistic photograph taken in <mark>[place, season and light]</mark>, with matching light, colour and haze. Image 1 is only a rough guide to the kind of object and its framing; do not copy its shape or texture. The whole object is visible and centred, nothing cropped. Background: perfectly flat solid magenta (#FF00FF), also in every gap between the branches, no sky, no shadow on the background, no other objects.</pre></div>
+<figure><img src="guide-images/raw-ai-pictures.jpg" width="1100" height="297" loading="lazy" alt="Four AI pictures of trees and a stump on bright pink"><figcaption>What the AI gave us. The bright pink is meant to be there: it gets cut away.</figcaption></figure>
+<div class="box"><p><b>Pink or green?</b> Pink (magenta) works for most things. Use green, <code>#00FF00</code>, for anything red, orange or purple, because the cut-out can't tell red leaves from pink. Our autumn trees got pink edges that way.</p></div>
+<h3>When the AI doesn't listen</h3>
+<ul>
+  <li>Change one thing at a time, and tell it what to keep: "Same picture, but make the background flat magenta."</li>
+  <li>Say what you want to see. "Smooth plain rubber eyecups" works better than "not spiky".</li>
+  <li>Ask for four and pick the best. That was quicker than repairing a bad one.</li>
+  <li>If it keeps copying the old picture, leave the guide picture out and use only words.</li>
+</ul>
+
+<h2 id="ai">Which AI, and what it costs</h2>
+<p>We used Google's Nano Banana 3 for most of the art and Grok Imagine for many buttons. Any AI that accepts a picture along with your text will do.</p>
+<div class="scroll"><table>
+  <tr><th>Tool</th><th>Good for</th><th>Cost</th></tr>
+  <tr><td><a href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a></td><td>The easiest place to start. Attach, paste, save.</td><td>Has a free daily amount. <a href="https://support.google.com/gemini/answer/16275805" target="_blank" rel="noopener">See today's limits</a>.</td></tr>
+  <tr><td><a href="https://aistudio.google.com/prompts/new_chat?model=gemini-nano-banana-3" target="_blank" rel="noopener">Google AI Studio</a></td><td>Lets you choose the shape and size, up to 8K. Best for hunt views.</td><td>Through a paid key, about 3 cents (1K), 5 cents (2K), 11 cents (4K) or 34 cents (8K) a picture.</td></tr>
+  <tr><td><a href="https://grok.com/imagine" target="_blank" rel="noopener">Grok Imagine</a></td><td>Repainting buttons and screens without moving things.</td><td>We paid 4 to 7 cents a picture through a paid key.</td></tr>
+  <tr><td><a href="https://www.meshy.ai" target="_blank" rel="noopener">Meshy</a></td><td>Turning a picture into a 3D model: deer and weapons.</td><td>100 free credits a month. A model with colours takes about 30.</td></tr>
+  <tr><td><a href="https://www.blender.org/download/" target="_blank" rel="noopener">Blender</a></td><td>Taking pictures of a 3D model.</td><td>Free.</td></tr>
+</table></div>
+<p>Prices were checked in December 2026. Look at the site before you pay for anything.</p>
+<div class="box warn"><p><b>If you use a paid key,</b> treat it like a password. Never put it in a file that you share.</p></div>
+
+<h2 id="trees">Trees, bushes and rocks</h2>
+<p><span class="level">Easy</span></p>
+<p>Each hunt has five trees, three bushes, two rocks, a stump and a close-up of tree trunks. We asked for each one on its own.</p>
+<figure><img src="guide-images/props-cut-out.jpg" width="1100" height="688" loading="lazy" alt="Twelve cut-out winter trees, bushes, rocks and a stump on green"><figcaption>The Indiana set after cutting out.</figcaption></figure>
+<div class="p" data-t="Snowy pine, Indiana"><pre>Draw a young eastern white pine heavily laden with fresh snow, as a photorealistic photograph taken in a snow-covered Indiana farm field in mid-winter, overcast sky, soft flat grey light, with matching light, colour and haze. Show it from the ground up, its base at the bottom, sitting in a little snow; no wide patch of ground and no shadow under it. Image 1 is only a rough guide to the kind of object and its framing; do not copy its shape or texture. The whole object is visible and centred, nothing cropped. Background: perfectly flat solid magenta (#FF00FF), no sky, no shadow on the background, no other objects.</pre></div>
+<div class="p" data-t="Spruce, Colorado"><pre>Draw a tall mature Engelmann spruce, narrow spire crown, drooping dark green branches with small gaps between them, a short bare trunk at the bottom, as a photorealistic photograph taken in a subalpine meadow in the Colorado Rocky Mountains, summer morning, with natural muted colours. Show the whole plant from the ground up, centred, nothing cropped, a natural irregular outline; a few tall grass blades in front of the base, but no patch of ground, no soil disc and no shadow under it. Background: perfectly flat solid magenta (#FF00FF), also in every gap between the branches, no sky, no other objects.</pre></div>
+<p>We gave the AI the finished hunt view as a second picture and added "matching image 2 exactly in light, colour grading and haze, so it looks like part of that same photo". So make the hunt view first if you want a whole matching set.</p>
+<details><summary>The words we used for every tree, bush and rock</summary>
+<p>Put one of these in the first line of the prompt. The Pack Maker fills them in for you.</p>
+<div class="scroll"><table>
+<tr><th></th><th>Indiana, winter</th><th>Colorado, summer</th><th>Arkansas, autumn (use green)</th></tr>
+<tr><td>Tree 1</td><td>a tall bare leafless white oak in winter with a broad crown of fine twigs, a dusting of snow on the branches</td><td>a tall mature Engelmann spruce, narrow spire crown, drooping dark green branches</td><td>a tall slender shagbark hickory in fall colour, golden-yellow leaves, long bare lower trunk</td></tr>
+<tr><td>Tree 2</td><td>a young eastern white pine heavily laden with fresh snow</td><td>a broad Colorado blue spruce, dense, blue-green needles, branches down to the ground</td><td>a big spreading white oak with a broad crown of rusty orange and golden autumn leaves, two main trunks</td></tr>
+<tr><td>Tree 3</td><td>a cluster of three tall eastern red cedars / white pines close together, dark green needles with snow on the boughs</td><td>a young subalpine fir, neat narrow cone, branches down to the ground</td><td>a tall narrow sweetgum tree, leaves turning from green to yellow and red</td></tr>
+<tr><td>Tree 4</td><td>a small young pine sapling with clumps of snow on its sparse branches</td><td>a big old Douglas fir, irregular dark green crown with visible layered boughs</td><td>a young sugar maple with a rounded crown of bright golden-orange leaves</td></tr>
+<tr><td>Tree 5</td><td>a big spruce completely covered in thick heavy snow</td><td>a very tall narrow subalpine fir, thin spire shape, dark green</td><td>a tall thin tulip poplar with a high golden-yellow crown and a long straight pale trunk</td></tr>
+<tr><td>Bush 1</td><td>a small bare winter shrub of thin red-brown twigs</td><td>a rounded mountain willow shrub with narrow grey-green leaves</td><td>a low spreading sumac and blackberry thicket, green turning red</td></tr>
+<tr><td>Bush 2</td><td>a wide low thicket of bare red-osier dogwood and dry brown stems in winter</td><td>a low wide shrubby cinquefoil bush with small yellow flowers beside a little sagebrush</td><td>a round shrub of bright orange and red autumn leaves (sassafras)</td></tr>
+<tr><td>Bush 3</td><td>a clump of tall dry winter cattails and reed grass, tan and brown</td><td>a wide low thicket of mountain willow and bog birch, green leaves</td><td>a wide shrub of orange and scarlet autumn leaves (sumac)</td></tr>
+<tr><td>Rock 1</td><td>a rounded grey granite glacial boulder with a cap of snow on top</td><td>a grey granite boulder with patches of lichen, sitting in meadow grass</td><td>a large tan sandstone boulder with moss, sitting in dry grass</td></tr>
+<tr><td>Rock 2</td><td>a smaller grey fieldstone boulder with a little snow on top</td><td>a smaller weathered granite boulder with lichen, sitting in meadow grass</td><td>a squarish weathered sandstone boulder with lichen, sitting in dry grass</td></tr>
+<tr><td>Stump</td><td>an old weathered broken tree stump with gnarled roots</td><td>an old grey weathered conifer stump with a splintered top and roots</td><td>an old grey weathered tree stump with splintered top and roots</td></tr>
+</table></div></details>
+
+<h2 id="views">Hunt views</h2>
+<p><span class="level mid">Medium</span></p>
+<p>The hunt view is one very wide picture that wraps all the way round you. Two things matter: the <b>ends must meet</b>, and the <b>ground must start at the same height</b> as in the old picture. The Pack Maker does both. Click <b>Make a hunt view</b> and follow it.</p>
+<h3>1. Draw the first wide picture</h3>
+<p>Choose the shape 21:9 and the biggest size. Leave trees and rocks out of the field, because the game puts its own there.</p>
+<div class="p" data-t="Hunt view, Arkansas (attach the guide picture)"><pre>Image 1 is the layout of an old game's 360-degree hunting panorama. Repaint it as one photorealistic wide landscape photograph of <mark>a dry autumn grass field in the Arkansas Ozark mountains on a clear mid-autumn afternoon. At the horizon a dense edge of hardwood forest in full fall colour (golden hickory, orange and red maples, rusty oaks), with low hazy blue Ozark ridges just visible behind it. Below the horizon only open field of tan and golden-brown broom sedge and dry grass with a few darker patches, getting larger and more detailed toward the bottom edge</mark>. Keep the layout exactly: the horizon (where the distant trees meet the ground) at exactly the same height as in image 1, and the sky in the top part. No trees, bushes, rocks, animals, people, fences, buildings or paths in front of the horizon (those are added separately). Rich natural colours, sharp fine detail. No text, no frame.</pre></div>
+<figure><img src="guide-images/pack-maker-line.jpg" width="1100" height="675" loading="lazy" alt="The Pack Maker with a red line on the edge between field and trees"><figcaption>Put the red line where the field meets the far trees.</figcaption></figure>
+<h3>2. Fill the gap</h3>
+<p>The Pack Maker puts the right end and the left end of your picture side by side, with a pink gap between them. The AI fills the gap, and the circle is closed.</p>
+<figure><img src="guide-images/view-gap.jpg" width="1100" height="471" loading="lazy" alt="Two pieces of an autumn field with a bright pink strip between them"><figcaption>The gap picture that you give the AI.</figcaption></figure>
+<div class="p" data-t="Fill the gap (attach the gap picture)"><pre>Image 1 is a wide landscape photograph with a magenta strip in the middle. Fill the magenta strip so the picture becomes one seamless continuous photograph: continue the sky, the distant treeline and the ground from the left part into the right part, with the horizon at exactly the same height. Keep the left and right parts exactly as they are. Nothing in front of the horizon. No text.</pre></div>
+<figure><img src="guide-images/view-finished.jpg" width="1400" height="438" loading="lazy" alt="The finished wide autumn view"><figcaption>The finished view. The right end runs on into the left end.</figcaption></figure>
+<figure><img src="guide-images/pack-maker-look.jpg" width="1100" height="675" loading="lazy" alt="The Pack Maker turning slowly round in the finished view"><figcaption>The last step: turn all the way round before you save. The old trees are there to show whether the ground is right.</figcaption></figure>
+<h3>Making the far trees look real</h3>
+<p>Our first treelines looked painted, and the same tree came back again and again. The AI was copying the old picture. What fixed it was asking for a treeline <b>with words only, no guide picture</b>, as if it were a telephoto photograph.</p>
+<div class="p" data-t="Real-looking treeline, Indiana (no picture attached)"><pre>A real photograph of the edge of a farm woodlot across a snow-covered field in Indiana in January under an even overcast sky: upright bare leafless oaks, hickories, maples and ash with grey-brown trunks and fine hazy twig crowns, thin saplings and tangled brown brush along the edge, more grey woods visible through the trunks, only two or three small dark eastern red cedars low in the brush, a little snow on the ground between the trunks. Straight-on eye-level view from the middle of the open field, 300 mm telephoto lens, everything in the distance in crisp sharp focus, an ordinary documentary photograph, not a painting, no HDR, no bokeh. The line where the field meets the trees is perfectly straight and level across the whole width, at 62% of the picture height; the woods are continuous from the left edge to the right edge, and the tallest trees take up about 14% of the picture height, with irregular natural tops and irregular spacing, no two trees alike. Below the trees only empty open field, above them only plain light grey overcast sky. No buildings, poles, fences, roads, animals, people, text or border.</pre></div>
+<figure><img src="guide-images/treeline-photo.jpg" width="1100" height="471" loading="lazy" alt="A natural-looking winter treeline behind a snowy field"><figcaption>The result. To use a picture like this as your first wide picture in the Pack Maker, change 62% to 43% in the prompt: that is about where the game's own ground starts.</figcaption></figure>
+<details><summary>The words for the other places</summary>
+<div class="p" data-t="Colorado"><pre>an open green subalpine meadow in the Colorado Rocky Mountains on a clear summer morning. At the horizon a distant edge of tall narrow Engelmann spruces and subalpine firs with a few groves of quaking aspen, and hazy mountains behind it. Below the horizon only upright knee-high natural meadow grass in mixed greens with some tan seed heads and a light random scatter of small wildflowers, larger and more detailed toward the bottom edge</pre></div>
+<div class="p" data-t="Indiana"><pre>a wide snow-covered Indiana farm field in mid-winter under a soft overcast sky. At the horizon a distant treeline of bare leafless hardwoods (oak, maple, sycamore) with a few dark evergreens, grey-brown and hazy. Below the horizon only smooth wind-sculpted snow with faint drifts, a few dry grass stalks poking through, the snow texture larger and more detailed toward the bottom edge</pre></div>
+<div class="p" data-t="Target range"><pre>an outdoor target range: a wide closely mown green lawn running to a forested hillside of mixed deciduous and evergreen trees in late summer, the hill rising up behind the treeline into the upper part of the picture under a pale sky. Below the treeline only even mown lawn, the grass texture larger and more detailed toward the bottom edge</pre></div>
+</details>
+<details><summary>Extra: a sharper field</summary>
+<p>For Indiana and Colorado we cut the view into four square pieces, painted the field in each one pink, and had the AI draw that part again at 4K. A script then joined the pieces (<code>tools/scenery</code> in the <a href="https://github.com/i2ichardt/deer-hunter-rs/tree/master/tools/scenery" target="_blank" rel="noopener">project on GitHub</a>). It is slow work, so do it last.</p>
+<div class="p" data-t="New field, Indiana (attach the piece with the field painted pink)"><pre>Image 1 is a photograph of a snow-covered Indiana corn field in January under an even overcast sky, bare woods at the far edge, with the lower part (the open field in front of the trees) missing and filled with magenta. Fill the magenta part with the open field, photographed from standing height with a sharp lens: smooth wind-packed snow with low soft drifts and fine ripples, a scatter of short broken tan corn stubble and a few thin dry grass stems poking through here and there, sparse and random; crisp snow grain close to the camera; flat shadowless light; detail gets larger toward the bottom edge, everything in sharp focus, no blur, no painterly look, even brightness from left to right, no vignette. Keep the top part exactly as it is. No trees, bushes, rocks, tracks, animals, people or paths in the field. No text.</pre></div></details>
+
+<h2 id="binoculars">Binoculars</h2>
+<p><span class="level">Easy</span></p>
+<p>This is a single AI picture. We asked for four and used the bottom left one. The background and the view through the glass are green, so both are cut away together.</p>
+<figure><img src="guide-images/binocular-tries.jpg" width="1000" height="562" loading="lazy" alt="Four versions of gloved hands holding binoculars on green"><figcaption>Four tries. The two on the left had a guide picture, so they fill the frame the way the game needs. The two on the right were words only, and came out too small.</figcaption></figure>
+<div class="p" data-t="Binoculars (attach the guide picture)"><pre>This picture is only a guide to the size and place of the hands and the binoculars. Its edges and rims are bad: do not copy them, photograph it anew. A photorealistic first-person view for a video game: the viewer's own two hands hold a pair of binoculars up in front of the face, seen from behind (the eyepiece side), exactly symmetrical and level, centred. The binoculars are matte black rubber-armoured hunting binoculars: two large round eyepieces with clean, perfectly smooth, plain rubber eyecups (no spikes, no teeth), joined by a slim central bridge with a ribbed focus wheel. The hands wear plain dark brown leather and canvas hunting gloves with tan and brown camouflage jacket cuffs (no green). The left hand comes up from the bottom left and wraps the outside of the left barrel, the right hand mirrors it: fingers over the top, thumb underneath. Natural, correct anatomy, five fingers each. The sleeves run off the BOTTOM edge of the picture only; nothing touches the left, right or top edge. Crisp clean silhouette with sharp focus everywhere, soft overcast daylight from above, fine fabric and rubber detail. The background, and also everything seen through the two eyepieces, is one flat uniform pure green (#00FF00) with no gradient, no shadow, no green light on the subject and no green in the clothing. No text, no logo.</pre></div>
+<figure><img src="guide-images/binoculars-before-after.jpg" width="1100" height="435" loading="lazy" alt="The binoculars in the game before and after"><figcaption>In the game, before and after.</figcaption></figure>
+<p>In the Pack Maker, leave <b>Cut out the glass where the old one had it</b> ticked. If the glass isn't see-through, you can't see the zoomed view.</p>
+
+<h2 id="weapons">Rifle, bow and shotgun</h2>
+<p><span class="level">Easy</span> with one picture &nbsp; <span class="level hard">Hard</span> with a 3D model</p>
+<p><b>The easy way:</b> in the Pack Maker, open <b>Weapons and binoculars</b>, pick the weapon and follow the steps. Then open <a href="hitmask-editor.html">Sights and hit areas</a> and click the tip of the sight, so shots land where it points.</p>
+<figure><img src="guide-images/hitmask-editor.jpg" width="1000" height="750" loading="lazy" alt="The sights and hit areas page with a deer"><figcaption>Sights and hit areas works for deer too: paint where a shot counts.</figcaption></figure>
+<p><b>The way we did it:</b> with 3D models. One model gives every picture of a weapon (aimed, fired, pumping), and they all match.</p>
+<h3>1. Get product photos from the AI</h3>
+<p>Make one side view first. Then attach it and ask for the other sides, so that they all show the same weapon.</p>
+<figure><img src="guide-images/rifle-references.jpg" width="1100" height="394" loading="lazy" alt="A bolt-action rifle from the side and from behind on light grey"><figcaption>The rifle from the side, then "the same rifle" from behind.</figcaption></figure>
+<div class="p" data-t="Rifle, side view (16:9)"><pre>Exact side view from the right (muzzle pointing right, stock on the left, orthographic, perfectly level) of a classic bolt-action deer hunting rifle with a satin walnut stock (raised comb, checkered pistol grip, no cheekpiece), blued steel barrel and receiver, bolt handle with round knob on the right side folded down, and a matte black 3-9x40 rifle scope mounted low in two steel rings on the receiver. Product photograph for a catalogue, plain light grey seamless background, soft even studio light, no shadow on the background, sharp focus everywhere, whole object in frame with a margin, no text, no logos, no hands, no sling.</pre></div>
+<div class="p" data-t="Rifle, from behind (attach the side view, 1:1)"><pre>The same rifle as in the picture, same materials and same scope, photographed from directly behind and slightly above, from the shooter's position at the butt looking forward along the barrel: the butt and comb of the walnut stock nearest, then the pistol grip, the rear of the bolt with its shroud, the bolt handle sticking out to the right with its round knob, and the round eyepiece of the scope above the receiver. Product photograph for a catalogue, plain light grey seamless background, soft even studio light, no shadow on the background, sharp focus everywhere, whole object in frame with a margin, no text, no logos, no hands, no sling.</pre></div>
+<div class="p" data-t="Bow, side view (3:4)"><pre>Exact side view (orthographic, the bow in the picture plane, limbs at top and bottom, grip in the middle, string side on the left) of a matte black compound hunting bow for a right-handed archer, standing upright: machined aluminium riser with cutaways, short split upper and lower limbs in pockets, round eccentric cams at both limb tips, black rubberised grip, a bow sight with a round housing on a bracket, and a small arrow rest. No arrow, no quiver, no stabiliser. Product photograph for a catalogue, plain light grey seamless background, soft even studio light, no shadow on the background, sharp focus everywhere, whole object in frame with a margin, no text, no logos, no hands, no sling.</pre></div>
+<div class="p" data-t="Bow, from behind (attach the side view, 3:4)"><pre>The same bow as in the picture, seen from exactly behind, from the archer's side, edge-on: the string side faces the camera, the bow is a narrow upright shape, the two halves of each split limb seen side by side with the cam between them, the riser with its grip in the middle offset to the right of the string at the sight window, the round sight housing to the left of the riser. Product photograph for a catalogue, plain light grey seamless background, soft even studio light, no shadow on the background, sharp focus everywhere, whole object in frame with a margin, no text, no logos, no hands, no sling.</pre></div>
+<figure class="small"><img src="guide-images/bow-references.jpg" width="700" height="463" loading="lazy" alt="A black compound bow from the side and from behind"><figcaption>The bow from the side and from behind.</figcaption></figure>
+<h3>2. Turn them into a 3D model</h3>
+<ol>
+  <li>Open <a href="https://www.meshy.ai" target="_blank" rel="noopener">Meshy</a> and choose <b>Image to 3D</b>.</li>
+  <li>Add all the views of the weapon and start it. It takes a minute or two.</li>
+  <li>Turn the model round and look at it from where the shooter's eye will be. If that side is bad, try again.</li>
+  <li>Download it as <b>GLB</b>.</li>
+</ol>
+<h3>3. Take the picture in Blender</h3>
+<ol>
+  <li>In Blender, delete the grey cube and choose <b>File, Import, glTF 2.0</b>. Pick your file.</li>
+  <li>Put the camera where the eye would be, right behind the sights. Press <kbd>Numpad 0</kbd> to look through it.</li>
+  <li>In <b>Render Properties</b>, open <b>Film</b> and tick <b>Transparent</b>. Now you don't need a pink background.</li>
+  <li>Press <kbd>F12</kbd>, then save the picture as PNG with <b>RGBA</b>.</li>
+  <li>Drop it into the Pack Maker. It sees that the background is already clear.</li>
+</ol>
+<figure><img src="guide-images/shotgun-angles.jpg" width="900" height="555" loading="lazy" alt="Six views down a shotgun barrel with slightly different cameras"><figcaption>We tried many camera spots for the shotgun before choosing one.</figcaption></figure>
+<div class="box"><p><b>What we learned</b></p><ul>
+  <li><b>AI models look melted up close.</b> The scope fills a lot of the screen, so we built the rifle again from simple, clean shapes in Blender, using photos of a real rifle for the sizes.</li>
+  <li><b>Hands are the hard part.</b> Look at photos of real people holding the gun. Watch the wrists, and check that the hands aren't too big for it.</li>
+  <li><b>Keep the barrel straight up the screen</b>, and let the arms leave through the bottom edge.</li>
+  <li><b>Never move the sight without setting the aim again</b> in Sights and hit areas.</li>
+</ul></div>
+<figure><img src="guide-images/rifle-before-after.jpg" width="900" height="532" loading="lazy" alt="The rifle scope before, with melted shapes, and after, with clean ones"><figcaption>The AI's rifle model on the left, the rebuilt one on the right.</figcaption></figure>
+
+<h2 id="deer">Deer</h2>
+<p><span class="level hard">Hard</span></p>
+<p>The game has 105 pictures of the same deer walking, running, eating and falling. If an AI draws them one at a time, each one is a slightly different deer, and it flickers when it walks. So we made one 3D deer and photographed it in every pose.</p>
+<div class="box tip"><p><b>Do this one last.</b> Finish the scenery first. Your pack works fine with the original deer in it.</p></div>
+<h3>1. One good picture of a deer</h3>
+<figure class="small"><img src="guide-images/buck-for-3d.jpg" width="620" height="620" loading="lazy" alt="A buck standing side-on on white"><figcaption>The picture our 3D deer was made from. All four legs are visible, and nothing hides the body.</figcaption></figure>
+<p>We didn't write down the exact prompt for this picture. This is the one we used for our main deer, which looks nearly the same:</p>
+<div class="p" data-t="Buck"><pre>Draw a photorealistic mature white-tailed deer buck with a symmetric 8-point rack, grey-brown late-autumn coat, white throat patch and white tail underside, natural soft daylight, sharp fine fur detail, like a wildlife photograph. Use the attached old game sprite only for the pose and the direction: the deer stands side-on facing right, exactly like the sprite. Whole deer visible from antler tips to hooves, nothing cropped, centred. Background: perfectly flat solid magenta (#FF00FF), no ground, no shadow, no other objects.</pre></div>
+<p>For 3D, ask for a plain white background instead of magenta, so that no pink light ends up in the fur.</p>
+<h3>2. Make it 3D and make it move</h3>
+<ol>
+  <li>In Meshy, use <b>Image to 3D</b> with that picture. Check the antlers, the ears and the space between the legs.</li>
+  <li>Choose <b>Animate</b> on the left, pick your deer and click <b>Rig</b>. Rigging gives it bones.</li>
+  <li>Choose <b>Quadruped Dog</b>. Turn the deer to face left, set its height and click <b>Next</b>.</li>
+  <li>Drag the markers onto the joints they are named after, then confirm.</li>
+  <li>Add the movements it offers, and download a <b>GLB</b> with all of them.</li>
+</ol>
+<p>We used clips for standing, walking, eating, running, scraping and falling. Several were made for dogs, wolves and foxes, and they suit a deer well. Meshy changes what it offers, and right now it only promises a walk for four-legged animals. You can make the others in Blender by moving the bones.</p>
+<h3>3. Photograph every pose</h3>
+<p>Set up Blender once and never move the camera or the lights. Then only turn the deer and step through the movement.</p>
+<div class="scroll"><table>
+  <tr><th>Setting</th><th>What we used</th></tr>
+  <tr><td>Camera</td><td>85 mm lens, looking down 8 degrees</td></tr>
+  <tr><td>Light</td><td>A warm sun, soft sky light, and a little light from behind for the outline</td></tr>
+  <tr><td>Fur</td><td>Metallic 0, Roughness 0.8, so it doesn't shine like plastic</td></tr>
+  <tr><td>Film</td><td>Transparent, saved as PNG with RGBA</td></tr>
+  <tr><td>Turn the deer</td><td>To the right 0°, away and right 45°, straight away 90°, closer and right -45°, toward you -90°. The game mirrors them for the left.</td></tr>
+</table></div>
+<figure><img src="guide-images/deer-kinds.jpg" width="1100" height="733" loading="lazy" alt="Rows of deer in different coats, running and walking in several directions"><figcaption>The same model as a buck and as a doe, in several coats and directions.</figcaption></figure>
+<p>We let scripts take the pictures: 285 for the first set, about two minutes for each coat. They are in <a href="https://github.com/i2ichardt/deer-hunter-rs/tree/master/tools/meshy-deer-coats" target="_blank" rel="noopener"><code>tools/meshy-deer-coats</code></a>. They were written for our model, so expect to change the names of the bones and movements for yours.</p>
+<h3>4. Other coats</h3>
+<p>A model has its colours in one flat picture, the texture. Change that picture and every pose changes with it. That's how one deer became eight: brown, gray, red, piebald, heavy piebald, black, white and albino.</p>
+<figure><img src="guide-images/deer-coats.jpg" width="1100" height="672" loading="lazy" alt="Eight deer coats, from brown to white"><figcaption>The eight coats.</figcaption></figure>
+<p>A small text file, <code>DEER\coats\coats.txt</code>, sets how often each one shows up. The numbers are shares: we used brown 40, gray 22, red 22, piebald 6, heavy piebald 3, melanistic 2, leucistic 3 and albino 2.</p>
+
+<h2 id="mounts">Trophy mounts</h2>
+<p><span class="level">Easy</span></p>
+<p>To make a matching picture, don't start from nothing. Give the AI the finished one and ask for <b>one</b> change. This is how the doe's mount was made from a buck's:</p>
+<figure class="small"><img src="guide-images/doe-mount.jpg" width="480" height="708" loading="lazy" alt="A mounted doe head on a walnut plaque"><figcaption>The doe, made from a picture of a buck.</figcaption></figure>
+<div class="p" data-t="Buck mount to doe mount (attach the buck's mount)"><pre>Edit this picture: remove both antlers completely, so the mounted deer head is a doe. Where the antlers were, show the dark figured walnut of the plaque with its bevelled edge continuing, and natural brown fur on top of the head between the ears. Keep everything else exactly the same: same head, face, ears, plaque, position, size, framing, lighting and plain gray background.</pre></div>
+<p>"Keep everything else exactly the same", followed by a list of what that means, is the part to copy for your own edits.</p>
+
+<h2 id="buttons">Buttons and screens</h2>
+<p><span class="level mid">Medium</span></p>
+<p>Here nothing may move, because the game expects each button in its place. So we asked for a repaint and not for a new picture. These two are the ones we used with Grok:</p>
+<div class="p" data-t="Button or icon (attach the guide picture)"><pre>Repaint this picture as a brand new high-resolution image: same subject, same pose, same size and position in the frame, same viewing angle. It is a game icon or button: keep the same object (an arrow stays a plain direction arrow, a bow stays the same bow), fill the same outline. <mark>Photorealistic carved wood and brass, warm light.</mark> Leave out all lettering. Keep the background a perfectly flat solid magenta (#FF00FF) with no shadow, no ground and no other objects.</pre></div>
+<div class="p" data-t="Whole screen (attach the guide picture)"><pre>Repaint this picture as a brand new high-resolution image with the same layout, composition, horizon line and placement of every element. <mark>Photorealistic, warm evening light, weathered wood.</mark> Keep every frame, border, panel and button exactly where it is and the same shape, keep solid black areas solid black (the game draws into them), and do not add new objects or scenery. Leave out all lettering.</pre></div>
+<ul>
+  <li><b>Type the words yourself.</b> AIs misspell. We told ours to copy the letters and had to redo many, so the prompts above leave them out. Use <b>Add words</b> in the Pack Maker, with the same font everywhere.</li>
+  <li><b>Use one picture for all versions of a button.</b> The normal, mouse-over and pressed ones should differ only in the colour of the words. If the AI draws each one, the button jumps when you touch it.</li>
+  <li><b>Pick one style and repeat its words in every prompt.</b> If you change the words or the AI halfway, the menus stop matching. That happened to some of ours.</li>
+  <li><b>Black windows stay black.</b> The game draws the map and photos in them.</li>
+</ul>
+
+<h2 id="ground">Map ground</h2>
+<p><span class="level">Easy</span></p>
+<p>The map shows the ground from high above, with small dots for trees. The usual mistake is grass that looks close enough to touch.</p>
+<div class="p" data-t="Map ground, Indiana (1:1)"><pre>Draw a straight-down aerial satellite photograph, seen from about 300 m up, of a snow-covered Indiana farm field in winter: mostly white snow with subtle blue-grey shading, wind drifts, faint tracks and a few patches where dry brown grass shows through. Image 1 is only a rough guide to where the ground is lighter and darker. No trees, no bushes, no rocks, no buildings, roads, water, text or grid: the trees are drawn on top separately. Fill the whole square edge to edge.</pre></div>
+<p>Keep it plain. We tried new grounds late in the project and went back to earlier, calmer ones, because the dots were hard to see on the detailed ones.</p>
+
+<h2 id="play">Play, check and share</h2>
+<ol class="steps">
+  <li><b>Check it.</b> In the Pack Maker, click <b>Check my pack</b>. It finds pink edges, old art showing through, squashed pictures and wrong names, and can fix some of them.</li>
+  <li><b>Play it.</b> Press <kbd>F9</kbd>, set <b>Art pack</b> to yours and choose <b>Restart the game to apply</b>. If you change a picture later, restart the game to see it.</li>
+  <li><b>Look at everything once.</b> Turn all the way round in every hunt, raise every weapon, and open every menu.</li>
+  <li><b>Share it, if it is yours to share.</b> Your pack is the folder with its name in <code>mods\packs</code>. Right-click it and choose <b>Compress to ZIP file</b>. Delete the <code>backup-pack-maker</code> folder inside the copy first.</li>
+</ol>
+<div class="box warn"><p><b>Before you share</b></p><ul>
+  <li>Never include game files, such as the <code>.DLL</code> files or <code>DEERHUNT.EXE</code>.</li>
+  <li>Art made with the old pictures as a guide is still based on the game. Keep it to yourself or to people who own the game.</li>
+  <li>Models made on Meshy's free plan need a credit. Put a line like "Deer model created with Meshy, CC BY 4.0" in a text file in the pack.</li>
+  <li>Don't use photos of real people, or other people's photos, without asking them.</li>
+</ul></div>
+
+<h2 id="problems">When something looks wrong</h2>
+<div class="scroll"><table>
+  <tr><th>What you see</th><th>Why</th><th>What to do</th></tr>
+  <tr><td>Pink or green edges</td><td>A little background is left</td><td>Move <b>Cut more</b> or <b>Trim the edge</b> up a bit. For red leaves, make the picture again on green.</td></tr>
+  <tr><td>Holes in the picture</td><td>Something had the same colour as the background</td><td>Move <b>Cut more</b> down, or tick <b>Fill small holes</b>. If that doesn't help, use the other background colour.</td></tr>
+  <tr><td>The old art shows round the new</td><td>The new shape is smaller than the old one</td><td>Save it with <b>Also save a small copy with the new outline</b> ticked, or use the Fix button in Check my pack.</td></tr>
+  <tr><td>Trees float or sink</td><td>The ground line of the hunt view is off</td><td>Make the hunt view again, and put the red line where the field meets the far trees.</td></tr>
+  <tr><td>A line in the hunt view</td><td>The ends don't meet</td><td>Use <b>Best: with a second picture</b>.</td></tr>
+  <tr><td>Nothing to see through the scope or binoculars</td><td>The glass is filled in</td><td>Tick <b>Cut out the glass where the old one had it</b> and save again.</td></tr>
+  <tr><td>Shots miss what you aim at</td><td>The sight has moved</td><td>Open <a href="hitmask-editor.html">Sights and hit areas</a> and click the sight.</td></tr>
+  <tr><td>A picture looks squashed</td><td>It has another shape than the old one</td><td>Put it through the Pack Maker, which keeps the shape.</td></tr>
+  <tr><td>Wrong or strange letters</td><td>AIs can't spell well</td><td>Ask for no lettering, and use <b>Add words</b>.</td></tr>
+  <tr><td>Nothing changed in the game</td><td>Another pack is chosen, or the game is still running</td><td>Press <kbd>F9</kbd>, check <b>Art pack</b>, then restart the game.</td></tr>
+  <tr><td>I made it worse</td><td></td><td>What was there before is in <code>backup-pack-maker</code> in your pack. Copy it back.</td></tr>
+</table></div>
+
+<h2 id="files">Where the files go</h2>
+<p>The Pack Maker does this for you. This is for when you want to do it by hand.</p>
+<div class="scroll"><table>
+  <tr><th>In <code>mods\packs\My Pack</code></th><th>What it is</th></tr>
+  <tr><td><code>MAP1\hd\TREE01.png</code></td><td>A tree in Indiana. <code>MAP2</code> is Colorado, <code>MAP3</code> Arkansas and <code>MAP4</code> the target range. Make it 4 times the old size, with a see-through background.</td></tr>
+  <tr><td><code>MAP1\TREE01.png</code></td><td>The small copy, at exactly the old size. It hides the old outline and decides where shots hit.</td></tr>
+  <tr><td><code>CTRLS\hd\RIFLE.png</code></td><td>Weapons, buttons, compass and mounts.</td></tr>
+  <tr><td><code>CTRLS\aim\RIFLE.txt</code></td><td>Where a weapon aims. Made by Sights and hit areas.</td></tr>
+  <tr><td><code>DEER\hd\WALKE01.png</code></td><td>The deer, one file for each pose.</td></tr>
+  <tr><td><code>pictures\MAP1\150.png</code></td><td>The hunt view in Indiana. 10240 x 3200 is ideal. The target range's is <code>pictures\MAP4\129.png</code>.</td></tr>
+  <tr><td><code>pictures\DEERHUNT\132.png</code></td><td>The main menu. The other screens are in the same folder.</td></tr>
+</table></div>
+<p>Everything else, for people who like details, is in <a href="https://github.com/i2ichardt/deer-hunter-rs/blob/master/docs/MODDING.md" target="_blank" rel="noopener">MODDING.md</a>.</p>
+<p><a class="btn go" href="pack-maker.html">Open the Pack Maker</a></p>
+</main>
+</div>
+<script>
+'use strict';
+for (const b of document.querySelectorAll('.p')) {
+  const pre = b.querySelector('pre'), bar = document.createElement('div'), copy = document.createElement('button');
+  copy.textContent = 'Copy'; copy.setAttribute('aria-label', 'Copy the prompt: ' + b.dataset.t); bar.append(b.dataset.t, copy); b.prepend(bar); pre.tabIndex = 0;
+  copy.onclick = async () => {
+    const t = pre.textContent.trim(); let ok = true;
+    try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); ok = document.execCommand('copy'); a.remove(); }
+    copy.textContent = ok ? 'Copied' : 'Select it and press Ctrl+C'; setTimeout(() => copy.textContent = 'Copy', 1800);
+  };
+}
+const links = [...document.querySelectorAll('nav a[href^="#"]')], heads = links.map(a => document.getElementById(a.hash.slice(1)));
+const mark = () => { let k = -1; heads.forEach((h, i) => { if (h.getBoundingClientRect().top < 140) k = i; }); links.forEach((a, i) => a.classList.toggle('on', i === k)); };
+addEventListener('scroll', mark, { passive: true }); mark();
+</script>
+</body>
+</html>

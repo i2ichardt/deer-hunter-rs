@@ -220,6 +220,9 @@ struct Surface {
     /// A scope with lens circles was just composed here, its art past the low-res outline
     /// as spill: the next keyed copy takes that along.
     lens: std::cell::Cell<bool>,
+    /// Holds a magnified piece of the hunt view (scope_piece), or a copy of one: a whole
+    /// picture, not a sprite. Cleared when it is copied, keyed, over the hunt view.
+    zoomed: std::cell::Cell<bool>,
     /// render_scope is copying a piece of the panorama here and says where it is from:
     /// no search for it (scope_piece).
     placed: bool,
@@ -540,6 +543,7 @@ unsafe fn new_surface(w: u32, h: u32, caps: u32) -> *mut Surface {
             ghosts: Vec::new(),
             tex_offsets: Vec::new(),
             lens: std::cell::Cell::new(false),
+            zoomed: std::cell::Cell::new(false),
             placed: false,
             pieces: (0, 0),
         }))
@@ -1152,6 +1156,17 @@ unsafe fn copy_rect_clipped_(
     }
     // The scope's edge comes along even when there are sprites in its glass.
     let lens_spill = key.is_some() && !same && src.lens.take();
+    // The magnified view itself: it replaces the hunt view behind it, HD art included. With
+    // new trees but no picture for the view in the pack, it has no HD art behind its trees,
+    // and the hunt view's own trees showed in the glass there.
+    let zoomed = !same && !src.atlas && src.zoomed.get();
+    if zoomed {
+        if key.is_none() {
+            dst.zoomed.set(true);
+        } else {
+            src.zoomed.set(false);
+        }
+    }
     let map = if src_hd.is_some() { HdMap::new(k, hsr, dw, dh, src.width as usize, src.height as usize) } else { HdMap { k, cols: vec![], rows: vec![] } };
     let is_key = |p: u8| key.is_some_and(|(lo, hi)| p >= lo && p <= hi);
     // The sprite's mask colour (what the next copy treats as see-through): its corners.
@@ -1293,7 +1308,7 @@ unsafe fn copy_rect_clipped_(
             if let (Some(st), false) = (stamp.as_mut(), art_clear && !lens_hide) {
                 st[tx as usize] = plain_no;
             }
-            if skip_hd && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3 && !src_covered(sx, sy, c.4) && !src_has_hd(sx, sy))) {
+            if skip_hd && !zoomed && (record || carried.iter().any(|c| sx >= c.0 && sx < c.2 && sy >= c.1 && sy < c.3 && !src_covered(sx, sy, c.4) && !src_has_hd(sx, sy))) {
                 // The sprite itself is drawn at present(); the HD background stays.
                 continue;
             }
@@ -1593,6 +1608,7 @@ pub unsafe fn scope_piece(dds: *mut u8, piece: *const i32, start: bool) {
         // The game composes the magnified trees and deer here next. Where a sprite's 8-bit
         // outline is wider than its HD art, what is left of the panorama's art would come
         // along as the background: light and dark specks round every tree.
+        s.zoomed.set(false);
         let (w, h) = core::mem::take(&mut s.pieces);
         hd_clear_rect(s, (0, 0, w, h));
         return;
@@ -1603,6 +1619,7 @@ pub unsafe fn scope_piece(dds: *mut u8, piece: *const i32, start: bool) {
         return;
     }
     s.pieces = (s.pieces.0.max(w), s.pieces.1.max(h));
+    s.zoomed.set(true);
     if !place_piece(s, (r[0] as usize, r[1] as usize), (w as usize, h as usize)) && tex_match_target(s) {
         tex_match(s, (0, 0, w as usize, h as usize));
     }

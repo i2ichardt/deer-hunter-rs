@@ -10,8 +10,8 @@ in Rust.
   (Alt+Enter). With a pack, hunts fill a wide screen with more of the scenery.
   The original exclusive full screen mode is no longer needed.
 - **Art packs**: every sprite, button and background can be replaced with high-resolution
-  art. You can make packs with AI tools (Real-ESRGAN upscaling or Grok Imagine), or paint
-  your own.
+  art. You can make packs with AI tools, or paint your own. A
+  [beginner's guide and a Pack Maker](#make-your-own-art) help you do it.
 - **Hit boxes**: a small browser tool paints where a deer or a tree can be hit, including
   a deer's kill zone.
 - **Deer debug menu (F10, in the hunt view)**: brings a deer into view and makes it walk or run
@@ -152,12 +152,50 @@ in F9, packs only). In the menus, on the map and with the Original art the sides
 
 ## Make your own art
 
+You don't need to draw or write code. The guide shows how the i2ichardt Pack was made, and
+the Pack Maker does the fiddly parts for you.
+
+### The guide
+
+`tools/modding-guide.html` starts with one tree and goes on to hunt views, weapons, deer,
+trophy mounts and buttons. It has photos of each step, prompts you can copy, what the AI
+tools cost, and a list of things that go wrong with how to fix them.
+
+| | |
+|---|---|
+| ![The first page of the guide](docs/images/guide.jpg) | ![A part of the guide with a prompt to copy](docs/images/guide-prompts.jpg) |
+| The guide starts here | Every kind of art has prompts to copy |
+
+### The Pack Maker
+
+`tools/pack-maker.html` shows every picture in the game and gives you a prompt for it. Drop in
+what the AI drew: it is cut out, fitted and saved to your pack. It also joins hunt views into
+a full circle, and **Check my pack** finds common mistakes. It needs Chrome or Edge.
+
+| | |
+|---|---|
+| ![Cutting out and fitting a tree](tools/guide-images/pack-maker-fit.jpg) | ![Looking round a finished hunt view](tools/guide-images/pack-maker-look.jpg) |
+| Cutting out and fitting a tree | Looking round a new hunt view |
+| ![A hunt with art from the Pack Maker](docs/images/pack-maker-hunt.jpg) | ![The hitbox editor with a kill zone painted on a deer](docs/images/hitmask-editor.jpg) |
+| Trees, bushes and a view saved by the Pack Maker, in the game | The hitbox editor: where a shot counts |
+
+### How to open them
+
+1. Install the game first (see [Easy install](#easy-install-no-programming-tools)).
+2. These pages are newer than release 1.2.1, so its download doesn't have them. On this page
+   click **Code**, then **Download ZIP**, and unzip it.
+3. Open the `tools` folder and double-click `modding-guide.html` or `pack-maker.html`.
+   Later releases put both in your *Deer Hunter HD* folder.
+
+With release 1.2.1, a pack that has new trees but no new hunt view shows some extra small
+trees inside the binoculars. That is fixed in the code here and will be in the next release.
+
+### More to read
+
 - **[docs/MODDING.md](docs/MODDING.md)**: how art packs work, and how to make one by hand,
   with Real-ESRGAN or with Grok Imagine.
 - **[docs/HITBOXES.md](docs/HITBOXES.md)**: how to change where things can be hit, with
   the hitbox editor.
-
-![The hitbox editor with a kill zone painted on a deer](docs/images/hitmask-editor.jpg)
 
 ## For developers
 
