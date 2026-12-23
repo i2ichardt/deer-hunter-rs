@@ -47,6 +47,18 @@ To find a sprite, look through `orig/sprites/<DLL>/` or search `orig/sprites/spr
 Buttons come in pairs or triples: `_N` is normal, and `_P` or `_I` is pressed or
 highlighted.
 
+**Three pictures for every button.** Some buttons have only two pictures in the game. Your
+pack can add the third in `CTRLS/hd/`, and the game shows it:
+
+| Buttons | The game has | Add |
+|---|---|---|
+| Main menu: `SNH`, `TRO`, `HTP`, `LDH` | `SNH2` normal, `SNH1` mouse over | `SNH3.png` pressed |
+| `CREDITS`, and the toolbar's `CALL`, `HELP`, `HUNT`, `MAP`, `QUIT`, `RESET` | `_N` normal, `_I` mouse over | `_P` pressed |
+| Hunting options: `RIFLE`, `SHOTGUN`, `BOW`, `TREEST`, `BOTTLE`, `ATRSCNT`; toolbar: `AIM`, `LOOK` | `_N` normal, `_P` chosen | `_I` mouse over |
+
+Give all three the same outline, because the game's own low-resolution sprite underneath is
+the one of the state it does have. `tools/menu-art` makes the i2ichardt Pack's set.
+
 ## 2. The pack folder
 
 A pack is a folder in `mods/packs/`. Its name is what the F9 menu shows.

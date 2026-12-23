@@ -750,6 +750,13 @@ pub fn locate(w: u32, h: u32, x: u32, y: u32) -> Option<(String, String, (u32, u
     Some((l.stem.clone(), n.clone(), (*sx, *sy, *sw, *sh)))
 }
 
+/// The name of the sprite of this art DLL whose place in the atlas starts at (x, y).
+pub fn name_at(stem: &str, x: u32, y: u32) -> Option<String> {
+    let layouts = LAYOUTS.lock().unwrap();
+    let l = layouts.iter().find(|l| l.stem == stem)?;
+    l.sprites.iter().find(|s| (s.1, s.2) == (x, y)).map(|s| s.0.clone())
+}
+
 /// The HD art of the sprite at atlas pixel (x, y) of an atlas of this size, if the pack has it.
 pub fn sprite_art(w: u32, h: u32, x: u32, y: u32) -> Option<std::sync::Arc<SpriteArt>> {
     let (stem, name, rect) = locate(w, h, x, y)?;

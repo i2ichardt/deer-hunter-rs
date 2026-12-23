@@ -5332,6 +5332,28 @@ pub unsafe extern "thiscall" fn project_bearing(this: *mut u8, angle: f64, dist:
 
 // --- batch 36 --------------------------------------------------------------------------
 
+/// Not in the original: most buttons have two pictures for their three states (2 normal,
+/// 4 under the mouse, 8 pressed or chosen), and an art pack can have the third.
+/// `fn(frame: *const [i32; 4], state) -> bool`, called when a button gets a state: the place
+/// of the frame it shows in its sprite atlas, and the state asked for. True when the picture
+/// for that frame is another one than before. See dh-ddraw's buttons.rs.
+pub static BUTTON_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+unsafe fn button_hook(sprite: *const u8, state: u32) -> bool {
+    let hook = BUTTON_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+    if hook == 0 {
+        return false;
+    }
+    unsafe {
+        let frame: *const u8 = rd(sprite, 0x74);
+        if frame.is_null() {
+            return false;
+        }
+        let f: unsafe fn(*const i32, u32) -> bool = transmute(hook);
+        let r: [i32; 4] = rd(frame, 4);
+        f(r.as_ptr(), state)
+    }
+}
+
 /// 0x0041b610 (thiscall, ret 4): sets this button's state (bit flags; 0 just clears
 /// field_3c): plays the state's click sound (field_6c[log2(state)] from the bank field_68)
 /// when it changes, maps it (0x41b510) and, when the mapped state differs, shows the frame
@@ -5369,6 +5391,10 @@ pub unsafe extern "thiscall" fn set_button_state(this: *mut u8, state: i32) -> u
         }
         let s = orig::thiscall1(0x0041_b510, this, state as u32) as i32;
         if s == rd::<i32>(this, 0x3c) {
+            // Not in the original: the same frame can have another picture in an art pack.
+            if button_hook(rd(this, 0x44), state as u32) {
+                orig::thiscall1(0x0041_b6f0, this, 0);
+            }
             return s as u32;
         }
         let mut frame = 0u32;
@@ -5400,6 +5426,7 @@ pub unsafe extern "thiscall" fn set_button_state(this: *mut u8, state: i32) -> u
         }
         orig::thiscall1(0x0041_8130, rd(this, 0x44), frame);
         wr(this, 0x3c, s);
+        button_hook(rd(this, 0x44), state as u32);
         orig::thiscall1(0x0041_b6f0, this, 0)
     }
 }
