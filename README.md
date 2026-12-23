@@ -44,6 +44,8 @@ made from it.
 | Main menu with an AI-made art pack | The F9 mod settings |
 | ![Choosing a hunting area](docs/images/location-picker.jpg) | ![The map screen](docs/images/map-screen.jpg) |
 | Choosing a hunting area | The map screen (Indiana winter) |
+| ![Hunting options](docs/images/hunt-options.jpg) | ![The trophy room](docs/images/trophy-room.jpg) |
+| Choosing a weapon and extras | The trophy room |
 | ![The hunt view](docs/images/hunt-view.jpg) | ![Looking through binoculars](docs/images/binoculars.jpg) |
 | The hunt view | Looking through the binoculars |
 
@@ -53,7 +55,7 @@ made from it.
    [Releases page](https://github.com/i2ichardt/deer-hunter-rs/releases) and unzip it
    (right-click, *Extract All...*).
 2. Put your Deer Hunter CD in the drive and double-click **Install Deer Hunter HD**. Or
-   drag your disc image (`.bin`, `.cue` or `.iso`) onto it. Or double-click it and pick
+   drag the CD drive or your disc image (`.bin`, `.cue` or `.iso`) onto it. Or double-click it and pick
    the image or `DEERHUNT.EXE`.
 3. Click **Yes** to play. From then on, use the **Deer Hunter HD** icon on the desktop or
    in the Start menu.
@@ -182,15 +184,9 @@ a full circle, and **Check my pack** finds common mistakes. It needs Chrome or E
 ### How to open them
 
 1. Install the game first (see [Easy install](#easy-install-no-programming-tools)).
-2. These pages are newer than release 1.2.1, so its download doesn't have them. On this page
-   click **Code**, then **Download ZIP**, and unzip it.
-3. Open the `tools` folder and double-click `modding-guide.html` or `pack-maker.html`.
-   Later releases put both in your *Deer Hunter HD* folder.
-4. In the Pack Maker, choose your *Deer Hunter HD* folder. Browsers hide `.dll` files from web
-   pages, so the first time it also asks you to select the game's files there.
-
-With release 1.2.1, a pack that has new trees but no new hunt view shows some extra small
-trees inside the binoculars. That is fixed in the code here and will be in the next release.
+2. Open the *Deer Hunter HD* folder in your user folder (`C:\Users\<you>\Deer Hunter HD`) and
+   double-click `modding-guide.html` or `pack-maker.html`. They come with release 1.3 and later.
+3. In the Pack Maker, choose your *Deer Hunter HD* folder.
 
 ### More to read
 
