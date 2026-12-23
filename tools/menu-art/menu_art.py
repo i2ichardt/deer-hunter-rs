@@ -311,29 +311,30 @@ def main():
         for st, n in dict(n="N", h="I", p="P").items():
             save(button(wood, 49, 46, 2.0, arrow, st, seed=30), f"{b}_{n}")
 
-    # Weapons (picture above the word) and extras (picture beside it) stand free on the
-    # board, in rows: (words, picture, middle of the row in the sprite's box).
+    # Weapons and extras stand free on the board: two columns of three, each a picture above
+    # one short line, the rows 59 apart and the columns as far from the middle of the name
+    # box: (word, picture, middle of the row in the sprite's box).
     low = a.game / "sprites" / "CTRLS"
     gun = lambda n, h: cut(Image.open(hd / f"{n}_N.png"), (0, 0, 360, h))
     ico = lambda n: cut(Image.open(a.icons / f"{n}.png"))
     items = {
-        "RIFLE": (["RIFLE"], curve(gun("RIFLE", 92), .85, 1.05), 24),
+        "RIFLE": (["RIFLE"], curve(gun("RIFLE", 92), .85, 1.05), 25),
         "SHOTGUN": (["SHOTGUN"], curve(gun("SHOTGUN", 96), .85, 1.05), 21),
-        "BOW": (["BOW"], curve(gun("BOW", 92), .9, .8), 23),
-        "TREEST": (["USE TREE", "STAND"], curve(top_part(ico("stand"), .72), 1.6, 1.1), 42),
-        "BOTTLE": (["USE COVER", "SCENT"], curve(ico("cover"), 1.7, 1.15), 39),
-        "ATRSCNT": (["USE ATTRACTANT", "SCENT"], curve(ico("attract"), 1.7, 1.1), 32),
+        "BOW": (["BOW"], curve(gun("BOW", 92), .9, .8), 27),
+        "TREEST": (["TREE STAND"], curve(top_part(ico("stand"), .72), 1.6, 1.1), 43),
+        "BOTTLE": (["COVER SCENT"], curve(ico("cover"), 1.7, 1.15), 40),
+        "ATRSCNT": (["ATTRACTANT"], curve(ico("attract"), 1.7, 1.1), 34),
     }
-    small = text_size(["USE ATTRACTANT"], 90 * Q, 30 * Q)
+    small = text_size(["COVER SCENT"], 76 * Q, 30 * Q)
     for b, (t, obj, mid) in items.items():
         orig = Image.open(low / f"{b}_N.png")
         w, h = orig.size
         arts = {}
         for st, n in dict(n="N", h="I", p="P").items():
             if w > 100:
-                art = free(w, h, fit(obj, 31 * Q, 44 * Q), (17.5, mid), t, small, (83, mid), st)
+                art = free(w, h, fit(obj, 40 * Q, 31 * Q), (80, mid - 10), t, small, (80, mid + 13), st)
             else:
-                art = free(w, h, fit(obj, 84 * Q, 25 * Q), (45, mid - 8), t, small, (45, mid + 13), st)
+                art = free(w, h, fit(obj, 80 * Q, 24 * Q), (45, mid - 8), t, small, (45, mid + 13), st)
             save(art, f"{b}_{n}")
             arts[n] = np.asarray(art.resize((w * 4, h * 4), L).getchannel("A")).reshape(h, 4, w, 4).min((1, 3))
         # The 8-bit sprites: only what is covered in every state, so no old pixel shows.
@@ -365,8 +366,13 @@ def main():
     # Inner edge: a brass line, then the board set back with a shadow.
     e = round(2.0 * Q)
     inner = wood.plank(x1 - x0 + 2 * e, y1 - y0 + 2 * e, e, False)
-    mid = old.crop((240, 510, 2320, 2380)).resize((x1 - x0, y1 - y0), L)
-    mid = ImageEnhance.Brightness(ImageEnhance.Color(mid).enhance(1.08)).enhance(.80)
+    # Quiet wood from a part without trees, so nothing competes with the pictures on it.
+    mid = old.crop((580, 516, 1970, 956)).resize((x1 - x0, (y1 - y0) // 2 + 1), L)
+    both = Image.new("RGB", (x1 - x0, y1 - y0))
+    both.paste(mid, (0, 0))
+    both.paste(mid.transpose(Image.FLIP_TOP_BOTTOM), (0, mid.height))
+    flat = Image.new("RGB", both.size, tuple(int(v) for v in np.asarray(both).mean((0, 1))))
+    mid = ImageEnhance.Brightness(Image.blend(both, flat, .55)).enhance(.62)
     m = np.asarray(mid).astype(float)
     my, mx = np.mgrid[0:y1 - y0, 0:x1 - x0]
     m *= (1 - .7 * np.exp(-np.minimum(my, mx * 1.2) / (Q * 3.0)) - .35 * np.exp(-np.minimum(y1 - y0 - my, x1 - x0 - mx) / (Q * 2.0)))[..., None]
