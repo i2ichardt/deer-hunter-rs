@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deer Hunter HD: Pack Maker</title>
+<style>
+  :root { color-scheme: dark; --bg:#1b1d1f; --panel:#26292c; --line:#3a3e42; --text:#e6e6e6; --dim:#a3a9af; --accent:#d9a441; --ok:#6cc070; --bad:#ef7f6c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--text); height:100vh; display:flex; flex-direction:column; }
+  header { padding:10px 16px; background:var(--panel); border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0 8px 0 0; }
+  .grow { flex:1; }
+  button, select, input[type=text], textarea, a.btn { font:inherit; background:#33373b; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 12px; }
+  button, select, a.btn { cursor:pointer; text-decoration:none; display:inline-block; }
+  button:hover, a.btn:hover { border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  button.big { padding:11px 18px; font-size:16px; }
+  button.go { background:#3d3727; border-color:var(--accent); }
+  input[type=text], textarea { width:100%; }
+  textarea { min-height:190px; resize:vertical; font-size:13.5px; line-height:1.45; }
+  .screen { flex:1; min-height:0; overflow:auto; display:none; }
+  .screen.show { display:flex; }
+  #home { flex-direction:column; align-items:center; gap:20px; padding:34px 20px; }
+  #home > :first-child { margin-top:auto; } #home > :last-child { margin-bottom:auto; }
+  #home h2 { margin:0; font-size:22px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px; width:min(780px, 100%); }
+  .card { display:flex; flex-direction:column; justify-content:flex-start; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; text-align:left; color:var(--text); text-decoration:none; cursor:pointer; }
+  .card:hover { border-color:var(--accent); }
+  .card b { display:block; text-align:left; font-size:17px; margin-bottom:4px; } .card span { color:var(--dim); font-size:13.5px; }
+  .dim { color:var(--dim); font-size:13.5px; } .ok { color:var(--ok); } .bad { color:var(--bad); }
+  #home .dim { max-width:620px; text-align:center; }
+  #list { flex-direction:column; padding:14px 18px 40px; }
+  #list h2 { margin:4px 0; font-size:20px; } #list h3 { margin:20px 0 4px; font-size:16px; color:var(--accent); }
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 4px; } .tabs button.on { background:#3d3727; border-color:var(--accent); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(132px, 1fr)); gap:10px; }
+  .cell { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:8px; text-align:center; font-size:12.5px; line-height:1.3; position:relative; color:var(--text); }
+  .cell canvas { width:100%; height:96px; object-fit:contain; display:block; margin-bottom:6px; background:#3a4038; border-radius:6px; }
+  .cell small { color:var(--dim); display:block; } .cell .tick { position:absolute; right:8px; top:8px; background:#1d3a20; color:#aef0b2; border-radius:20px; padding:1px 8px; font-size:12px; }
+  #work { flex-direction:row; }
+  aside { width:390px; flex:none; padding:16px; background:var(--panel); border-right:1px solid var(--line); overflow:auto; display:flex; flex-direction:column; gap:12px; }
+  aside h2 { margin:0; font-size:19px; } .stepno { color:var(--accent); font-size:13px; }
+  aside p { margin:0; } aside ol, aside ul { margin:0; padding-left:20px; } aside li { margin:3px 0; }
+  .nav { position:sticky; bottom:-16px; margin:auto -16px -16px; padding:12px 16px; background:var(--panel); border-top:1px solid var(--line); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  label.f { display:block; font-size:13.5px; color:var(--dim); } label.f > select { display:block; width:100%; } label.f > input, label.f > select, label.f > textarea { margin-top:3px; color:var(--text); }
+  label.s { display:grid; grid-template-columns:120px 1fr 44px; gap:8px; align-items:center; font-size:13.5px; } label.s input { width:100%; min-width:0; } label.s output { text-align:right; color:var(--dim); }
+  label.c { display:flex; gap:8px; align-items:flex-start; font-size:14px; } label.c input { margin-top:4px; }
+  details { border:1px solid var(--line); border-radius:8px; padding:8px 10px; } summary { cursor:pointer; } details > * + * { margin-top:8px; }
+  main { flex:1; min-width:0; overflow:auto; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:16px; gap:10px; }
+  main canvas { max-width:100%; flex:none; }
+  .drop { border:2px dashed var(--line); border-radius:14px; padding:50px 30px; text-align:center; max-width:560px; width:100%; } .drop.over { border-color:var(--accent); background:#d9a44118; }
+  #status { position:fixed; right:12px; bottom:10px; background:#000d; padding:7px 12px; border-radius:8px; max-width:560px; font-size:14px; z-index:9; } #status:empty { display:none; }
+  #check { flex-direction:column; padding:18px; gap:10px; } #check h2 { margin:0; }
+  .find { background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:10px 14px; max-width:900px; } .find.err { border-left-color:var(--bad); } .find.info { border-left-color:#7d9bb5; }
+  .find b { display:block; } .find code, .dim code, aside code { background:#0005; padding:1px 5px; border-radius:4px; overflow-wrap:anywhere; }
+  progress { width:min(500px, 100%); accent-color:var(--accent); }
+  @media (max-width:820px) { #work { flex-direction:column; } aside { width:100%; border-right:0; border-bottom:1px solid var(--line); overflow:visible; } main { overflow:visible; min-height:60vh; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Deer Hunter HD: Pack Maker</h1>
+  <button id="reopen" class="go" style="display:none"></button>
+  <button id="pick">Choose your Deer Hunter HD folder</button>
+  <span class="dim" id="folderInfo"></span>
+  <label class="row" id="packRow" style="display:none">Pack <select id="pack"></select></label>
+  <button id="newPack" style="display:none">New pack…</button>
+  <span class="grow"></span>
+  <button id="listBtn" style="display:none">All pictures</button>
+  <button id="homeBtn" style="display:none">Start page</button>
+</header>
+
+<section class="screen show" id="home">
+  <h2>What do you want to do?</h2>
+  <div class="cards">
+    <button class="card" id="cMake"><b>Make a picture</b><span>Pick something from the game, get a prompt for the AI, drop in what it draws. It is cut out, fitted and saved for you.</span></button>
+    <button class="card" id="cPano"><b>Make a hunt view</b><span>The scenery all round you. Joins the ends so you can turn in a full circle, and puts the ground at the right height.</span></button>
+    <button class="card" id="cCheck"><b>Check my pack</b><span>Looks through your pack for pink edges, blurry pictures, wrong names and other things that go wrong.</span></button>
+    <a class="card" href="hitmask-editor.html"><b>Set sights and hit areas</b><span>Where the scope, shotgun and bow aim, and where a deer can be hit.</span></a>
+    <a class="card" href="modding-guide.html"><b>Read the guide</b><span>How the i2ichardt Pack was made, step by step, with the prompts.</span></a>
+  </div>
+  <div class="dim" id="homeNote">First choose your Deer Hunter HD folder (button at the top): the one with DEERHUNT.EXE in it. Works in Chrome and Edge. Nothing is uploaded; everything stays on this computer.</div>
+</section>
+
+<section class="screen" id="list"></section>
+<section class="screen" id="work"><aside id="side"></aside><main id="main"></main></section>
+<section class="screen" id="check"></section>
+<div id="status" role="status"></div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
+const html = s => { const d = document.createElement('div'); d.innerHTML = s; return d; };
+let statusTimer = 0;
+function status(t, stay) { $('status').textContent = t || ''; clearTimeout(statusTimer); if (t && !stay) statusTimer = setTimeout(() => $('status').textContent = '', 6000); }
+function show(id) {
+  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id);
+  $('homeBtn').style.display = id === 'home' ? 'none' : ''; $('listBtn').style.display = id === 'work' ? '' : 'none';
+  if (id !== 'work') { spin = null; document.onpaste = null; }
+}
+const breathe = () => new Promise(r => setTimeout(r, 20));
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+// ---------- Folder (the same remembered folder as the art setup page) ----------
+let root = null, saved = null, GAME = null, spin = null;
+function idb() { return new Promise((ok, bad) => { const r = indexedDB.open('dh-art-setup', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => bad(r.error); }); }
+async function remember(d) { try { (await idb()).transaction('kv', 'readwrite').objectStore('kv').put(d, 'root'); } catch {} }
+async function recall() { try { const db = await idb(); return await new Promise(ok => { const r = db.transaction('kv').objectStore('kv').get('root'); r.onsuccess = () => ok(r.result || null); r.onerror = () => ok(null); }); } catch { return null; } }
+const sub = async (d, n, create = false) => { try { return await d.getDirectoryHandle(n, { create }); } catch { return null; } };
+async function dirAt(parts, create = false, from = root) { let d = from; for (const p of parts) { d = d && await sub(d, p, create); if (!d) return null; } return d; }
+async function fileIn(d, n) { try { return await (await d.getFileHandle(n)).getFile(); } catch { return null; } }
+async function fileNoCase(d, n) { for await (const [k, h] of d.entries()) if (h.kind === 'file' && k.toUpperCase() === n.toUpperCase()) return h.getFile(); return null; }
+async function write(parts, n, blob) { const d = await dirAt(parts, true); if (!d) throw new Error('could not make the folder ' + parts.join('\\')); const w = await (await d.getFileHandle(n, { create: true })).createWritable(); await w.write(blob); await w.close(); }
+const packName = () => $('pack').value;
+const packParts = (...p) => ['mods', 'packs', packName(), ...p];
+
+(async () => {
+  if (!window.showDirectoryPicker) { $('homeNote').innerHTML = '<b class="bad">This browser can\'t open folders.</b> Open this page in Chrome or Edge instead (right-click the file, Open with).'; $('pick').disabled = true; return; }
+  saved = await recall(); if (!saved) return;
+  try {
+    if (await saved.queryPermission({ mode: 'readwrite' }) === 'granted') return void await openRoot(saved);
+    $('reopen').textContent = 'Open ' + saved.name + ' again'; $('reopen').style.display = '';
+  } catch {}
+})();
+$('reopen').onclick = async () => { try { if (await saved.requestPermission({ mode: 'readwrite' }) !== 'granted') return; } catch { return; } await openRoot(saved); };
+$('pick').onclick = pickRoot;
+async function pickRoot() { let d; try { d = await showDirectoryPicker({ mode: 'readwrite', id: 'dh-folder', startIn: saved || 'desktop' }); } catch { return false; } return openRoot(d); }
+
+async function openRoot(d) {
+  status('Reading the game\'s own pictures…', true);
+  try { GAME = await readGame(d); } catch (e) { status(''); alert('That folder doesn\'t look right: ' + e.message + '\n\nPick the folder that has DEERHUNT.EXE in it. The easy installer puts it at C:\\Users\\<your name>\\Deer Hunter HD.'); return false; }
+  root = d; saved = d; remember(d);
+  await dirAt(['mods', 'packs'], true); await listPacks();
+  $('folderInfo').textContent = 'Folder: ' + d.name; $('pick').textContent = 'Change folder'; $('reopen').style.display = 'none'; $('newPack').style.display = '';
+  $('homeNote').textContent = `Found ${GAME.sprites.length} sprites and ${GAME.pictures.length} full-screen pictures in your copy of the game. ` + (packName() ? 'The pack you are working on is shown at the top.' : 'Now make a pack of your own with "New pack…" at the top.');
+  status(''); return true;
+}
+async function listPacks(want) {
+  const p = await dirAt(['mods', 'packs']), names = []; for await (const [n, h] of p.entries()) if (h.kind === 'directory') names.push(n); names.sort();
+  if (!want) try { want = ((await (await fileIn(await sub(root, 'mods'), 'settings.ini')).text()).match(/^pack=(.*)$/m) || [])[1]?.trim(); } catch {}
+  const s = $('pack'); s.innerHTML = ''; for (const n of names) s.append(el('option', { textContent: n, selected: n === want })); $('packRow').style.display = names.length ? '' : 'none';
+}
+$('pack').onchange = () => { if ($('list').classList.contains('show')) showList(); else if ($('check').classList.contains('show')) showCheck(); };
+$('newPack').onclick = () => newPack();
+async function newPack() {
+  const n = (prompt('Name of your new pack (this is what the F9 menu shows):', 'My Pack') || '').trim(); if (!n) return false;
+  if (/[\\/:*?"<>|]/.test(n) || /^\.|\.$/.test(n) || /^original$/i.test(n)) { alert('A pack name can\'t have any of these in it: \\ / : * ? " < > |   It can\'t start or end with a dot, or be called "Original".'); return false; }
+  await dirAt(['mods', 'packs', n], true); await listPacks(n); status(`Made the pack "${n}".`); if ($('list').classList.contains('show')) showList(); return true;
+}
+async function ready() { if (!root && !await pickRoot()) return false; if (!packName() && !await newPack()) return false; return true; }
+$('homeBtn').onclick = () => show('home'); $('listBtn').onclick = () => showList();
+$('cMake').onclick = async () => { if (await ready()) { tab = tab === 'PANO' ? 'MAP1' : tab; showList(); } };
+$('cPano').onclick = async () => { if (await ready()) { tab = 'PANO'; showList(); } };
+$('cCheck').onclick = async () => { if (await ready()) showCheck(); };
+
+// ---------- Reading the game: SPRITEMAP and bitmap resources (docs/SPRITEMAP.md) ----------
+function resources(buf, wanted) {
+  const v = new DataView(buf), pe = v.getUint32(0x3c, true); if (v.getUint16(0, true) !== 0x5a4d || v.getUint32(pe, true) !== 0x4550) throw new Error('not a Windows program file');
+  const n = v.getUint16(pe + 6, true), opt = v.getUint16(pe + 20, true), secs = [];
+  for (let i = 0; i < n; i++) { const o = pe + 24 + opt + 40 * i; secs.push([v.getUint32(o + 12, true), Math.max(v.getUint32(o + 8, true), v.getUint32(o + 16, true)), v.getUint32(o + 20, true)]); }
+  const off = rva => { for (const [va, sz, raw] of secs) if (rva >= va && rva < va + sz) return rva - va + raw; throw new Error('bad address in the file'); };
+  const rs = v.getUint32(pe + 24 + 96 + 16, true); if (!rs) return []; const base = off(rs), out = [];
+  const entries = o => { const c = v.getUint16(o + 12, true) + v.getUint16(o + 14, true), r = []; for (let i = 0; i < c; i++) r.push([v.getUint32(o + 16 + 8 * i, true), v.getUint32(o + 20 + 8 * i, true)]); return r; };
+  const nameOf = id => { if (!(id & 0x80000000)) return id; const o = base + (id & 0x7fffffff), l = v.getUint16(o, true); let s = ''; for (let i = 0; i < l; i++) s += String.fromCharCode(v.getUint16(o + 2 + 2 * i, true)); return s; };
+  for (const [t, td] of entries(base)) if (nameOf(t) === wanted) for (const [id, idd] of entries(base + (td & 0x7fffffff))) {
+    const de = base + entries(base + (idd & 0x7fffffff))[0][1], o = off(v.getUint32(de, true)); out.push({ id: nameOf(id), data: new Uint8Array(buf, o, v.getUint32(de + 4, true)) });
+  }
+  return out;
+}
+const cstr = (d, o, n) => { let s = ''; for (let i = 0; i < n && d[o + i]; i++) s += String.fromCharCode(d[o + i]); return s; };
+function readSprites(dll, d) {
+  const v = new DataView(d.buffer, d.byteOffset, d.byteLength), count = v.getUint32(12, true), palAt = 0x30 + count * 272, pxAt = palAt + 1024, pal = [];
+  for (let i = 0; i < 256; i++) pal.push([d[palAt + 4 * i + 2], d[palAt + 4 * i + 1], d[palAt + 4 * i]]);
+  return Array.from({ length: count }, (_, k) => {
+    const e = 0x30 + k * 272, w = v.getUint32(e + 0x100, true), h = v.getUint32(e + 0x104, true), at = pxAt + v.getUint32(e + 0xf4, true), stride = (w + 3) & ~3;
+    return { kind: 'sprite', dll, name: cstr(d, e + 4 + 64, 32), tag: cstr(d, e + 4 + 96, 32), w, h, pal, get idx() { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) o.set(d.subarray(at + (h - 1 - y) * stride, at + (h - 1 - y) * stride + w), y * w); return o; } };
+  });
+}
+function readBitmap(dll, r) {
+  const d = r.data, v = new DataView(d.buffer, d.byteOffset, d.byteLength), hs = v.getUint32(0, true), w = v.getInt32(4, true), hh = v.getInt32(8, true), h = Math.abs(hh), bpp = v.getUint16(14, true);
+  if (bpp !== 8 || v.getUint32(16, true) !== 0 || w * h < 4096) return null;
+  const used = v.getUint32(32, true) || 256, pal = []; for (let i = 0; i < 256; i++) pal.push(i < used ? [d[hs + 4 * i + 2], d[hs + 4 * i + 1], d[hs + 4 * i]] : [0, 0, 0]);
+  const at = hs + used * 4, stride = (w + 3) & ~3;
+  return { kind: 'picture', dll, name: String(r.id), w, h, pal, get idx() { const o = new Uint8Array(w * h); for (let y = 0; y < h; y++) { const s = at + (hh > 0 ? h - 1 - y : y) * stride; o.set(d.subarray(s, s + w), y * w); } return o; } };
+}
+async function readGame(d) {
+  const g = { sprites: [], pictures: [] };
+  if (!await fileNoCase(d, 'DEERHUNT.EXE')) throw new Error('there is no DEERHUNT.EXE in it.');
+  for (const f of ['CTRLS.DLL', 'DEER.DLL', 'MAP1.DLL', 'MAP2.DLL', 'MAP3.DLL', 'MAP4.DLL', 'DEERHUNT.EXE']) {
+    const file = await fileNoCase(d, f); if (!file) throw new Error(f + ' is missing.');
+    const buf = await file.arrayBuffer(), stem = f.split('.')[0];
+    if (stem !== 'DEERHUNT') for (const r of resources(buf, 'SPRITEMAP').slice(0, 1)) g.sprites.push(...readSprites(stem, r.data));
+    for (const r of resources(buf, 2)) { const p = readBitmap(stem, r); if (p) g.pictures.push(p); }
+  }
+  if (!g.sprites.length) throw new Error('no pictures were found in the game files.');
+  return g;
+}
+function originalData(it) {
+  const im = new ImageData(it.w, it.h), idx = it.idx, d = im.data; for (let i = 0; i < idx.length; i++) { const c = it.pal[idx[i]], j = 4 * i; d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = it.kind === 'sprite' && idx[i] === 1 ? 0 : 255; } return im;
+}
+function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+const ctx2 = c => c.getContext('2d', { willReadFrequently: true });
+function original(it) { if (!it.canvas) { it.canvas = canvas(it.w, it.h); ctx2(it.canvas).putImageData(originalData(it), 0, 0); } return it.canvas; }
+function resized(src, w, h) { // halving steps, so shrinking a lot stays sharp
+  let cw = src.width, ch = src.height, c = src;
+  while (cw > w * 2 || ch > h * 2) { const nw = Math.max(w, cw >> 1), nh = Math.max(h, ch >> 1), n = canvas(nw, nh), x = n.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, cw, ch, 0, 0, nw, nh); c = n; cw = nw; ch = nh; }
+  const o = canvas(w, h), x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, w, h); return o;
+}
+
+// ---------- What things are, and the prompts that made the i2ichardt Pack ----------
+const PLACE = {
+  MAP1: { title: 'Indiana (winter)', place: 'a snow-covered Indiana farm field in mid-winter, overcast sky, soft flat grey light', snow: 1, bg: '#e4e8ee',
+    pano: 'a wide snow-covered Indiana farm field in mid-winter under a soft overcast sky. At the horizon a distant treeline of bare leafless hardwoods (oak, maple, sycamore) with a few dark evergreens, grey-brown and hazy. Below the horizon only smooth wind-sculpted snow with faint drifts, a few dry grass stalks poking through, the snow texture larger and more detailed toward the bottom edge',
+    ground: 'a snow-covered Indiana farm field in winter: mostly white snow with subtle blue-grey shading, wind drifts, faint tracks and a few patches where dry brown grass shows through',
+    what: { TREE01: 'a tall bare leafless white oak in winter with a broad crown of fine twigs, a dusting of snow on the branches', TREE02: 'a young eastern white pine heavily laden with fresh snow', TREE03: 'a cluster of three tall eastern red cedars / white pines close together, dark green needles with snow on the boughs', TREE04: 'a small young pine sapling with clumps of snow on its sparse branches', TREE05: 'a big spruce completely covered in thick heavy snow', BUSH01: 'a small bare winter shrub of thin red-brown twigs', BUSH02: 'a wide low thicket of bare red-osier dogwood and dry brown stems in winter', BUSH03: 'a clump of tall dry winter cattails and reed grass, tan and brown', ROCK01: 'a rounded grey granite glacial boulder with a cap of snow on top', ROCK02: 'a smaller grey fieldstone boulder with a little snow on top', STUMP01: 'an old weathered broken tree stump with gnarled roots', FORG: 'two thick bare oak tree trunks seen very close up, filling the frame from the top edge to the bottom edge, rough grey bark with snow caught in the crevices' } },
+  MAP2: { title: 'Colorado (meadow)', place: 'a subalpine meadow in the Colorado Rocky Mountains, summer morning', bg: '#8d9a5c',
+    pano: 'an open green subalpine meadow in the Colorado Rocky Mountains on a clear summer morning. At the horizon a distant edge of tall narrow Engelmann spruces and subalpine firs with a few groves of quaking aspen, and hazy mountains behind it. Below the horizon only upright knee-high natural meadow grass in mixed greens with some tan seed heads and a light random scatter of small wildflowers, larger and more detailed toward the bottom edge',
+    ground: 'the open alpine meadow (Colorado Rocky Mountains, summer, same grass colours and light): patches of taller and shorter grass, a few wildflower areas, subtle damp hollows, faint game trails',
+    what: { TREE01: 'a tall mature Engelmann spruce, narrow spire crown, drooping dark green branches with small gaps between them, a short bare trunk at the bottom', TREE02: 'a broad Colorado blue spruce, dense, blue-green needles, branches down to the ground', TREE03: 'a young subalpine fir, neat narrow cone, branches down to the ground', TREE04: 'a big old Douglas fir, irregular dark green crown with visible layered boughs, a few dead lower twigs', TREE05: 'a very tall narrow subalpine fir, thin spire shape, dark green', BUSH01: 'a rounded mountain willow shrub with narrow grey-green leaves', BUSH02: 'a low wide shrubby cinquefoil bush with small yellow flowers beside a little sagebrush', BUSH03: 'a wide low thicket of mountain willow and bog birch, green leaves', ROCK01: 'a grey granite boulder with patches of lichen, sitting in meadow grass', ROCK02: 'a smaller weathered granite boulder with lichen, sitting in meadow grass', STUMP01: 'an old grey weathered conifer stump with a splintered top and roots', FORG: 'the lower trunk and dense branches of a big spruce seen very close up, filling the frame from the top edge to the bottom edge' } },
+  MAP3: { title: 'Arkansas (autumn)', place: 'an Arkansas Ozark mountains clearing in mid-autumn, clear afternoon light', bg: '#a98a50',
+    pano: 'a dry autumn grass field in the Arkansas Ozark mountains on a clear mid-autumn afternoon. At the horizon a dense edge of hardwood forest in full fall colour (golden hickory, orange and red maples, rusty oaks), with low hazy blue Ozark ridges just visible behind it. Below the horizon only open field of tan and golden-brown broom sedge and dry grass with a few darker patches, getting larger and more detailed toward the bottom edge',
+    ground: 'a dry tan and golden-brown autumn grass field in the Arkansas Ozarks: broom sedge, darker patches of short grass, a few bare earth spots and faint game trails',
+    what: { TREE01: 'a tall slender shagbark hickory in fall colour, golden-yellow leaves, long bare lower trunk', TREE02: 'a big spreading white oak with a broad crown of rusty orange and golden autumn leaves, two main trunks', TREE03: 'a tall narrow sweetgum tree, leaves turning from green to yellow and red', TREE04: 'a young sugar maple with a rounded crown of bright golden-orange leaves', TREE05: 'a tall thin tulip poplar with a high golden-yellow crown and a long straight pale trunk', BUSH01: 'a low spreading sumac and blackberry thicket, green turning red', BUSH02: 'a round shrub of bright orange and red autumn leaves (sassafras)', BUSH03: 'a wide shrub of orange and scarlet autumn leaves (sumac)', ROCK01: 'a large tan sandstone boulder with moss, sitting in dry grass', ROCK02: 'a squarish weathered sandstone boulder with lichen, sitting in dry grass', STUMP01: 'an old grey weathered tree stump with splintered top and roots', FORG: 'a close-up of the edge of an autumn hardwood thicket: several trunks and leafy branches with golden and orange leaves, filling the frame from the top edge to the bottom edge' } },
+  MAP4: { title: 'Target range', place: 'a well-kept outdoor archery and rifle target range', bg: '#7f9a4c',
+    pano: 'an outdoor target range: a wide closely mown green lawn running to a forested hillside of mixed deciduous and evergreen trees in late summer, the hill rising up behind the treeline into the upper part of the picture under a pale sky. Below the treeline only even mown lawn, the grass texture larger and more detailed toward the bottom edge',
+    what: { ARROW1: 'a hunting arrow (carbon shaft, three white and red feather vanes, nock at the end) stuck into a target, seen from behind and slightly to the side, only the shaft and fletching sticking out, no target', ARROW2: 'a hunting arrow (carbon shaft, white and red fletching) stuck at an angle into a target, seen from the side, only the shaft and fletching sticking out, no target', SHOT1: 'a single small ragged bullet hole torn through, dark in the middle, with frayed edges, seen straight on', SHOT2: 'a single small ragged bullet hole through tightly packed straw, dark in the middle, seen straight on', TARGET1: 'a square archery target butt of tightly packed straw with a paper sheet pinned to it showing a printed deer outline with scoring rings, seen straight on', TARGET2: 'a square archery target butt of tightly packed straw with a round target face of blue, red and yellow rings, seen straight on' } },
+};
+const GROUND = { MAP1: 1360 / 3200, MAP2: 1580 / 3200, MAP3: 1410 / 3200, MAP4: 1378 / 3200 }; // where the ground meets the trees
+const DEERSTYLE = 'a photorealistic mature white-tailed deer buck with a symmetric 8-point rack, grey-brown late-autumn coat, white throat patch and white tail underside, natural soft daylight, sharp fine fur detail, like a wildlife photograph';
+const BTN = { BTMM: ['Back to main menu', 'a wooden sign button that says "BACK TO MAIN MENU"'], HUNTBT: ['Hunt here', 'a wooden sign button that says "HUNT HERE"'], ARRLT: ['Arrow left', 'a plain arrow button pointing left'], ARRRT: ['Arrow right', 'a plain arrow button pointing right'], AIM: ['Raise / aim', 'a rifle icon with the words RAISE above and AIM below'], BOTTLE: ['Cover scent', 'a small bottle of cover scent'], ATRSCNT: ['Attractant scent', 'small bottles of attractant scent'], BOW: ['Pick the bow', 'a hunting bow'], CALL: ['Deer call', 'a wooden deer grunt call'], CANCEL: ['Cancel', 'a small wooden button that says "CANCEL"'], CLEAR: ['Clear', 'a small wooden button that says "CLEAR"'], CREDITS: ['Game credits', 'a wooden sign that says "GAME CREDITS"'], LDH: ['Leave Deer Hunter', 'a wooden sign that says "LEAVE DEER HUNTER"'], HTP: ['How to play', 'a wooden sign that says "HOW TO PLAY"'], HUNT: ['Hunt', 'a hunt icon'], LOOK: ['Look (binoculars)', 'a pair of binoculars'], MAP: ['Map', 'a folded paper trail map'], OK: ['OK', 'a small wooden button that says "OK"'], QUIT: ['Quit', 'a wooden door standing open'], RATTLE: ['Rattle', 'a pair of deer rattling antlers'], RATT: ['Rattle', 'a pair of deer rattling antlers'], RESET: ['Reset the range', 'a round archery target'], RIFLE: ['Pick the rifle', 'a scoped bolt-action hunting rifle, side view'], SHOTGUN: ['Pick the shotgun', 'a pump-action shotgun, side view'], SNH: ['Start new hunt', 'a wooden sign that says "START NEW HUNT"'], HELP: ['Help', 'a carved question mark'], TREEST: ['Tree stand', 'a metal hunting tree stand'], TRO: ['Trophy room', 'a wooden sign that says "TROPHY ROOM"'] };
+const STATE = { _N: 'normal', _I: 'mouse over', _P: 'pressed', 1: 'mouse over', 2: 'normal' };
+const CTRL = { RIFLE: ['Rifle and scope in your hands', 'the back of a classic scoped bolt-action hunting rifle in the shooter\'s own hands: the round scope eyepiece ring at the top with a thin black crosshair, below it the bolt and the walnut stock, first-person view. The glass inside the scope ring is see-through: fill it with the background colour'], BINOCULARS: ['Binoculars in your hands', 'the viewer\'s own two gloved hands holding a pair of matte black rubber-armoured hunting binoculars up in front of the face, seen from behind (the eyepiece side), exactly symmetrical and level. The view through the binoculars is see-through: fill it with the background colour. The sleeves run off the bottom edge only'], CBOW: ['Bow, drawn', 'a matte black compound hunting bow held upright and drawn, seen from behind along the arrow, first-person view, with the archer\'s hand on the grip'], CBOW1: ['Bow, arrow gone', 'the same matte black compound hunting bow just after the shot, without the arrow, seen from behind, first-person view'], ARROW3: ['Arrow in flight', 'a black carbon hunting arrow with orange vanes seen from straight behind, flying away, pointing up the picture'], GUN1: ['Shotgun, aimed', 'the barrel of a pump-action shotgun seen from the shooter\'s eye, pointing straight up the picture away from the viewer, both hands on it, steel bead at the end'], GUN2: ['Shotgun, just fired', 'the same shotgun, kicked up a little by the shot'], GUN3: ['Shotgun, pumping', 'the same shotgun, the left hand pulling the pump back'], GUN4: ['Shotgun, lowered', 'the same shotgun, lowered'], FLASH: ['Muzzle flash', 'a short bright orange muzzle flash'], HUNTLOCATOR: ['Cursor on the map', 'a thin round crosshair marker'], NOWIND: ['No wind', 'a small sign for no wind'] };
+const PIC = { 'DEERHUNT/132': ['Main menu', 'an outdoor scene with a tall wooden sign post on the left where the menu buttons go. Leave the space between the posts empty'], 'DEERHUNT/142': ['Location board', 'a cork notice board in a wooden frame with two black empty windows'], 'DEERHUNT/144': ['Map screen board', 'a dark wooden board with two framed black empty windows'], 'DEERHUNT/145': ['Title picture', 'the title picture: a whitetail buck in the woods with its tail up'], 'DEERHUNT/146': ['Wooden wall', 'a plain wall of wooden boards'], 'DEERHUNT/157': ['Toolbar', 'one long plain strip for the toolbar, no buttons'], 'DEERHUNT/159': ['Hunting options box', 'a wooden framed board with an empty middle and the title CHOOSE HUNTING OPTIONS'], 'DEERHUNT/161': ['Credits (photos of real people)', 'the credits screen'], 'DEERHUNT/228': ['Loading picture', 'a framed picture of a walking whitetail buck above a plate that says LOADING GRAPHICS'] };
+const DEERACT = { WALK: 'walking', RUN: 'running', STAND: 'standing', EAT: 'eating', SCRAPE: 'scraping', DEAD: 'falling dead' }, DEERDIR = { N: 'seen from behind', NE: 'going away and to the right', E: 'side on, facing right', SE: 'coming closer and to the right', S: 'coming toward you' };
+const idOf = it => it.dll + '/' + it.name;
+const isPano = it => it.kind === 'picture' && it.w === 2560 && it.h === 800;
+const isLens = it => it.dll === 'CTRLS' && (it.name === 'RIFLE' || it.name === 'BINOCULARS');
+function info(it) { // [label, subject]
+  if (it.kind === 'picture') return isPano(it) ? [PLACE[it.dll].title + ': hunt view', PLACE[it.dll].pano] : it.name === '152' ? [PLACE[it.dll].title + ': map ground', PLACE[it.dll].ground] : PIC[idOf(it)] || [idOf(it), 'the same picture'];
+  if (it.dll.startsWith('MAP')) { const n = it.name, w = PLACE[it.dll].what[n], L = { TREE: 'Tree', BUSH: 'Bush', ROCK: 'Rock', STUMP: 'Stump', TARGET: 'Target', ARROW: 'Arrow in the target', SHOT: 'Bullet hole' }, m = n.match(/^([A-Z]+?)0?(\d)$/); return [n === 'FORG' ? 'Close-up trunks' : n === 'SMMAP' ? 'Map ground (same as 152)' : m && L[m[1]] ? L[m[1]] + ' ' + m[2] : 'Map mark ' + n, w || (n === 'SMMAP' ? PLACE[it.dll].ground : 'the same small mark')]; }
+  if (it.dll === 'DEER') { const m = it.name.match(/^(WALK|RUN|STAND|EAT|SCRAPE|DEAD)([NSE]*)(\d+)$/); return m ? [`Deer ${DEERACT[m[1]]} ${+m[3]}`, DEERSTYLE] : [it.name, DEERSTYLE]; }
+  if (CTRL[it.name]) return CTRL[it.name];
+  const m = it.name.match(/^(.*?)(_N|_I|_P|1|2|3)?$/); if (BTN[m[1]]) { const st = /^(OK|CANCEL)$/.test(m[1]) ? { undefined: 'mouse over', 1: 'normal', 3: 'pressed' }[m[2]] : STATE[m[2]]; return [BTN[m[1]][0] + (st ? ` (${st})` : ''), BTN[m[1]][1]]; }
+  const D = { E: 'east', N: 'north', NE: 'north-east', NW: 'north-west', S: 'south', SE: 'south-east', SW: 'south-west', W: 'west' }; let k;
+  if ((k = it.name.match(/^COMP([NSEW]+)$/))) return ['Compass ' + D[k[1]], 'a round brass hunting compass, the letters ' + k[1]];
+  if ((k = it.name.match(/^ARR([NSEW]+)$/))) return ['Wind arrow, ' + D[k[1]], `a plain wooden direction arrow, pointing exactly the same way as in image 1`];
+  if ((k = it.name.match(/^MS_(.*)$/))) return ['Location card: ' + k[1].replace('_', ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase()), 'a polaroid photo pinned beside a torn paper note'];
+  if ((k = it.name.match(/^MARKING(\d)$/))) return ['Deer sign ' + k[1], 'a close-up photograph of deer sign in the woods'];
+  if ((k = it.name.match(/^DEER(\d)$/))) return ['Trophy mount ' + k[1], 'a mounted white-tailed deer buck head on a polished walnut plaque, seen from the front'];
+  if ((k = it.name.match(/^SMOKE(\d)$/))) return ['Gun smoke ' + k[1], 'a small puff of light grey gun smoke'];
+  return [it.name, 'the same object'];
+}
+const tiny = it => it.w < 14 || it.h < 14 || /^SM(?!MAP|OKE)/.test(it.name);
+const RATIOS = { '1:1': 1, '2:3': 2 / 3, '3:2': 1.5, '3:4': .75, '4:3': 4 / 3, '4:5': .8, '5:4': 1.25, '9:16': 9 / 16, '16:9': 16 / 9, '21:9': 21 / 9 };
+const ratioFor = it => isPano(it) ? '21:9' : Object.keys(RATIOS).reduce((a, b) => Math.abs(Math.log(RATIOS[b] * it.h / it.w)) < Math.abs(Math.log(RATIOS[a] * it.h / it.w)) ? b : a);
+const KEYS = { pink: ['solid magenta (#FF00FF)', '#ff00ff'], green: ['pure green (#00FF00)', '#00ff00'] };
+function isCard(it) { if (it.card === undefined) { const i = it.idx; let n = 0; for (const v of i) n += v === 1; it.card = it.kind === 'picture' || n < .03 * i.length; } return it.card; }
+function promptFor(it, what, key, style) {
+  const bg = `Background: perfectly flat ${KEYS[key][0]}`, sty = style.trim() ? ' ' + style.trim().replace(/^./, c => c.toUpperCase()).replace(/\.?$/, '.') : '';
+  if (isPano(it)) return `Image 1 is the layout of an old game's 360-degree hunting panorama. Repaint it as one photorealistic wide landscape photograph of ${what}. Keep the layout exactly: the horizon (where the distant trees meet the ground) at exactly the same height as in image 1, and the sky in the top part. No trees, bushes, rocks, animals, people, fences, buildings or paths in front of the horizon (those are added separately). Rich natural colours, sharp fine detail.${sty} No text, no frame.`;
+  if (it.name === '152' || it.name === 'SMMAP') return `Draw a straight-down aerial satellite photograph, seen from about 300 m up, of ${what}. Image 1 is only a rough guide to where the ground is lighter and darker. No trees, no bushes, no rocks, no buildings, roads, water, text or grid: the trees are drawn on top separately. Fill the whole square edge to edge.${sty}`;
+  if (it.kind === 'picture' || isCard(it)) return `Repaint image 1 as a brand new high-resolution image with the same layout, composition and placement of every element. It shows ${what.replace(/ (?:that|which) says "[^"]*"|,? the letters [NSEW]+$/i, '')}. Photorealistic, natural light, sharp fine detail.${sty} Keep every frame, border and panel exactly where it is and the same shape, keep solid black areas solid black (the game draws into them), and do not add new objects. Leave out all lettering: plain empty surface where the words were (I add the words afterwards).`;
+  if (it.dll === 'DEER') return `Image 1 is a blurry low-detail frame from an old game showing a deer. Image 2 shows the deer to draw. Draw the deer from image 2 (${what}) in exactly the pose of image 1 (use it only as a pose guide; do not copy its blur or texture): the same direction it faces and walks, the same camera angle, the same position of every leg, the same head and neck position. If image 1 shows the deer from the front or from behind, draw it from the front or from behind.${sty} Whole deer visible, nothing cropped, centred. ${bg}, no ground, no shadow, no other objects.`;
+  if (it.dll.startsWith('MAP')) { const p = PLACE[it.dll], g = it.name === 'FORG' || it.dll === 'MAP4' ? '' : p.snow ? ' Show it from the ground up, its base at the bottom, sitting in a little snow; no wide patch of ground and no shadow under it.' : ' Show it from the ground up, its base at the bottom; a few tall grass blades in front of the base, but no patch of ground, no soil disc and no shadow under it.';
+    return `Draw ${what}, as a photorealistic photograph taken in ${p.place}, with matching light, colour and haze.${g}${sty} Image 1 is only a rough guide to the kind of object and its framing; do not copy its shape or texture. The whole object is visible and centred, nothing cropped${it.name === 'FORG' ? ' except the trunks running off the top and bottom edges' : ''}. ${bg}, also in every gap between the branches, no sky, no shadow on the background, no other objects.`; }
+  return `Draw ${what}, as a brand new photorealistic high-resolution image. Image 1 is an old low-detail game picture of it: keep the same pose, the same size and position in the frame and the same viewing angle, but do not copy its blur or texture. Natural light, crisp clean silhouette, sharp focus everywhere.${sty} No lettering. ${bg}, no shadow, no ground and no other objects.`;
+}
+// The picture to give the AI: the original, bigger, on the flat background, a little soft so it isn't copied pixel for pixel.
+function guide(it, key) {
+  const r = RATIOS[ratioFor(it)], o = original(it); if (isPano(it)) { const w = Math.round(it.h * r), c = canvas(w * 2, it.h * 2), x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(o, 0, 0, w, it.h, 0, 0, w * 2, it.h * 2); return c; }
+  const W = r >= 1 ? 1024 : Math.round(1024 * r), H = r >= 1 ? Math.round(1024 / r) : 1024, c = canvas(W, H), x = c.getContext('2d'), card = isCard(it), k = Math.min(W / it.w, H / it.h) * (card ? 1 : .84), w = it.w * k, h = it.h * k;
+  if (card) { x.filter = 'blur(12px)'; x.drawImage(o, 0, 0, W, H); } else { x.fillStyle = KEYS[key][1]; x.fillRect(0, 0, W, H); }
+  let s = o; if (isLens(it)) { s = canvas(it.w, it.h); const d = originalData(it), i = it.idx; for (let n = 0; n < i.length; n++) if (i[n] === 2) d.data[4 * n + 3] = 0; s.getContext('2d').putImageData(d, 0, 0); }
+  x.filter = card ? 'none' : 'blur(3px)'; x.imageSmoothingQuality = 'high'; x.drawImage(s, (W - w) / 2, (H - h) / 2, w, h); return c;
+}
+
+// ---------- The list ----------
+let tab = 'MAP1', have = new Set(), listRun = 0;
+const TABS = [['MAP1', 'Indiana'], ['MAP2', 'Colorado'], ['MAP3', 'Arkansas'], ['MAP4', 'Target range'], ['PANO', 'Hunt views'], ['HAND', 'Weapons and binoculars'], ['BUTTON', 'Buttons'], ['SCREEN', 'Screens'], ['OTHER', 'Signs, compass and trophies'], ['DEER', 'Deer']];
+const HAND = /^(RIFLE|BINOCULARS|CBOW1?|ARROW3|GUN\d|FLASH|SMOKE\d)$/;
+function group(it) { if (it.kind === 'picture') return isPano(it) ? 'PANO' : it.dll === 'DEERHUNT' ? 'SCREEN' : it.dll; if (it.dll !== 'CTRLS') return it.dll; return HAND.test(it.name) ? 'HAND' : it.tag === 'BUTTON' ? 'BUTTON' : 'OTHER'; }
+const TIPS = { DEER: 'There are 105 deer pictures, and an AI that draws them one by one makes a deer that flickers. The i2ichardt Pack uses a 3D model instead: see "Deer" in the guide. If your pack has a DEER\\looks folder, the game shows those deer and not these pictures.', HAND: 'After saving a weapon, open "Set sights and hit areas" from the start page and click its sight, so shots go where it points.', PANO: 'Pick the place. Best first: the trees and bushes should match its light and colours.', BUTTON: 'Every button has two or three pictures: normal, mouse over and pressed. Use the same picture for all of them and change only the colour of the words, so nothing jumps.', SCREEN: 'The black windows on the boards are where the game draws its own things. Keep them black.' };
+async function findDone() {
+  have = new Set(); const p = await dirAt(packParts()); if (!p) return;
+  for (const d of ['CTRLS', 'DEER', 'MAP1', 'MAP2', 'MAP3', 'MAP4']) { const h = await dirAt([d, 'hd'], false, p); if (h) for await (const n of h.keys()) if (/\.png$/i.test(n)) have.add('sprite/' + d + '/' + n.slice(0, -4).toUpperCase()); }
+  const q = await sub(p, 'pictures'); if (q) for await (const [d, h] of q.entries()) if (h.kind === 'directory') for await (const n of h.keys()) if (/\.png$/i.test(n)) have.add('picture/' + d.toUpperCase() + '/' + (n.match(/^\d+/) || [''])[0]);
+}
+const isDone = it => have.has(it.kind + '/' + idOf(it).toUpperCase());
+async function showList() {
+  const run = ++listRun; await findDone(); if (run !== listRun) return; const L = $('list'); L.innerHTML = '';
+  L.append(el('h2', { textContent: tab === 'PANO' ? 'Which hunt view do you want to make?' : 'What do you want to make?' }));
+  const t = el('div', { className: 'tabs' }); for (const [k, n] of TABS) t.append(el('button', { textContent: n, className: k === tab ? 'on' : '', onclick: () => { tab = k; showList(); } })); L.append(t);
+  if (TIPS[tab]) L.append(el('p', { className: 'dim', textContent: TIPS[tab], style: 'max-width:760px;margin:6px 0' }));
+  const all = GAME.sprites.concat(GAME.pictures).filter(it => group(it) === tab), items = all.filter(it => !tiny(it) && it.name !== 'SMMAP'), n = items.filter(isDone).length;
+  L.append(el('p', { className: 'dim', textContent: `${n} of ${items.length} done in "${packName()}". These are the original pictures from your own copy of the game.`, style: 'margin:6px 0 12px' }));
+  const sets = {}; for (const it of items) { const m = tab === 'DEER' && it.name.match(/^[A-Z]+?(NE|SE|N|S|E)(\d+)$/); (sets[m ? DEERDIR[m[1]] : ''] ||= []).push(it); }
+  for (const [title, list] of Object.entries(sets)) {
+    if (title) L.append(el('h3', { textContent: 'Deer ' + title })); const g = el('div', { className: 'grid' }); L.append(g);
+    for (const it of list) { const c = canvas(it.w, it.h), k = Math.min(1, 360 / it.w, 240 / it.h); c.width = Math.max(1, it.w * k); c.height = Math.max(1, it.h * k); c.getContext('2d').drawImage(original(it), 0, 0, c.width, c.height);
+      g.append(el('button', { className: 'cell', onclick: () => startItem(it) }, c, info(it)[0], el('small', { textContent: it.kind === 'picture' ? 'picture ' + it.name : it.name }), isDone(it) ? el('span', { className: 'tick', textContent: 'done' }) : null)); }
+  }
+  const small = all.length - items.length; if (small) L.append(el('p', { className: 'dim', textContent: `${small} tiny map marks (3 to 26 pixels wide) are not shown: they are too small for an AI. Leave them as they are.`, style: 'margin-top:16px' }));
+  show('list'); L.scrollTop = 0;
+}
+
+// ---------- Making one picture ----------
+let S = null; // { it, what, key, src, ... }
+function side(no, title, ...kids) { $('side').innerHTML = ''; $('side').append(el('div', { className: 'stepno', textContent: no }), el('h2', { textContent: title }), ...kids.filter(Boolean)); $('side').scrollTop = 0; }
+const nav = (...b) => el('div', { className: 'row nav' }, ...b.filter(Boolean).map(([t, f, go, off]) => el('button', { textContent: t, onclick: f, className: 'big' + (go ? ' go' : ''), disabled: !!off })));
+const p = (t, c = '') => { const e = el('p', { className: c }); e.innerHTML = t; return e; };
+async function download(c, name) { const b = c instanceof Blob ? c : await new Promise(r => c.toBlob(r, 'image/png')), a = el('a', { href: URL.createObjectURL(b), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000); }
+function startItem(it) { S = { it, what: info(it)[1], style: '', key: it.dll === 'MAP3' && /\b(red|scarlet|orange)\b/i.test(info(it)[1]) ? 'green' : 'pink' }; show('work'); isPano(it) ? panoStart() : askStep(); }
+function promptBox(getText) {
+  const box = el('textarea', { readOnly: true, value: getText(), ariaLabel: 'The prompt' });
+  const copy = el('button', { textContent: 'Copy the prompt', className: 'go', onclick: async () => { try { await navigator.clipboard.writeText(box.value); } catch { box.select(); document.execCommand('copy'); } copy.textContent = 'Copied'; setTimeout(() => copy.textContent = 'Copy the prompt', 1500); } });
+  return { box, copy, refresh: () => box.value = getText() };
+}
+const WHERE = '<a class="btn" target="_blank" rel="noopener" href="https://gemini.google.com/app">Open Gemini</a> <a class="btn" target="_blank" rel="noopener" href="https://aistudio.google.com/prompts/new_chat?model=gemini-nano-banana-3">Open AI Studio</a> <a class="btn" target="_blank" rel="noopener" href="https://grok.com/imagine">Open Grok</a>';
+function askStep() {
+  const it = S.it, card = isCard(it), text = () => promptFor(it, S.what, S.key, S.style), P = promptBox(text), draw = () => { P.refresh(); showGuide(); };
+  const what = el('textarea', { value: S.what, style: 'min-height:74px', oninput: e => { S.what = e.target.value; P.refresh(); } });
+  const style = el('input', { type: 'text', value: S.style, placeholder: 'for example: early morning fog, warm light', oninput: e => { S.style = e.target.value; P.refresh(); } });
+  const key = el('select', { onchange: e => { S.key = e.target.value; draw(); } }, el('option', { value: 'pink', textContent: 'Pink (good for most things)' }), el('option', { value: 'green', textContent: 'Green (better for red, pink or purple things)' })); key.value = S.key;
+  const ph = it.kind === 'picture' && it.name === '161';
+  side('Step 1 of 3', info(it)[0] + (it.kind === 'sprite' && PLACE[it.dll] ? ', ' + PLACE[it.dll].title : ''), ph && p('<b class="bad">This screen has photos of real people on it.</b> Don\'t have an AI redraw their faces.'),
+    el('label', { className: 'f' }, 'What should it be? Change this to anything you like.', what), el('label', { className: 'f' }, 'Anything to add? (optional)', style), card ? null : el('label', { className: 'f' }, 'Background to cut away', key),
+    el('div', { className: 'row' }, el('button', { textContent: 'Save the guide picture', className: 'go', onclick: () => { download(guide(it, S.key), `guide_${it.dll}_${it.name}.png`); status('Saved to your Downloads folder.'); } }), P.copy), P.box,
+    html(`<ol><li>Save the guide picture and copy the prompt with the buttons above.</li><li>Open an AI that draws pictures: </li></ol><div class="row" style="margin:8px 0 8px 20px">${WHERE}</div><ol start="3"><li>Attach the guide picture${it.dll === 'DEER' ? ', then a picture of the deer you want in every frame (the same one each time)' : ''}, paste the prompt and send it. If you can choose a shape, choose <b>${ratioFor(it)}</b>.</li><li>Not happy? Ask for it again, or say what to change.</li><li>Save the picture you like, then click Next.</li></ol>`),
+    nav(['Back', () => showList()], ['Next', () => dropStep(), true]));
+  showGuide();
+  function showGuide() { const g = guide(it, S.key); g.style.cssText = 'max-height:70vh;border-radius:8px'; $('main').replaceChildren(el('div', { className: 'dim', textContent: 'The guide picture: this is what you give the AI.' }), g); }
+}
+async function loadPicture(f) { if (!f || !/^image\//.test(f.type || 'image/')) throw new Error('that is not a picture'); const b = await createImageBitmap(f); const c = canvas(b.width, b.height); c.getContext('2d').drawImage(b, 0, 0); b.close(); return c; }
+function dropBox(text, got) {
+  const inp = el('input', { type: 'file', accept: 'image/*', style: 'display:none' }), d = el('div', { className: 'drop' }, el('p', { textContent: text, style: 'font-size:18px;margin:0 0 14px' }), el('button', { className: 'big go', textContent: 'Choose the picture…', onclick: () => inp.click() }), el('p', { className: 'dim', textContent: 'You can also drag it here, or press Ctrl+V if you copied it.' }), inp);
+  const take = async f => { try { status('Opening the picture…', true); await breathe(); const c = await loadPicture(f); status(''); document.onpaste = null; got(c); } catch (e) { status('Could not open that: ' + e.message + '. Save it as PNG or JPG and try again.'); } };
+  inp.onchange = () => inp.files[0] && take(inp.files[0]); d.ondragover = e => { e.preventDefault(); d.classList.add('over'); }; d.ondragleave = () => d.classList.remove('over'); d.ondrop = e => { e.preventDefault(); d.classList.remove('over'); const f = e.dataTransfer.files[0]; f ? take(f) : status('Save the picture to your computer first, then drag the file here.'); };
+  document.onpaste = e => { const f = [...e.clipboardData.files][0]; if (f) take(f); }; return d;
+}
+function dropStep() {
+  side('Step 2 of 3', 'Put the AI\'s picture in', p('Use the picture you saved from the AI. Take the biggest size it offers.'), p('PNG is best. JPG works too, but its edges are a little rougher.', 'dim'), nav(['Back', askStep]));
+  $('main').replaceChildren(dropBox('Drop the finished picture here', c => { S.src = c; prepare(); fitStep(); }));
+}
+
+// ----- cutting out -----
+function borderColour(d, w, h) { const v = [[], [], []]; const add = (x, y) => { const i = 4 * (y * w + x); for (let c = 0; c < 3; c++) v[c].push(d[i + c]); }; const sx = Math.max(1, w >> 7), sy = Math.max(1, h >> 7); for (let x = 0; x < w; x += sx) { add(x, 1); add(x, 0); } for (let y = 0; y < h * .7; y += sy) { add(0, y); add(w - 1, y); } const m = v.map(a => a.sort((x, y) => x - y)[a.length >> 1]), spread = Math.max(...v.map(a => a[Math.floor(a.length * .85)] - a[Math.floor(a.length * .15)])); return { m, spread }; }
+function detect(d, w, h) {
+  let clear = 0; for (let i = 3; i < d.length; i += 4) clear += d[i] < 10; if (clear > .02 * w * h) return 'clear';
+  const { m: [r, g, b], spread } = borderColour(d, w, h), hi = Math.max(r, g, b, 1); if ((Math.min(r, b) - g) / hi > .45) return 'pink'; if ((g - Math.max(r, b)) / hi > .4) return 'green'; return spread < 26 ? 'plain' : 'none';
+}
+function minFilter(a, w, h, r) { const t = new Float32Array(a.length), o = new Float32Array(a.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 1e9; for (let k = Math.max(0, x - r); k <= Math.min(w - 1, x + r); k++) m = Math.min(m, a[y * w + k]); t[y * w + x] = m; } for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let m = 1e9; for (let k = Math.max(0, y - r); k <= Math.min(h - 1, y + r); k++) m = Math.min(m, t[k * w + x]); o[y * w + x] = m; } return o; }
+function soften(a, w, h) { const o = new Float32Array(a.length); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, n = 0; for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) { s += a[j * w + i]; n++; } o[y * w + x] = s / n; } return o; }
+function regions(mask, w, h) { // 4-connected pieces: label per pixel (0 = outside the mask) and their sizes
+  const lab = new Int32Array(mask.length), size = [0], st = new Int32Array(mask.length); for (let i = 0; i < mask.length; i++) { if (!mask[i] || lab[i]) continue; const L = size.length; let n = 0, sp = 0; st[sp++] = i; lab[i] = L; while (sp) { const q = st[--sp], x = q % w; n++; if (x && mask[q - 1] && !lab[q - 1]) { lab[q - 1] = L; st[sp++] = q - 1; } if (x < w - 1 && mask[q + 1] && !lab[q + 1]) { lab[q + 1] = L; st[sp++] = q + 1; } if (q >= w && mask[q - w] && !lab[q - w]) { lab[q - w] = L; st[sp++] = q - w; } if (q < mask.length - w && mask[q + w] && !lab[q + w]) { lab[q + w] = L; st[sp++] = q + w; } } size.push(n); } return { lab, size };
+}
+function cutOut(src, o) { // { mode, strength 0..100, trim, specks, holes } -> canvas with alpha
+  const w = src.width, h = src.height, im = src.getContext('2d').getImageData(0, 0, w, h), d = im.data; if (o.mode === 'none') return src;
+  let a = new Float32Array(w * h); const lo = .5 - .0062 * o.strength, wide = .4; // strength 48 gives the cut-off the art scripts use (0.2)
+  if (o.mode === 'clear') for (let i = 0; i < a.length; i++) a[i] = d[4 * i + 3];
+  else if (o.mode === 'plain') { // only what is joined to the edge of the picture, so white parts inside stay
+    const { m } = borderColour(d, w, h), t = 6 + o.strength * .9, near = new Uint8Array(w * h), dist = new Float32Array(w * h);
+    for (let i = 0; i < near.length; i++) { dist[i] = Math.max(Math.abs(d[4 * i] - m[0]), Math.abs(d[4 * i + 1] - m[1]), Math.abs(d[4 * i + 2] - m[2])); near[i] = dist[i] < t; }
+    const { lab } = regions(near, w, h), edge = new Set(); for (let x = 0; x < w; x++) { edge.add(lab[x]); edge.add(lab[(h - 1) * w + x]); } for (let y = 0; y < h; y++) { edge.add(lab[y * w]); edge.add(lab[y * w + w - 1]); } edge.delete(0);
+    for (let i = 0; i < a.length; i++) a[i] = edge.has(lab[i]) ? 0 : 255;
+  } else for (let i = 0; i < a.length; i++) {
+    const j = 4 * i, r = d[j], g = d[j + 1], b = d[j + 2], hi = Math.max(r, g, b, 96); let m; // 96: a faint tint in deep shadow is not background
+    if (o.mode === 'pink') { m = Math.abs(r - b) > .45 * hi ? 0 : (Math.min(r, b) - g) / hi; if (m > 0) { const s = Math.min(r, b) - g; d[j] = r - s; d[j + 2] = b - s; } } else { m = (g - Math.max(r, b)) / hi; if (m > 0) d[j + 1] = Math.max(r, b); }
+    a[i] = 255 * clamp(1 - (m - lo) / wide, 0, 1);
+  }
+  if (o.mode !== 'clear' && o.trim) { const e = soften(minFilter(a, w, h, o.trim), w, h); for (let i = 0; i < a.length; i++) a[i] = Math.min(a[i], e[i]); }
+  if (o.specks || o.holes) { const on = new Uint8Array(w * h); let total = 0; for (let i = 0; i < a.length; i++) total += on[i] = a[i] > 60;
+    if (o.specks) { const { lab, size } = regions(on, w, h), lim = Math.max(12, total * .0006); for (let i = 0; i < a.length; i++) if (!on[i] ? a[i] > 0 && a[i] < 24 : size[lab[i]] < lim) a[i] = 0; }
+    if (o.holes) { const off = on.map(v => 1 - v), { lab, size } = regions(off, w, h), edge = new Set(); for (let x = 0; x < w; x++) { edge.add(lab[x]); edge.add(lab[(h - 1) * w + x]); } for (let y = 0; y < h; y++) { edge.add(lab[y * w]); edge.add(lab[y * w + w - 1]); } for (let i = 0; i < a.length; i++) if (off[i] && !edge.has(lab[i]) && size[lab[i]] < total * .002) a[i] = 255; } }
+  for (let i = 0; i < a.length; i++) d[4 * i + 3] = a[i]; const c = canvas(w, h); c.getContext('2d').putImageData(im, 0, 0); return c;
+}
+function box(c, t = 100) { const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data; let x0 = w, y0 = h, x1 = 0, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[4 * (y * w + x) + 3] >= t) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; } return x1 ? [x0, y0, x1, y1] : [0, 0, w, h]; }
+
+function prepare() {
+  const it = S.it, K = 4, W = it.w * K, H = it.h * K, lim = clamp(Math.max(W, H) * 1.5, 1000, 2600), s = S.src, k = Math.min(1, lim / Math.max(s.width, s.height));
+  S.work = k < 1 ? resized(s, Math.round(s.width * k), Math.round(s.height * k)) : s; const d = S.work.getContext('2d').getImageData(0, 0, S.work.width, S.work.height).data, card = isCard(it);
+  S.cut = { mode: card ? 'none' : detect(d, S.work.width, S.work.height), strength: 48, trim: 1, specks: true, holes: false };
+  S.fit = { size: 100, x: 0, y: 0, flip: false, shape: card && it.kind === 'sprite', ghost: false }; S.words = { text: '', font: 'Georgia', size: 30, y: 80, x: 50, colour: '#f3e6c8', edge: true };
+  S.low = !card && it.name !== 'RIFLE'; S.windows = it.kind === 'picture' && /^(142|144)$/.test(it.name); S.cutC = null; S.back = S.back || (it.dll.startsWith('MAP') ? PLACE[it.dll].bg : '#6d8468');
+}
+function compose() { // the finished picture at 4x
+  const it = S.it, K = 4, W = it.w * K, H = it.h * K, c = canvas(W, H), x = c.getContext('2d'), f = S.fit; x.imageSmoothingQuality = 'high';
+  if (!S.cutC) { S.cutC = cutOut(S.work, S.cut); S.box = S.cut.mode === 'none' ? [0, 0, S.work.width, S.work.height] : box(S.cutC); }
+  const [bx0, by0, bx1, by1] = S.box, bw = bx1 - bx0, bh = by1 - by0; let k, cx, bottom;
+  if (isCard(it) || S.cut.mode === 'none') { k = Math.max(W / bw, H / bh); cx = W / 2; bottom = (H + bh * k) / 2; }
+  else { S.obox = S.obox && S.oboxFor === it ? S.obox : box(original(it)); S.oboxFor = it; const o = S.obox.map(v => v * K); k = Math.min((o[3] - o[1]) / bh, W / bw, H / bh); cx = clamp((o[0] + o[2]) / 2, bw * k / 2, W - bw * k / 2); bottom = o[3]; }
+  k *= f.size / 100; const w = bw * k, h = bh * k, X = cx - w / 2 + f.x * K, Y = bottom - h + f.y * K; x.save(); if (f.flip) { x.translate(2 * X + w, 0); x.scale(-1, 1); }
+  const tw = Math.round(w), th = Math.round(h), piece = canvas(bw, bh); piece.getContext('2d').drawImage(S.cutC, bx0, by0, bw, bh, 0, 0, bw, bh); x.drawImage(w < bw / 2 ? resized(piece, Math.max(1, tw), Math.max(1, th)) : piece, X, Y, w, h); x.restore();
+  if (f.shape || (S.glass ?? it.name === 'BINOCULARS') && isLens(it)) { const m = canvas(it.w, it.h), md = m.getContext('2d').createImageData(it.w, it.h), i = it.idx; for (let n = 0; n < i.length; n++) md.data[4 * n + 3] = (f.shape ? i[n] !== 1 : i[n] === 2) ? 255 : 0; m.getContext('2d').putImageData(md, 0, 0); x.globalCompositeOperation = f.shape ? 'destination-in' : 'destination-out'; x.imageSmoothingEnabled = true; x.drawImage(m, 0, 0, W, H); x.globalCompositeOperation = 'source-over'; }
+  if (S.windows) { const on = new Uint8Array(it.w * it.h), i = it.idx; for (let n = 0; n < i.length; n++) { const q = it.pal[i[n]]; on[n] = q[0] + q[1] + q[2] < 12; } const { lab, size } = regions(on, it.w, it.h), m = canvas(it.w, it.h), md = m.getContext('2d').createImageData(it.w, it.h); for (let n = 0; n < on.length; n++) md.data[4 * n + 3] = on[n] && size[lab[n]] > on.length * .02 ? 255 : 0; m.getContext('2d').putImageData(md, 0, 0); x.drawImage(m, 0, 0, W, H); }
+  const t = S.words; if (t.text) { x.font = `bold ${Math.round(H * t.size / 100)}px "${t.font}", serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; const tx = W * t.x / 100, ty = H * t.y / 100; if (t.edge) { x.lineWidth = H * t.size / 100 * .16; x.lineJoin = 'round'; x.strokeStyle = '#1b1208'; x.strokeText(t.text, tx, ty); } x.fillStyle = t.colour; x.fillText(t.text, tx, ty); }
+  return c;
+}
+const slider = (name, obj, key, min, max, step, then, unit = '') => { const o = el('output', { textContent: obj[key] + unit }), i = el('input', { type: 'range', min, max, step, value: obj[key], ariaLabel: name, oninput: e => { obj[key] = +e.target.value; o.textContent = obj[key] + unit; then(); } }); const l = el('label', { className: 's' }, name, i, o); l.set = v => { obj[key] = v; i.value = v; o.textContent = Math.round(v * 10) / 10 + unit; }; return l; };
+const check = (name, obj, key, then) => el('label', { className: 'c' }, el('input', { type: 'checkbox', checked: obj[key], onchange: e => { obj[key] = e.target.checked; then(); } }), name);
+function fitStep() {
+  const it = S.it, view = canvas(it.w * 4, it.h * 4), card = isCard(it); let queued = 0, dragging = null; view.style.cssText = 'cursor:move;border-radius:6px;touch-action:none;max-height:calc(100vh - 190px);width:auto;height:auto;object-fit:contain';
+  const redraw = () => { if (queued) return; queued = requestAnimationFrame(() => { queued = 0; S.out = compose(); const x = view.getContext('2d'); x.fillStyle = S.back; x.fillRect(0, 0, view.width, view.height); x.drawImage(S.out, 0, 0); if (S.fit.ghost) { x.globalAlpha = .5; x.imageSmoothingEnabled = true; x.drawImage(original(it), 0, 0, view.width, view.height); x.globalAlpha = 1; } }); };
+  let wait = 0; const recut = () => { clearTimeout(wait); wait = setTimeout(async () => { status('Cutting out…', true); await breathe(); S.cutC = null; redraw(); requestAnimationFrame(() => status('')); }, 120); };
+  const sx = slider('Left / right', S.fit, 'x', -it.w, it.w, .5, redraw), sy = slider('Up / down', S.fit, 'y', -it.h, it.h, .5, redraw), sz = slider('Size', S.fit, 'size', 20, 300, 1, redraw, '%');
+  view.onpointerdown = e => { dragging = [e.clientX, e.clientY, S.fit.x, S.fit.y]; view.setPointerCapture(e.pointerId); }; view.onpointerup = view.onpointercancel = () => dragging = null;
+  view.onpointermove = e => { if (!dragging) return; const k = it.w / view.getBoundingClientRect().width; sx.set(Math.round(2 * (dragging[2] + (e.clientX - dragging[0]) * k)) / 2); sy.set(Math.round(2 * (dragging[3] + (e.clientY - dragging[1]) * k)) / 2); redraw(); };
+  view.onwheel = e => { e.preventDefault(); sz.set(clamp(Math.round(S.fit.size * (e.deltaY < 0 ? 1.03 : 1 / 1.03) * 10) / 10, 20, 300)); redraw(); };
+  const mode = el('select', { onchange: e => { S.cut.mode = e.target.value; recut(); } }, ...[['pink', 'pink background'], ['green', 'green background'], ['plain', 'plain background (white, grey…)'], ['clear', 'already see-through'], ['none', 'nothing, use the whole picture']].map(([v, t]) => el('option', { value: v, textContent: t }))); mode.value = S.cut.mode;
+  const back = el('div', { className: 'row' }, 'Look at it on', ...[['#e4e8ee', 'snow'], ['#a98a50', 'dry grass'], ['#6d8468', 'green'], ['#000000', 'black']].map(([c, n]) => el('button', { textContent: n, onclick: () => { S.back = c; redraw(); } })));
+  const T = S.words, words = el('details', {}, el('summary', { textContent: 'Add words' }), p('AIs misspell. Type the words here instead.', 'dim'), el('input', { type: 'text', value: T.text, placeholder: 'HUNT', ariaLabel: 'Words', oninput: e => { T.text = e.target.value; redraw(); } }),
+    el('div', { className: 'row' }, el('select', { ariaLabel: 'Font', onchange: e => { T.font = e.target.value; redraw(); } }, ...['Georgia', 'Rockwell', 'Arial Black', 'Impact', 'Courier New', 'Times New Roman'].map(f => el('option', { textContent: f }))), el('input', { type: 'color', value: T.colour, ariaLabel: 'Colour of the words', oninput: e => { T.colour = e.target.value; redraw(); } })), slider('Letter size', T, 'size', 5, 100, 1, redraw, '%'), slider('Across', T, 'x', 0, 100, 1, redraw, '%'), slider('Down', T, 'y', 0, 100, 1, redraw, '%'), check('Dark edge round the letters', T, 'edge', redraw));
+  side('Step 3 of 3', 'Cut out and fit', p(card ? 'The picture fills the whole space. Drag it to move it, and turn the mouse wheel to make it bigger or smaller.' : 'It is already placed where the old one was: same height, standing on the same line. Drag to move it, and turn the mouse wheel for the size.'),
+    S.cut.mode === 'none' && !card ? p('<b class="bad">I couldn\'t find a flat background to cut away.</b> Ask the AI again for a flat pink background, or pick what to cut below.') : null,
+    card ? null : el('label', { className: 'f' }, 'Cut away', mode), card ? null : slider('Cut more', S.cut, 'strength', 0, 80, 1, recut), card ? null : slider('Trim the edge', S.cut, 'trim', 0, 4, 1, recut, ' px'), card ? null : check('Remove loose specks', S.cut, 'specks', recut), card ? null : check('Fill small holes inside (not for bare branches)', S.cut, 'holes', recut),
+    sz, sx, sy, check('Mirror it', S.fit, 'flip', redraw), check('Show the old picture on top, to compare', S.fit, 'ghost', redraw), it.kind === 'sprite' ? check('Cut to the old picture\'s exact outline', S.fit, 'shape', redraw) : null,
+    isLens(it) ? el('label', { className: 'c' }, el('input', { type: 'checkbox', checked: S.glass ?? it.name === 'BINOCULARS', onchange: e => { S.glass = e.target.checked; redraw(); } }), 'Cut out the glass where the old one had it') : null, S.windows ? check('Put the game\'s black windows back', S, 'windows', redraw) : null, words,
+    it.kind === 'sprite' ? check('Also save a small copy with the new outline (keeps the old art from showing round it' + (/^(DEER|MAP)/.test(it.dll) ? ', and shots hit the new shape)' : ')'), S, 'low', () => {}) : null, back, nav(['Back', dropStep], ['Save to my pack', saveItem, true]));
+  $('main').replaceChildren(view, el('div', { className: 'dim', textContent: `Some of the background colour left at the edges? Move "Cut more" or "Trim the edge" up. Parts missing? Move them down.` })); if (card) $('main').lastChild.textContent = 'What you see is what the game shows.'; redraw();
+}
+
+// ----- the small 8-bit copy with the new outline (as tools/nanobanana_art.py low_res) -----
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+async function indexedPng(w, h, idx, pal) {
+  const raw = new Uint8Array((w + 1) * h); for (let y = 0; y < h; y++) raw.set(idx.subarray(y * w, y * w + w), y * (w + 1) + 1);
+  const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+  const chunk = (t, d) => { const o = new Uint8Array(12 + d.length), v = new DataView(o.buffer); v.setUint32(0, d.length); for (let i = 0; i < 4; i++) o[4 + i] = t.charCodeAt(i); o.set(d, 8); let c = 0xffffffff; for (let i = 4; i < 8 + d.length; i++) c = CRC[(c ^ o[i]) & 255] ^ (c >>> 8); v.setUint32(8 + d.length, (c ^ 0xffffffff) >>> 0); return o; };
+  const hd = new Uint8Array(13), v = new DataView(hd.buffer); v.setUint32(0, w); v.setUint32(4, h); hd[8] = 8; hd[9] = 3; return new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', hd), chunk('PLTE', new Uint8Array(pal.flat())), chunk('tRNS', new Uint8Array([255, 0])), chunk('IDAT', z), chunk('IEND', new Uint8Array())], { type: 'image/png' });
+}
+function lowIndices(it, hd) {
+  const w = it.w, h = it.h, d = resized(hd, w, h).getContext('2d').getImageData(0, 0, w, h).data, old = it.idx, out = new Uint8Array(w * h), lens = isLens(it), cache = new Map();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const n = y * w + x, a = d[4 * n + 3]; if (a < 128) { out[n] = lens && old[n] === 2 ? 2 : 1; continue; }
+    let r = d[4 * n], g = d[4 * n + 1], b = d[4 * n + 2]; if (a < 153) { let s = 0, R = 0, G = 0, B = 0; for (let j = Math.max(0, y - 2); j <= Math.min(h - 1, y + 2); j++) for (let i = Math.max(0, x - 2); i <= Math.min(w - 1, x + 2); i++) { const q = 4 * (j * w + i), t = d[q + 3]; s += t; R += d[q] * t; G += d[q + 1] * t; B += d[q + 2] * t; } r = R / s; g = G / s; b = B / s; }
+    const key = (r >> 2) << 12 | (g >> 2) << 6 | b >> 2; let best = cache.get(key); if (best === undefined) { let m = 1e9; for (let i = 2; i < 256; i++) { if (lens && i === 2) continue; const c = it.pal[i], e = (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2; if (e < m) { m = e; best = i; } } cache.set(key, best); } out[n] = best; }
+  return out;
+}
+async function keepOld(parts, n) { // what was there before goes to backup-pack-maker (the game ignores it)
+  const d = await dirAt(packParts(...parts)), f = d && await fileIn(d, n); if (!f) return false; const t = new Date(), z = v => String(v).padStart(2, '0'); await write(packParts('backup-pack-maker', `${t.getFullYear()}${z(t.getMonth() + 1)}${z(t.getDate())}-${z(t.getHours())}${z(t.getMinutes())}${z(t.getSeconds())}`, ...parts), n, await f.arrayBuffer()); return true;
+}
+async function putPicture(it, c) {
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); if (!blob) throw new Error('the picture is too big for this browser');
+  if (it.kind === 'sprite') { const old = await keepOld([it.dll, 'hd'], it.name + '.png'); await write(packParts(it.dll, 'hd'), it.name + '.png', blob); return { old, where: `${it.dll}\\hd\\${it.name}.png` }; }
+  const dir = await dirAt(packParts('pictures', it.dll), true); let name = it.name + '.png'; const names = []; for await (const n of dir.keys()) names.push(n); if (!names.includes(name)) name = names.find(n => new RegExp(`^${it.name}[ _-].*\\.png$`, 'i').test(n)) || name;
+  const old = await keepOld(['pictures', it.dll], name); await write(packParts('pictures', it.dll), name, blob); await pictureIndex(); return { old, where: `pictures\\${it.dll}\\${name}` };
+}
+async function pictureIndex() { // the mod finds full-screen pictures through this list; the installer brings it
+  const d = await dirAt(['mods', 'pictures'], true); if (await fileIn(d, 'index.txt')) return; status('Writing the list of pictures…', true); let t = '';
+  for (const p of GAME.pictures) { await breathe(); let hi = 0xcbf29ce4, lo = 0x84222325; for (const b of p.idx) { lo = (lo ^ b) >>> 0; const l = lo * 0x1b3, c = Math.floor(l / 4294967296); hi = (Math.imul(hi, 0x1b3) + (lo << 8) + c) >>> 0; lo = l >>> 0; } t += `${p.w}x${p.h}_${(hi >>> 0).toString(16).padStart(8, '0')}${lo.toString(16).padStart(8, '0')} ${p.dll}/${p.name}\n`; }
+  await write(['mods', 'pictures'], 'index.txt', new Blob([t]));
+}
+async function saveItem() {
+  const it = S.it; status('Saving…', true); await breathe();
+  try {
+    S.out = compose(); const r = await putPicture(it, S.out), low = it.kind === 'sprite' && S.low;
+    if (low) { await keepOld([it.dll], it.name + '.png'); await write(packParts(it.dll), it.name + '.png', await indexedPng(it.w, it.h, lowIndices(it, S.out), it.pal)); }
+    if (it.name === '152' && it.dll !== 'MAP4') { await keepOld([it.dll, 'hd'], 'SMMAP.png'); await write(packParts(it.dll, 'hd'), 'SMMAP.png', await new Promise(q => S.out.toBlob(q, 'image/png'))); }
+    status(''); savedStep(it, r, HAND.test(it.name) && /^(RIFLE|GUN\d|CBOW1?)$/.test(it.name) ? '<b>One more thing:</b> open <a href="hitmask-editor.html" style="color:var(--accent)">Set sights and hit areas</a> and click this weapon\'s sight, so shots go where it points.' : '');
+  } catch (e) { status(''); alert('Saving did not work: ' + e.message + '\n\nIf the game is open, close it and try again.'); }
+}
+function savedStep(it, r, more) {
+  side('Done', 'Saved', p(`<b class="ok">${info(it)[0]}</b> is in your pack <b>${esc(packName())}</b>, as <code>${esc(r.where)}</code>.`), r.old ? p('The picture that was there before is in the pack\'s <code>backup-pack-maker</code> folder.', 'dim') : null, more ? p(more) : null,
+    html(`<b>See it in the game</b><ol><li>Start Deer Hunter HD and press <b>F9</b>.</li><li>Click <b>Art pack</b> until it shows <b>${esc(packName())}</b>.</li><li>Click <b>Restart the game to apply</b>.</li></ol>`), nav(['Make another', () => showList(), true], ['Change this one', isPano(it) ? panoResult : fitStep]));
+}
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+// ---------- Hunt views ----------
+const PB = 'Image 1 is a wide landscape photograph with a magenta strip in the middle. Fill the magenta strip so the picture becomes one seamless continuous photograph: continue the sky, the distant treeline and the ground from the left part into the right part, with the horizon at exactly the same height. Keep the left and right parts exactly as they are. Nothing in front of the horizon. No text.';
+function panoStart() {
+  const it = S.it, P = promptBox(() => promptFor(it, S.what, 'pink', S.style)), g = guide(it, 'pink'); g.style.cssText = 'width:100%;border-radius:8px';
+  side('Step 1 of 4', info(it)[0], el('label', { className: 'f' }, 'What should the place look like?', el('textarea', { value: S.what, style: 'min-height:130px', oninput: e => { S.what = e.target.value; P.refresh(); } })),
+    el('div', { className: 'row' }, el('button', { textContent: 'Save the guide picture', className: 'go', onclick: () => { download(guide(it, 'pink'), `guide_${it.dll}_view.png`); status('Saved to your Downloads folder.'); } }), P.copy), P.box,
+    html(`<ol><li>Save the guide picture and copy the prompt.</li><li>Open an AI that draws pictures:</li></ol><div class="row" style="margin:8px 0 8px 20px">${WHERE}</div><ol start="3"><li>Attach the guide picture, paste the prompt, choose the widest shape (<b>21:9</b>) and the biggest size, and send it.</li><li>Save the result, then click Next.</li></ol>`), p('Leave trees, bushes and rocks out of the field: the game puts its own there.', 'dim'), nav(['Back', () => showList()], ['Next', panoDrop, true]));
+  $('main').replaceChildren(el('div', { className: 'dim', textContent: 'The guide picture: part of the old view, for the height of the horizon.' }), g);
+}
+function panoDrop() { side('Step 2 of 4', 'Put the AI\'s picture in', p('A wide picture works best (21:9).'), nav(['Back', panoStart])); $('main').replaceChildren(dropBox('Drop the wide picture here', c => { if (c.width < c.height * 1.7) return void (status('That picture is not wide enough. Ask the AI for a 21:9 picture.'), panoDrop()); S.A = c.height > 3300 ? resized(c, Math.round(c.width * 3200 / c.height), 3200) : c; S.hz = findHorizon(S.A, it()); S.B = null; panoLine(); })); function it() { return S.it.dll; } }
+function findHorizon(c, m) { // the strongest dark-to-light step near where the old one had it (as nb3_scenery.py)
+  const w = 256, h = Math.round(c.height * 512 / c.width), d = resized(c, w, h).getContext('2d').getImageData(0, 0, w, h).data, r = []; for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w; x++) { const i = 4 * (y * w + x); s += .3 * d[i] + .59 * d[i + 1] + .11 * d[i + 2]; } r.push(s / w); }
+  const q = r.map((_, y) => (r[Math.max(0, y - 1)] + 2 * r[y] + r[Math.min(h - 1, y + 1)]) / 4), c0 = GROUND[m]; let best = Math.round(c0 * h), m0 = -1e9; for (let y = Math.max(1, Math.floor((c0 - .12) * h)); y < (c0 + .14) * h; y++) { const s = q[y + 1] - q[y - 1]; if (s > m0) { m0 = s; best = y; } } return (best + .5) / h;
+}
+function panoLine() {
+  const A = S.A, W = Math.min(1600, A.width), c = canvas(W, Math.round(A.height * W / A.width)), x = c.getContext('2d'), small = resized(A, c.width, c.height); c.style.cssText = 'width:100%;cursor:ns-resize;border-radius:8px;touch-action:none'; let down = false;
+  const draw = () => { x.drawImage(small, 0, 0); const y = S.hz * c.height; x.fillStyle = '#ff3b30'; x.fillRect(0, y - 1, W, 3); x.font = 'bold 20px system-ui'; x.fillStyle = '#000a'; x.fillRect(8, y + 8, 292, 30); x.fillStyle = '#fff'; x.fillText('Drag: where the field starts', 16, y + 30); };
+  const move = e => { const r = c.getBoundingClientRect(); S.hz = clamp((e.clientY - r.top) / r.height, .1, .9); draw(); }; c.onpointerdown = e => { down = true; c.setPointerCapture(e.pointerId); move(e); }; c.onpointermove = e => down && move(e); c.onpointerup = () => down = false;
+  c.tabIndex = 0; c.setAttribute('aria-label', 'The line where the field starts. Move it with the up and down arrow keys.'); c.onkeydown = e => { const k = { ArrowUp: -.002, ArrowDown: .002 }[e.key]; if (k) { e.preventDefault(); S.hz = clamp(S.hz + k, .1, .9); draw(); } };
+  side('Step 3 of 4', 'Show me the ground line', p('Drag the red line to where the <b>field meets the far trees</b>. The game stands its trees and deer on that line. If it is wrong, they float or sink.'), p('Now choose how to close the circle:'),
+    el('button', { className: 'card', onclick: () => { S.B = null; panoJoin(); } }, el('b', { textContent: 'Easy: from this one picture' }), el('span', { textContent: 'Blends the right end into the left end. Fine for even places like a field with woods behind it.' })),
+    el('button', { className: 'card', onclick: panoGap } , el('b', { textContent: 'Best: with a second picture' }), el('span', { textContent: 'The AI draws the missing piece between the two ends. This is how the i2ichardt Pack was made. More detail all round.' })), nav(['Back', panoDrop])); $('main').replaceChildren(c); draw();
+}
+function gapSizes(H) { const W = H * 3.2, A = Math.round(H * 21 / 9), gap = W - A, sd = (A - gap) >> 1; return { W, A, gap, sd, C: 2 * sd + gap }; }
+const panoH = c => { const k = Math.min(c.height, c.width / (21 / 9)); return k >= 2700 ? 3200 : k >= 1800 ? 2400 : 1600; };
+function panoA(H) { const z = gapSizes(H), A = S.A, r = 21 / 9; let w = A.width, h = A.height, x = 0, y = 0; if (w / h > r) { w = h * r; x = (A.width - w) / 2; } else { h = w / r; y = clamp(S.hz * A.height - h * GROUND[S.it.dll], 0, A.height - h); } const c = canvas(z.A, H), q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(A, x, y, w, h, 0, 0, z.A, H); return { c, hz: (S.hz * A.height - y) / h }; }
+function panoGap() {
+  const H = 1200, z = gapSizes(H), a = panoA(H).c, c = canvas(z.C, H), x = c.getContext('2d'); x.fillStyle = '#ff00ff'; x.fillRect(0, 0, z.C, H); x.drawImage(a, z.A - z.sd, 0, z.sd, H, 0, 0, z.sd, H); x.drawImage(a, 0, 0, z.sd, H, z.sd + z.gap, 0, z.sd, H); c.style.cssText = 'width:100%;border-radius:8px';
+  const P = promptBox(() => PB); P.box.style.minHeight = '150px';
+  side('Step 3 of 4', 'Fill the gap', p('This is the right end and the left end of your picture, with the missing piece in pink.'), el('div', { className: 'row' }, el('button', { textContent: 'Save the gap picture', className: 'go', onclick: () => { download(c, `gap_${S.it.dll}_view.png`); status('Saved to your Downloads folder.'); } }), P.copy), P.box, p('Give both to the same AI, again as 21:9 at the biggest size. Then drop its answer on the right.'), nav(['Back', panoLine]));
+  $('main').replaceChildren(c, dropBox('Drop the filled picture here', b => { if (Math.abs(b.width / b.height / (21 / 9) - 1) > .12) return void (status('That picture has another shape than the gap picture. Ask for 21:9.'), panoGap()); S.B = b; panoJoin(); }));
+}
+const px = c => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
+function rowMeans(d, w, h, x0, x1) { const o = new Float32Array(h * 3); for (let y = 0; y < h; y++) for (let x = x0; x < x1; x++) for (let c = 0; c < 3; c++) o[3 * y + c] += d[4 * (y * w + x) + c] / (x1 - x0); return o; }
+function smoothRows(a, r) { const h = a.length / 3, o = new Float32Array(a.length); for (let c = 0; c < 3; c++) { let s = 0, n = 0; for (let y = -r; y < h; y++) { if (y + r < h) { s += a[3 * (y + r) + c]; n++; } if (y - r - 1 >= 0) { s -= a[3 * (y - r - 1) + c]; n--; } if (y >= 0) o[3 * y + c] = s / n; } } return o; }
+async function panoJoin() {
+  status('Joining the ends. This takes a few seconds…', true); await breathe();
+  try {
+    const H = panoH(S.A), W = H * 3.2, out = canvas(W, H), x = out.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; let hz;
+    if (S.B) {
+      const z = gapSizes(H), a = panoA(H), b = resized(S.B, z.C, H); hz = a.hz; const da = px(a.c).data, bi = px(b), db = bi.data, k = Math.round(H * .05), F = H / 10, r = Math.round(H / 60);
+      const l1 = rowMeans(da, z.A, H, z.A - k, z.A), l2 = rowMeans(db, z.C, H, z.sd - k, z.sd), r1 = rowMeans(da, z.A, H, 0, k), r2 = rowMeans(db, z.C, H, z.sd + z.gap, z.sd + z.gap + k), dl = smoothRows(l1.map((v, i) => v - l2[i]), r), dr = smoothRows(r1.map((v, i) => v - r2[i]), r);
+      for (let y = 0; y < H; y++) for (let i = 0; i < z.C; i++) { const t = clamp((i - z.sd) / z.gap, 0, 1), j = 4 * (y * z.C + i); for (let c = 0; c < 3; c++) db[j + c] += dl[3 * y + c] * (1 - t) + dr[3 * y + c] * t; } b.getContext('2d').putImageData(bi, 0, 0);
+      x.drawImage(a.c, 0, 0); x.drawImage(b, z.sd, 0, z.gap, H, z.A, 0, z.gap, H); fade(b, z.sd - F, z.A - F, F, H, false); fade(b, z.sd + z.gap, 0, F, H, true);
+    } else {
+      const F = Math.round(W * .1), full = W + F, A = S.A, s = Math.min(A.width / full, A.height / H), sw = full * s, sh = H * s, sx = (A.width - sw) / 2, sy = clamp(S.hz * A.height - sh * GROUND[S.it.dll], 0, A.height - sh); hz = (S.hz * A.height - sy) / sh;
+      const c = canvas(full, H), q = c.getContext('2d', { willReadFrequently: true }); q.imageSmoothingQuality = 'high'; q.drawImage(A, sx, sy, sw, sh, 0, 0, full, H);
+      const im = q.getImageData(0, 0, full, H), d = im.data, e1 = rowMeans(d, full, H, 0, F), e2 = rowMeans(d, full, H, W, full), df = smoothRows(e1.map((v, i) => v - e2[i]), Math.round(H / 60)); // even out the light, so both ends meet in the same colours
+      for (let y = 0; y < H; y++) for (let i = 0; i < full; i++) { const t = i / full - .5, j = 4 * (y * full + i); for (let k = 0; k < 3; k++) d[j + k] += df[3 * y + k] * t; } q.putImageData(im, 0, 0); x.drawImage(c, 0, 0); fade(c, W, 0, F, H, true);
+    }
+    function fade(src, from, to, n, H, out_) { const t = canvas(n, H), q = t.getContext('2d'); q.drawImage(src, from, 0, n, H, 0, 0, n, H); const g = q.createLinearGradient(0, 0, n, 0); g.addColorStop(out_ ? 0 : 1, '#000'); g.addColorStop(out_ ? 1 : 0, '#0000'); q.globalCompositeOperation = 'destination-in'; q.fillStyle = g; q.fillRect(0, 0, n, H); x.drawImage(t, to, 0); }
+    const want = Math.round(GROUND[S.it.dll] * H), got = Math.round(hz * H); if (Math.abs(want - got) > 2) { const t = canvas(W, H), q = t.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(out, 0, 0, W, got, 0, 0, W, want); q.drawImage(out, 0, got, W, H - got, 0, want, W, H - want); S.out = t; } else S.out = out;
+    status(''); panoResult();
+  } catch (e) { status(''); alert('Joining did not work: ' + e.message + '\n\nClose other programs or browser tabs and try again.'); }
+}
+function panoResult() {
+  const it = S.it, vh = 560, o = resized(S.out, Math.round(S.out.width * vh / S.out.height), vh), c = canvas(Math.round(vh * 1.6), vh), x = c.getContext('2d'), opt = { line: false, old: false, trees: true }; c.style.cssText = 'width:min(100%,1000px);border-radius:8px;cursor:grab;touch-action:none'; let at = o.width - c.width / 2, drag = null, auto = true;
+  const old = resized(original(it), o.width, vh), trees = GAME.sprites.filter(s => s.dll === it.dll && /^(TREE|BUSH)\d+$/.test(s.name)); const me = spin = {};
+  const draw = () => { if (spin !== me) return; if (auto && !drag) at += 1; const w = o.width; at = (at % w + w) % w; const src = opt.old ? old : o; x.drawImage(src, -at, 0); x.drawImage(src, w - at, 0);
+    if (opt.trees) trees.forEach((t, i) => { const depth = .12 + i * .035, k = vh / 800 * depth * 2, g = (GROUND[it.dll] + depth * .16) * vh, X = ((w * (i + .4) / trees.length - at) % w + w) % w; for (const q of [X, X - w]) x.drawImage(original(t), q, g - t.h * k, t.w * k, t.h * k); });
+    if (opt.line) { x.fillStyle = '#ff3b30'; x.fillRect(0, GROUND[it.dll] * vh - 1, c.width, 2); } requestAnimationFrame(draw); };
+  c.onpointerdown = e => { drag = [e.clientX, at]; auto = false; c.setPointerCapture(e.pointerId); }; c.onpointermove = e => { if (drag) at = drag[1] - (e.clientX - drag[0]) * c.width / c.getBoundingClientRect().width; }; c.onpointerup = () => drag = null;
+  side('Step 4 of 4', 'Take a look round', p('Drag the picture to turn. It starts at the join: you should not be able to tell where it is.'), check('Stand a few old trees in it, to check the ground', opt, 'trees', () => {}), check('Show the ground line', opt, 'line', () => {}), check('Show the old view instead', opt, 'old', () => {}), el('label', { className: 'c' }, el('input', { type: 'checkbox', checked: true, onchange: e => auto = e.target.checked }), 'Turn slowly by itself'), p(`Saved size: ${S.out.width} x ${S.out.height}.`, 'dim'), nav(['Back', S.B ? panoGap : panoLine], ['Save to my pack', async () => { status('Saving. A picture this big takes a little while…', true); await breathe(); try { const r = await putPicture(it, S.out); status(''); spin = null; savedStep(it, r); } catch (e) { status(''); alert('Saving did not work: ' + e.message); } }, true]));
+  $('main').replaceChildren(c); draw();
+}
+
+// ---------- Checking a pack ----------
+let checkRun = 0;
+function showCheck() {
+  checkRun++; const C = $('check'); C.innerHTML = ''; const out = el('div', { style: 'display:flex;flex-direction:column;gap:10px' }), boxes = {}, row = el('div', { className: 'row' });
+  for (const [k, n] of [['CTRLS', 'Weapons, buttons and signs'], ['MAP', 'Trees, bushes and rocks'], ['PIC', 'Screens and hunt views'], ['DEER', 'Deer (takes longest)']]) { boxes[k] = el('input', { type: 'checkbox', checked: k !== 'DEER' }); row.append(el('label', { className: 'c' }, boxes[k], n)); }
+  C.append(el('h2', { textContent: `Check the pack "${packName()}"` }), el('p', { className: 'dim', textContent: 'Looks at every picture in the pack. It only reads; nothing is changed unless you click a Fix button.', style: 'margin:0' }), row, el('div', {}, el('button', { className: 'big go', textContent: 'Start checking', onclick: e => runCheck(out, Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, b.checked])), e.target) })), out); show('check');
+}
+const near = (n, list) => { const d = (a, b) => { const m = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { let p = m[0]; m[0] = i; for (let j = 1; j <= b.length; j++) { const t = m[j]; m[j] = Math.min(m[j] + 1, m[j - 1] + 1, p + (a[i - 1] !== b[j - 1])); p = t; } } return m[b.length]; }; let best = null, s = 3; for (const x of list) { const v = d(n.toUpperCase(), x); if (v < s) { s = v; best = x; } } return best; };
+async function runCheck(out, want, btn) {
+  const run = ++checkRun; btn.disabled = true; out.innerHTML = ''; const bar = el('progress', { value: 0, max: 1 }), line = el('span', { className: 'dim' }), sum = el('div'); out.append(sum, el('div', { className: 'row' }, bar, line)); let problems = 0, seen = 0; const fixes = [];
+  const add = (cls, title, text, fix) => { if (cls !== 'info') problems++; const f = el('div', { className: 'find ' + cls }, el('b', { textContent: title }), html(text)); if (fix) { const b = el('button', { textContent: 'Fix it', style: 'margin-top:8px' }); b.onclick = async () => { b.disabled = true; try { b.textContent = await fix(); } catch (x) { b.textContent = 'Did not work: ' + x.message; } }; fixes.push(b); f.append(b); } out.append(f); };
+  try {
+    const pack = await dirAt(packParts()), jobs = [], dlls = [...(want.CTRLS ? ['CTRLS'] : []), ...(want.MAP ? ['MAP1', 'MAP2', 'MAP3', 'MAP4'] : []), ...(want.DEER ? ['DEER'] : [])];
+    const ini = await fileIn(await sub(root, 'mods'), 'settings.ini'), cur = ini && ((await ini.text()).match(/^pack=(.*)$/m) || [])[1]?.trim(); if (cur !== packName()) add('info', 'The game is not using this pack yet', `Press F9 in the game, set <b>Art pack</b> to <b>${esc(packName())}</b> and choose <b>Restart the game to apply</b>.`);
+    for (const dll of dlls) {
+      const dir = await sub(pack, dll); if (!dir) continue; if (dll === 'DEER' && await sub(dir, 'looks')) add('info', 'This pack has its own deer', 'The game shows the deer in <code>DEER\\looks</code>. The pictures in <code>DEER\\hd</code> are only used if that folder is taken out.'); const by = Object.fromEntries(GAME.sprites.filter(s => s.dll === dll).map(s => [s.name.toUpperCase(), s])), names = Object.keys(by), hd = await sub(dir, 'hd'), low = {};
+      for await (const [n, h] of dir.entries()) if (h.kind === 'file') { const m = n.match(/^(.*)\.(\w+)$/); if (!m || /^txt$/i.test(m[2])) continue; if (!/^png$/i.test(m[2])) { add('', `${dll}\\${n} is not a PNG`, 'The game only reads PNG here. Open it in Paint and save it as PNG.'); continue; } if (!by[m[1].toUpperCase()]) { const g = near(m[1], names); add('', `${dll}\\${n}: the game has nothing with this name`, g ? `Did you mean <b>${g}.png</b>? Rename the file.` : 'Check the name in the list of pictures.'); continue; } low[m[1].toUpperCase()] = h; }
+      if (hd) for await (const [n, h] of hd.entries()) { if (h.kind !== 'file') continue; const m = n.match(/^(.*)\.(\w+)$/); if (!m) continue; if (!/^png$/i.test(m[2])) { if (/^(jpe?g|webp|bmp|gif)$/i.test(m[2])) add('', `${dll}\\hd\\${n} is not a PNG`, 'The game only reads PNG here. Open it in Paint and save it as PNG.'); continue; }
+        const N = m[1].toUpperCase(), s = by[N] || by[N.replace(/_\d+$/, '')]; if (!s) { if (dll === 'CTRLS' && N === 'DOE') continue; const g = near(N, names); add('info', `${dll}\\hd\\${n}: not a name the game knows`, (g ? `Did you mean <b>${g}.png</b>? ` : '') + 'The game skips this file.'); continue; } jobs.push({ s, h, n, dll, low: low[s.name.toUpperCase()] }); }
+      for (const [k, h] of Object.entries(low)) { const b = await createImageBitmap(await h.getFile()), s = by[k]; if (b.width !== s.w || b.height !== s.h) add('err', `${dll}\\${k}.png has the wrong size`, `The small copy must be exactly ${s.w} x ${s.h}; it is ${b.width} x ${b.height}, so the game ignores it. Big pictures belong in <code>${dll}\\hd</code>.`); b.close(); }
+    }
+    if (want.PIC) { const q = await sub(pack, 'pictures'); if (q) for await (const [d, dh] of q.entries()) if (dh.kind === 'directory') for await (const [n, h] of dh.entries()) { if (h.kind !== 'file') continue; const s = GAME.pictures.find(p => p.dll === d.toUpperCase() && new RegExp(`^${p.name}([ _-].*)?\\.png$`, 'i').test(n)); s ? jobs.push({ s, h, n, dll: d }) : add('info', `pictures\\${d}\\${n}: not a picture the game knows`, 'The game skips this file.'); } if (!await fileIn(await dirAt(['mods', 'pictures'], true), 'index.txt')) add('err', 'The list of pictures is missing', 'Without <code>mods\\pictures\\index.txt</code> the game can\'t match screens and hunt views.', async () => { await pictureIndex(); status(''); return 'Fixed'; }); }
+    let next = 0; const work = async () => { while (next < jobs.length && run === checkRun) { const j = jobs[next++]; line.textContent = `${j.dll} ${j.n} (${next} of ${jobs.length})`; bar.value = next / jobs.length; try { await checkOne(j, add); } catch (e) { add('err', `${j.dll} ${j.n} can't be opened`, 'The file is damaged or not really a PNG. Save it again as PNG.'); } seen++; } };
+    await Promise.all([work(), work(), work()]); if (run !== checkRun) return;
+    bar.parentNode.remove(); sum.innerHTML = problems ? `<b>Looked at ${seen} pictures and found ${problems} thing${problems > 1 ? 's' : ''} to look at.</b>` : `<b class="ok">Looked at ${seen} pictures. No problems found.</b>`;
+    if (fixes.length > 1) { const all = el('button', { className: 'go', textContent: `Fix all ${fixes.length} that can be fixed`, style: 'margin-top:8px' }); all.onclick = async () => { all.disabled = true; let n = 0; for (const b of fixes) { if (!b.disabled) await b.onclick(); all.textContent = `Fixing ${++n} of ${fixes.length}…`; } all.textContent = 'Done. The old files are in backup-pack-maker'; }; sum.append(el('div', {}, all)); }
+  } finally { btn.disabled = false; btn.textContent = 'Check again'; }
+}
+async function checkOne(j, add) {
+  const { s, h, dll, n } = j, f = await h.getFile(), b = await createImageBitmap(f), W = b.width, H = b.height, sprite = s.kind === 'sprite', where = sprite ? `${dll}\\hd\\${n}` : `pictures\\${dll}\\${n}`, name = `${info(s)[0]} (${where})`;
+  if (isPano(s)) { const w = 1600, q = canvas(w, 500); q.getContext('2d').drawImage(b, 0, 0, w, 500); const e = canvas(8, 500), ex = e.getContext('2d'); ex.drawImage(b, W - 4, 0, 4, H, 0, 0, 4, 500); ex.drawImage(b, 0, 0, 4, H, 4, 0, 4, 500); const d = ex.getImageData(0, 0, 8, 500).data; let seam = 0, norm = 0; for (let y = 0; y < 500; y++) for (let c = 0; c < 3; c++) { seam += Math.abs(d[4 * (8 * y + 3) + c] - d[4 * (8 * y + 4) + c]); norm += (Math.abs(d[4 * (8 * y + 1) + c] - d[4 * (8 * y + 2) + c]) + Math.abs(d[4 * (8 * y + 5) + c] - d[4 * (8 * y + 6) + c])) / 2; }
+    if (seam / 1500 > 4 + 2.5 * norm / 1500) add('', `${name}: a line where the circle closes`, 'The right end doesn\'t run on into the left end. Put the picture through "Make a hunt view" once more.'); if (Math.abs(W / H / 3.2 - 1) > .02) add('', `${name}: wrong shape`, `It should be 3.2 times as wide as it is high (such as 7680 x 2400). It is ${W} x ${H}, so the game stretches it.`); if (W < 5120) add('info', `${name}: a bit small`, `It is ${W} wide. 7680 or 10240 looks sharper in a big window.`); b.close(); return; }
+  if (!tiny(s) && Math.abs(W / H / (s.w / s.h) - 1) > .08) add('', `${name}: wrong shape`, `The game stretches it to ${s.w} x ${s.h}, so it will look squashed or pulled. Make it ${s.w * 4} x ${s.h * 4}.`);
+  if (!tiny(s) && W < s.w * 3 && H < s.h * 3) add('info', `${name}: a bit small`, `It is ${W} x ${H}. At ${s.w * 4} x ${s.h * 4} it stays sharp in a big window.`);
+  if (!sprite || tiny(s) || s.name === 'SMMAP') { b.close(); return; }
+  const K = Math.min(4, Math.max(1, Math.floor(1600 / Math.max(s.w, s.h)))), w = s.w * K, hh = s.h * K; const whole = canvas(W, H); whole.getContext('2d').drawImage(b, 0, 0); b.close(); const c = resized(whole, w, hh), d = c.getContext('2d').getImageData(0, 0, w, hh).data; let pink = 0, vis = 0, clear = 0;
+  const base = s.name === n.replace(/\.png$/i, ''); for (let i = 0; i < d.length; i += 4) { const a = d[i + 3]; if (a < 16) { clear++; continue; } if (a < 40) continue; vis++; const r = d[i], g = d[i + 1], bl = d[i + 2]; if (Math.min(r, bl) - g > 48 && Math.abs(r - bl) < .4 * Math.max(r, bl)) pink++; }
+  if (!vis) return add('err', `${name} is empty`, 'Everything in it is see-through.');
+  const fixed = `<br>Make it again with "Make a picture", with "Cut more" or "Trim the edge" a little higher.`; if (pink > Math.max(25, vis * .004)) add('', `${name}: pink left at the edges`, `About ${(100 * pink / vis).toFixed(1)}% of it is pink.` + fixed, async () => { await keepOld([dll, 'hd'], n); const im = whole.getContext('2d').getImageData(0, 0, W, H), q = im.data; for (let i = 0; i < q.length; i += 4) { const k = Math.min(q[i], q[i + 2]) - q[i + 1]; if (k > 0 && Math.abs(q[i] - q[i + 2]) < .45 * Math.max(q[i], q[i + 2])) { q[i] -= k; q[i + 2] -= k; if (k > 100) q[i + 3] = 0; } } whole.getContext('2d').putImageData(im, 0, 0); await write(packParts(dll, 'hd'), n, await new Promise(r => whole.toBlob(r, 'image/png'))); return 'Fixed: the pink is taken out (the old file is in backup-pack-maker)'; });
+  if (!isCard(s) && clear < .005 * w * hh) add('err', `${name}: the background was not cut away`, 'It has no see-through parts, so the game shows a box round it. Use "Make a picture" to cut it out.');
+  if (isLens(s)) { const i = s.idx; let lens = 0, full = 0; for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (i[y * s.w + x] === 2) { lens++; full += d[4 * ((y * K + (K >> 1)) * w + x * K + (K >> 1)) + 3] > 200; } if (full > .35 * lens) add('err', `${name}: you can't see through the glass`, 'The glass must be fully see-through, or the zoomed view is hidden behind it.'); return; }
+  if (base && !isCard(s) && !/^(CBOW1?|GUN\d)$/.test(s.name)) { // old pixels showing where the new art is see-through
+    let li = null; if (j.low) { const lb = await createImageBitmap(await j.low.getFile()); if (lb.width === s.w && lb.height === s.h) { const q = canvas(s.w, s.h); q.getContext('2d').drawImage(lb, 0, 0); li = q.getContext('2d').getImageData(0, 0, s.w, s.h).data; } lb.close(); }
+    const i = s.idx, key = s.pal[1], m = resized(whole, s.w, s.h).getContext('2d').getImageData(0, 0, s.w, s.h).data; let peek = 0, solid = 0; for (let k = 0; k < i.length; k++) { const on = li ? li[4 * k + 3] >= 128 && !(li[4 * k] === key[0] && li[4 * k + 1] === key[1] && li[4 * k + 2] === key[2]) : i[k] !== 1; solid += on; if (on && m[4 * k + 3] < 12) peek++; }
+    if (peek > Math.max(30, .06 * solid)) add('', `${name}: the old picture shows round it`, `The new art has another outline than the ${li ? 'small copy' : 'old picture'}, so old pixels show through beside it (about ${Math.round(100 * peek / solid)}% of the ${li ? 'copy' : 'old one'}).`, async () => { await keepOld([dll], s.name + '.png'); await write(packParts(dll), s.name + '.png', await indexedPng(s.w, s.h, lowIndices(s, whole), s.pal)); return 'Fixed: saved a small copy with the new outline'; });
+  }
+}
+</script>
+</body>
+</html>

@@ -22,7 +22,8 @@ Remove-Item dist -Recurse -Force -ErrorAction SilentlyContinue
 $f = "$out\files"
 New-Item -ItemType Directory -Force "$f\mods\packs", "$f\mods\pictures" | Out-Null
 Copy-Item "installer\Install Deer Hunter HD.bat", "installer\How to install.txt" $out
-Copy-Item installer\install.ps1, "$bin\ddraw.dll", "$bin\dh-extract.exe", tools\hitmask-editor.html $f
+Copy-Item installer\install.ps1, "$bin\ddraw.dll", "$bin\dh-extract.exe", tools\hitmask-editor.html, tools\pack-maker.html, tools\modding-guide.html $f
+Copy-Item tools\guide-images $f -Recurse
 if (-not $PackDir) { $PackDir = "mods\packs\$Pack" }
 robocopy $PackDir "$f\mods\packs\$Pack" /E /XD "backup*" /XF RIFLEold.png /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "copying the pack failed" }

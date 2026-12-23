@@ -5,6 +5,10 @@ trees), full-screen pictures (menus, hunt panoramas, map ground) and the backgro
 game builds itself. You can paint the art by hand, upscale the original with Real-ESRGAN,
 or have Grok Imagine draw new art. Packs are picked in the F9 menu.
 
+**New to this?** Open `tools/modding-guide.html` in Chrome or Edge: a step-by-step guide with
+photos and prompts. `tools/pack-maker.html` does the cutting out, fitting and saving for you,
+and needs only an installed game. This page is the reference, for making packs by hand.
+
 Before you start, run `tools\setup.ps1` once (see the [README](../README.md)). It exports
 the original art that you work from:
 

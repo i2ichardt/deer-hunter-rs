@@ -152,6 +152,12 @@ in F9, packs only). In the menus, on the map and with the Original art the sides
 
 ## Make your own art
 
+- **Beginners: `tools/modding-guide.html`** (after the easy install it is in your *Deer Hunter
+  HD* folder; double-click it). Shows step by step how the i2ichardt Pack was made, with
+  photos and the prompts to copy.
+- **`tools/pack-maker.html`**: gives you the prompt and guide picture for anything in the
+  game, cuts out what the AI drew, fits it and saves it to your pack. It also joins hunt views
+  into a circle and checks a finished pack. Needs Chrome or Edge.
 - **[docs/MODDING.md](docs/MODDING.md)**: how art packs work, and how to make one by hand,
   with Real-ESRGAN or with Grok Imagine.
 - **[docs/HITBOXES.md](docs/HITBOXES.md)**: how to change where things can be hit, with
