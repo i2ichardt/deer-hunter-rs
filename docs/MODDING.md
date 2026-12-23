@@ -94,6 +94,7 @@ Then press F9, set **Art pack** to your pack, and choose **Restart the game to a
   there. Leave those areas fully transparent in your art.
   For smooth edges also give the sprite an aim file with `lens=X,Y,R` circles that cover
   the opening and reach a little under its rim (`tools/binoculars` has an example).
+  The Pack Maker writes it for the binoculars.
 - The game keeps the resized art in `mods/cache/<pack>` so screens open at once the
   next time. Changing a picture (or its aim file) makes it redo that part by itself;
   deleting the cache folder is always safe.

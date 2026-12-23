@@ -385,6 +385,16 @@ function prepare() {
   S.fit = { size: 100, x: 0, y: 0, flip: false, shape: card && it.kind === 'sprite', ghost: false }; S.words = { text: '', font: 'Georgia', size: 30, y: 80, x: 50, colour: '#f3e6c8', edge: true };
   S.low = !card && it.name !== 'RIFLE'; S.windows = it.kind === 'picture' && /^(142|144)$/.test(it.name); S.cutC = null; S.back = S.back || (it.dll.startsWith('MAP') ? PLACE[it.dll].bg : '#6d8468');
 }
+const cutsGlass = it => isLens(it) && (S.glass ?? it.name === 'BINOCULARS');
+function eyes(it) { // the binoculars' opening as a smooth curve: two rounds joined by a waist
+  const top = new Map(), bot = new Map(); for (let n = 0; n < it.idx.length; n++) if (it.idx[n] === 2) { const x = n % it.w, y = n / it.w | 0; if (!top.has(x)) top.set(x, y); bot.set(x, y + 1); }
+  const xs = [...top.keys()].sort((a, b) => a - b), x0 = xs[0], x1 = xs[xs.length - 1] + 1, y0 = Math.min(...top.values()), y1 = Math.max(...bot.values()), mid = (x0 + x1) >> 1, R = (y1 - y0) / 2, cy = (y0 + y1) / 2, l = x0 + R, r = x1 - R, hw = (bot.get(mid) - top.get(mid)) / 2;
+  const half = x => x < l ? Math.sqrt(Math.max(0, R * R - (x - l) ** 2)) : x > r ? Math.sqrt(Math.max(0, R * R - (x - r) ** 2)) : hw + (R - hw) * (.5 - .5 * Math.cos(2 * Math.PI * (x - (l + r) / 2) / (r - l)));
+  return { x0, x1, cy, R, l, r, half };
+}
+function eyesAim(it) { // circles that cover the opening and end just under its rim, for a smooth edge in the game
+  const e = eyes(it), N = 9; let t = `size=${it.w},${it.h}\n`; for (let i = 0; i < N; i++) { const x = e.l + (e.r - e.l) * i / (N - 1); t += `lens=${x.toFixed(2)},${e.cy.toFixed(2)},${(i % (N - 1) ? e.half(x) + 5 : e.R + 3).toFixed(2)}\n`; } return t;
+}
 function compose() { // the finished picture at 4x
   const it = S.it, K = 4, W = it.w * K, H = it.h * K, c = canvas(W, H), x = c.getContext('2d'), f = S.fit; x.imageSmoothingQuality = 'high';
   if (!S.cutC) { S.cutC = cutOut(S.work, S.cut); S.box = S.cut.mode === 'none' ? [0, 0, S.work.width, S.work.height] : box(S.cutC); }
@@ -393,7 +403,8 @@ function compose() { // the finished picture at 4x
   else { S.obox = S.obox && S.oboxFor === it ? S.obox : box(original(it)); S.oboxFor = it; const o = S.obox.map(v => v * K); k = Math.min((o[3] - o[1]) / bh, W / bw, H / bh); cx = clamp((o[0] + o[2]) / 2, bw * k / 2, W - bw * k / 2); bottom = o[3]; }
   k *= f.size / 100; const w = bw * k, h = bh * k, X = cx - w / 2 + f.x * K, Y = bottom - h + f.y * K; x.save(); if (f.flip) { x.translate(2 * X + w, 0); x.scale(-1, 1); }
   const tw = Math.round(w), th = Math.round(h), piece = canvas(bw, bh); piece.getContext('2d').drawImage(S.cutC, bx0, by0, bw, bh, 0, 0, bw, bh); x.drawImage(w < bw / 2 ? resized(piece, Math.max(1, tw), Math.max(1, th)) : piece, X, Y, w, h); x.restore();
-  if (f.shape || (S.glass ?? it.name === 'BINOCULARS') && isLens(it)) { const m = canvas(it.w, it.h), md = m.getContext('2d').createImageData(it.w, it.h), i = it.idx; for (let n = 0; n < i.length; n++) md.data[4 * n + 3] = (f.shape ? i[n] !== 1 : i[n] === 2) ? 255 : 0; m.getContext('2d').putImageData(md, 0, 0); x.globalCompositeOperation = f.shape ? 'destination-in' : 'destination-out'; x.imageSmoothingEnabled = true; x.drawImage(m, 0, 0, W, H); x.globalCompositeOperation = 'source-over'; }
+  if (!f.shape && it.name === 'BINOCULARS' && cutsGlass(it)) { const e = eyes(it), P = []; for (let q = e.x0; q <= e.x1; q += .25) P.push([q, e.half(q)]); x.globalCompositeOperation = 'destination-out'; x.beginPath(); for (const [q, v] of P) x.lineTo(q * K, (e.cy - v) * K); for (const [q, v] of P.reverse()) x.lineTo(q * K, (e.cy + v) * K); x.closePath(); x.fill(); x.globalCompositeOperation = 'source-over'; }
+  else if (f.shape || cutsGlass(it)) { const m = canvas(it.w, it.h), md = m.getContext('2d').createImageData(it.w, it.h), i = it.idx; for (let n = 0; n < i.length; n++) md.data[4 * n + 3] = (f.shape ? i[n] !== 1 : i[n] === 2) ? 255 : 0; m.getContext('2d').putImageData(md, 0, 0); x.globalCompositeOperation = f.shape ? 'destination-in' : 'destination-out'; x.imageSmoothingEnabled = true; x.drawImage(m, 0, 0, W, H); x.globalCompositeOperation = 'source-over'; }
   if (S.windows) { const on = new Uint8Array(it.w * it.h), i = it.idx; for (let n = 0; n < i.length; n++) { const q = it.pal[i[n]]; on[n] = q[0] + q[1] + q[2] < 12; } const { lab, size } = regions(on, it.w, it.h), m = canvas(it.w, it.h), md = m.getContext('2d').createImageData(it.w, it.h); for (let n = 0; n < on.length; n++) md.data[4 * n + 3] = on[n] && size[lab[n]] > on.length * .02 ? 255 : 0; m.getContext('2d').putImageData(md, 0, 0); x.drawImage(m, 0, 0, W, H); }
   const t = S.words; if (t.text) { x.font = `bold ${Math.round(H * t.size / 100)}px "${t.font}", serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; const tx = W * t.x / 100, ty = H * t.y / 100; if (t.edge) { x.lineWidth = H * t.size / 100 * .16; x.lineJoin = 'round'; x.strokeStyle = '#1b1208'; x.strokeText(t.text, tx, ty); } x.fillStyle = t.colour; x.fillText(t.text, tx, ty); }
   return c;
@@ -430,8 +441,8 @@ async function indexedPng(w, h, idx, pal) {
   const hd = new Uint8Array(13), v = new DataView(hd.buffer); v.setUint32(0, w); v.setUint32(4, h); hd[8] = 8; hd[9] = 3; return new Blob([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', hd), chunk('PLTE', new Uint8Array(pal.flat())), chunk('tRNS', new Uint8Array([255, 0])), chunk('IDAT', z), chunk('IEND', new Uint8Array())], { type: 'image/png' });
 }
 function lowIndices(it, hd) {
-  const w = it.w, h = it.h, d = resized(hd, w, h).getContext('2d').getImageData(0, 0, w, h).data, old = it.idx, out = new Uint8Array(w * h), lens = isLens(it), cache = new Map();
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const n = y * w + x, a = d[4 * n + 3]; if (a < 128) { out[n] = lens && old[n] === 2 ? 2 : 1; continue; }
+  const w = it.w, h = it.h, d = resized(hd, w, h).getContext('2d').getImageData(0, 0, w, h).data, old = it.idx, out = new Uint8Array(w * h), lens = isLens(it), cache = new Map(), nearGlass = (n, x, y) => [-2, -1, 1, 2].some(j => x + j >= 0 && x + j < w && old[n + j] === 2 || y + j >= 0 && y + j < h && old[n + j * w] === 2);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const n = y * w + x, a = d[4 * n + 3]; if (a < 128) { out[n] = lens && (old[n] === 2 || it.name === 'BINOCULARS' && nearGlass(n, x, y)) ? 2 : 1; continue; }
     let r = d[4 * n], g = d[4 * n + 1], b = d[4 * n + 2]; if (a < 153) { let s = 0, R = 0, G = 0, B = 0; for (let j = Math.max(0, y - 2); j <= Math.min(h - 1, y + 2); j++) for (let i = Math.max(0, x - 2); i <= Math.min(w - 1, x + 2); i++) { const q = 4 * (j * w + i), t = d[q + 3]; s += t; R += d[q] * t; G += d[q + 1] * t; B += d[q + 2] * t; } r = R / s; g = G / s; b = B / s; }
     const key = (r >> 2) << 12 | (g >> 2) << 6 | b >> 2; let best = cache.get(key); if (best === undefined) { let m = 1e9; for (let i = 2; i < 256; i++) { if (lens && i === 2) continue; const c = it.pal[i], e = (c[0] - r) ** 2 + (c[1] - g) ** 2 + (c[2] - b) ** 2; if (e < m) { m = e; best = i; } } cache.set(key, best); } out[n] = best; }
   return out;
@@ -455,6 +466,7 @@ async function saveItem() {
   try {
     S.out = compose(); const r = await putPicture(it, S.out), low = it.kind === 'sprite' && S.low;
     if (low) { await keepOld([it.dll], it.name + '.png'); await write(packParts(it.dll), it.name + '.png', await indexedPng(it.w, it.h, lowIndices(it, S.out), it.pal)); }
+    if (it.name === 'BINOCULARS' && cutsGlass(it)) { await keepOld([it.dll, 'aim'], 'BINOCULARS.txt'); await write(packParts(it.dll, 'aim'), 'BINOCULARS.txt', new Blob([eyesAim(it)])); }
     if (it.name === '152' && it.dll !== 'MAP4') { await keepOld([it.dll, 'hd'], 'SMMAP.png'); await write(packParts(it.dll, 'hd'), 'SMMAP.png', await new Promise(q => S.out.toBlob(q, 'image/png'))); }
     status(''); savedStep(it, r, HAND.test(it.name) && /^(RIFLE|GUN\d|CBOW1?)$/.test(it.name) ? '<b>One more thing:</b> open <a href="hitmask-editor.html" style="color:var(--accent)">Set sights and hit areas</a> and click this weapon\'s sight, so shots go where it points.' : '');
   } catch (e) { status(''); alert('Saving did not work: ' + e.message + '\n\nIf the game is open, close it and try again.'); }
