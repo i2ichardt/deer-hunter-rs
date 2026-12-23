@@ -15542,6 +15542,19 @@ pub unsafe extern "thiscall" fn draw_if_unscaled(this: *mut u8) -> u32 {
 
 // --- batch 97 --------------------------------------------------------------------------
 
+/// Not in the original: with an art pack the mod writes the trophy room's text itself, in
+/// colors that can be read on the pack's wall (dh-ddraw's trophy_text.rs).
+/// `fn(hdc, text, length, x, y, the trophy just taken) -> bool`; true when it does.
+pub static TROPHY_TEXT_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+unsafe fn trophy_text_hook(hdc: u32, text: u32, len: i32, x: i32, y: i32, new: bool) -> bool {
+    let hook = TROPHY_TEXT_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+    if hook == 0 {
+        return false;
+    }
+    let f: unsafe fn(u32, *const u8, i32, i32, i32, bool) -> bool = unsafe { transmute(hook) };
+    unsafe { f(hdc, text as *const u8, len, x, y, new) }
+}
+
 /// 0x00415150 (thiscall, ret 24): draws one entry of the top-five trophy table on `hdc`:
 /// the antler picture (image 0x23 from bank field_a8 of the game, frame 3..0 by points
 /// 1-6, 7-10, 11-16, 17-20) at (`x`, `y`) in the scene list, and the entry's text (point
@@ -15650,9 +15663,6 @@ pub unsafe extern "thiscall" fn draw_trophy_entry(this: *mut u8, hdc: u32, mut s
         let color: unsafe extern "system" fn(u32, u32) -> u32 = transmute(orig::import(0x0045_3624));
         let draw: unsafe extern "system" fn(u32, u32, i32, *mut i32, u32) -> i32 = transmute(orig::import(0x0045_39f0));
         let len = |t: u32| *((t - 8) as *const i32);
-        color(hdc, 0);
-        draw(hdc, text, len(text), rc.as_mut_ptr(), 0x10);
-        offset_rect(&mut rc, 1, 1);
         let rank: u32 = rd(this, 0x5c);
         const RANK: [u32; 5] = [0x0044_b390, 0x0044_b378, 0x0044_b370, 0x0044_b368, 0x0044_b360];
         let mine = (1..=5).contains(&rank) && {
@@ -15660,8 +15670,15 @@ pub unsafe extern "thiscall" fn draw_trophy_entry(this: *mut u8, hdc: u32, mut s
             let b = core::ffi::CStr::from_ptr(RANK[rank as usize - 1] as *const core::ffi::c_char);
             a == b
         };
-        color(hdc, if mine { 0xff } else { 0xffff });
-        let r = draw(hdc, text, len(text), rc.as_mut_ptr(), 0x10);
+        let r = if trophy_text_hook(hdc, text, len(text), tx, ty, mine) {
+            0
+        } else {
+            color(hdc, 0);
+            draw(hdc, text, len(text), rc.as_mut_ptr(), 0x10);
+            offset_rect(&mut rc, 1, 1);
+            color(hdc, if mine { 0xff } else { 0xffff });
+            draw(hdc, text, len(text), rc.as_mut_ptr(), 0x10)
+        };
         orig::thiscall0(0x0043_61d2, cs(&mut text));
         orig::thiscall0(0x0043_61d2, cs(&mut section));
         r as u32

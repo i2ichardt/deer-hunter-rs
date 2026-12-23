@@ -22,6 +22,7 @@
 
 mod art;
 mod buttons;
+mod trophy_text;
 mod help;
 mod hits;
 mod fake;
@@ -101,6 +102,7 @@ pub unsafe extern "system" fn DllMain(_module: HMODULE, reason: u32, _reserved: 
         debug_menu::install();
         coats::install();
         buttons::install();
+        trophy_text::install();
         dh_game::engine::small::LOOK_PLACE_HOOK.store(looks::place as unsafe fn(*mut u8, *mut i32) -> bool as usize, std::sync::atomic::Ordering::Relaxed);
         dh_game::engine::small::LOOK_KILL_HOOK.store(looks::kill as unsafe fn(*mut u8, i32, i32) -> i32 as usize, std::sync::atomic::Ordering::Relaxed);
         // Tests with their own cursor run while someone uses the PC.

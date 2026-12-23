@@ -193,6 +193,8 @@ that made the coats from a 3D model.
   continue seamlessly into its left edge.
 - **Keep the horizon where it was.** Trees, bushes and deer are placed on the original
   picture's ground line. If your horizon is higher or lower, they'll float or sink.
+- **The trophy room's wall (`DEERHUNT/146`) can be any picture.** The text beside the mounts
+  turns light or dark to suit what is behind it, with a soft edge so it stays readable.
 - The map ground (`MAPn/152`) is seen from high above. Close-up grass looks far too big
   next to the map's tree dots.
 

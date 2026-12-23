@@ -2434,8 +2434,24 @@ unsafe extern "system" fn s_lock(this: P, r: *const RECT, d: *mut SurfaceDesc, _
     }
     DD_OK
 }
-unsafe extern "system" fn s_release_dc(this: P, _dc: HDC) -> i32 {
+/// The trophy room's text goes into the HD layer of the surface the game writes it on.
+fn trophy_text(s: &mut Surface, dc: HDC) {
+    let k = scale();
+    let (w, h, pitch) = (s.width as usize, s.height as usize, s.pitch as usize);
+    let q = palette_rgbquads(effective_palette(s));
+    let px = unsafe { std::slice::from_raw_parts(s.bits, pitch * h) };
+    let _g = hd_lock();
+    let hd = s.hd.get_or_insert_with(|| vec![0; w * k * h * k]);
+    crate::trophy_text::draw(dc as usize as u32, hd, w, h, k, |x, y| {
+        let c = q[px[y * pitch + x] as usize];
+        (c.rgbRed as u32) << 16 | (c.rgbGreen as u32) << 8 | c.rgbBlue as u32
+    });
+}
+unsafe extern "system" fn s_release_dc(this: P, dc: HDC) -> i32 {
     hd_sync(surf(this));
+    if crate::trophy_text::waiting(dc as usize as u32) {
+        trophy_text(surf(this), dc);
+    }
     texture_check(this as *mut Surface);
     if is_front(this) {
         damage((0, 0, surf(this).width as i32, surf(this).height as i32));
