@@ -7,13 +7,14 @@ small objects and the brass buck come from icons.py (Blender).
     python tools/menu-art/menu_art.py --pack OLD_PACK --icons raw --out NEW_FILES [--game orig]
 
 writes a folder laid out like a pack: CTRLS/hd (4x art), CTRLS (outlines) and pictures/DEERHUNT.
-Normal: plain. Mouse over: lighter wood, red edge. Pressed or chosen: pushed in, orange words.
+Normal: plain. Mouse over: lighter wood, red edge. Pressed: pushed in, orange words. The
+weapons and extras have no board behind them: a red light around them, then an orange outline.
 """
 import argparse
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 L = Image.LANCZOS
 FONT = "C:/Windows/Fonts/NotoSerif-Bold.ttf"
@@ -186,6 +187,85 @@ def place(im, obj, cx, cy, state="n", glow=.34):
     im.paste(obj.convert("RGB"), (x, y), obj.getchannel("A"))
 
 
+def free(w, h, obj, at, lines, px, words, state):
+    """An object and its words with nothing behind them. Mouse over: red light around both.
+    Chosen: an orange outline, orange words, and a little lower."""
+    W, H, s = w * Q, h * Q, round(.9 * Q) if state == "p" else 0
+    top = Image.new("RGBA", (W, H))
+    if state == "h":
+        obj = curve(obj, .85, 1.05, 1.08)
+    top.paste(obj, (round(at[0] * Q - obj.width / 2) + s, round(at[1] * Q - obj.height / 2) + s), obj)
+    body = top.getchannel("A")
+    f = ImageFont.truetype(FONT, px)
+    cap, step, rim = -f.getbbox("H", anchor="ls")[1], px * 1.22, max(2, round(px * .11))
+    d = ImageDraw.Draw(top)
+    for i, t in enumerate(lines):
+        y = words[1] * Q + cap / 2 + step * (i - (len(lines) - 1) / 2) + s
+        d.text((words[0] * Q + s, y), t, font=f, anchor="ms", fill=(*INK[state], 255), stroke_width=rim, stroke_fill=(34, 18, 9, 255))
+    a = top.getchannel("A")
+    out = Image.new("RGBA", (W, H))
+
+    def under(colour, mask):
+        lay = Image.new("RGBA", (W, H), (*colour, 0))
+        lay.putalpha(mask)
+        out.alpha_composite(lay)
+
+    blur = lambda m, r, k: m.filter(ImageFilter.GaussianBlur(r * Q)).point(lambda v: min(255, int(v * k)))
+    fat = lambda m, r: m.filter(ImageFilter.GaussianBlur(r * Q)).point(lambda v: max(0, min(255, (v - 30) * 5)))
+    if state == "n":
+        shade = Image.new("L", (W, H))
+        shade.paste(a, (round(.5 * Q), round(.9 * Q)))
+        under((20, 10, 4), blur(shade, .7, .75))
+    elif state == "h":
+        under(RED, blur(a, 1.7, 1.9))
+        under((255, 120, 70), fat(a, .3))
+    else:
+        under((255, 96, 24), blur(body, 1.6, 1.5))
+        under((30, 12, 4), blur(ImageChops.subtract(a, body), 1.3, 1.6))
+        under((255, 122, 40), fat(body, .45))
+    out.alpha_composite(top)
+    return out
+
+
+def name_board(wood, light, buck, k):
+    """The game's name on a thick slab of light wood with an arched top, bolted to the front
+    of the posts: nothing like the buttons below it. k pixels to a game pixel."""
+    w, h, rise = round(244 * k), round(92 * k), 20 * k
+    im = light.resize((w, round(light.height * w / light.width)), L)
+    im = ImageEnhance.Contrast(ImageEnhance.Color(im.crop((0, 0, w, h)) if im.height >= h else im.resize((w, h), L)).enhance(1.25)).enhance(1.18)
+    ss = 3
+    m = Image.new("L", (w * ss, h * ss), 0)
+    x = np.linspace(-1, 1, 200)
+    edge = [((v + 1) / 2 * (w * ss - 1), rise * (1 - np.cos(v * np.pi)) / 2 * ss) for v in x]
+    ImageDraw.Draw(m).polygon(edge + [(w * ss - 1, h * ss - 1), (0, h * ss - 1)], fill=255)
+    m = m.resize((w, h), L)
+    # Bevel: light on the edges that face up, dark on those that face down.
+    f = np.asarray(m.filter(ImageFilter.GaussianBlur(1.3 * k))).astype(float) / 255
+    gy, gx = np.gradient(f)
+    lit = np.clip((gy + gx * .5) * k * 1.7, -.62, .55)
+    a = np.asarray(im).astype(float)
+    a = np.where(lit[..., None] > 0, a + (255 - a) * lit[..., None], a * (1 + lit[..., None]))
+    im = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    # Carved words: dark, with light caught on the lower edge.
+    t = "DEER HUNTER"
+    px = text_size([t], 212 * k, 60 * k)
+    font = ImageFont.truetype(FONT, px)
+    at = (w / 2, h - 13 * k)
+    word = Image.new("L", im.size)
+    ImageDraw.Draw(word).text(at, t, font=font, anchor="ms", fill=255, stroke_width=round(.35 * k))
+    low = Image.new("L", im.size)
+    low.paste(word, (round(.35 * k), round(.8 * k)))
+    im.paste((255, 232, 190), (0, 0), low)
+    im.paste((44, 20, 8), (0, 0), word)
+    n = round(10 * k)
+    s = wood.screw.resize((n, n), L)
+    for x in (18 * k, w - 18 * k):
+        im.paste(s, (round(x - n / 2), round(33 * k - n / 2)), s)
+    im = im.convert("RGBA")
+    im.putalpha(m)
+    return im
+
+
 def main():
     global Q
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -215,46 +295,54 @@ def main():
         for st, n in dict(n=b + "1", h=b, p=b + "3").items():
             save(button(wood, 66, 23, 1.7, lambda im, s, k: write(im, [t], px, (33 * Q + s, 11.5 * Q + s), INK[k]), st, seed=i + 7), n)
 
-    # Weapons (picture above the word) and extras (picture beside it), on cards 40 high that
-    # line up in rows: (words, picture, first row of the card in the sprite's box).
+    # The sign buttons of the other screens: trophy room, location board.
+    for i, (b, t, w, h) in enumerate((("CLEAR", "CLEAR", 69, 24), ("BTMM", "BACK TO MAIN MENU", 206, 25), ("HUNTBT", "HUNT HERE", 124, 25))):
+        for st, n in dict(n="N", h="I", p="P").items():
+            save(button(wood, w, h, 1.7, lambda im, s, k: write(im, [t], px, (w / 2 * Q + s, h / 2 * Q + s), INK[k]), st, seed=i + 21), f"{b}_{n}")
+    for b, side in (("ARRLT", -1), ("ARRRT", 1)):
+        def arrow(im, s, k):
+            pts = [(24.5 * Q + side * x * Q + s, 23 * Q + y * Q + s) for x, y in ((11, 0), (-8, -11), (-8, 11))]
+            sh = Image.new("L", im.size)
+            ImageDraw.Draw(sh).polygon([(x, y + Q) for x, y in pts], fill=230)
+            im.paste((12, 6, 3), (0, 0), sh.filter(ImageFilter.GaussianBlur(Q * .8)))
+            d = ImageDraw.Draw(im)
+            d.polygon(pts, fill=INK[k])
+            d.line(pts + pts[:2], fill=(38, 20, 10), width=Q, joint="curve")
+        for st, n in dict(n="N", h="I", p="P").items():
+            save(button(wood, 49, 46, 2.0, arrow, st, seed=30), f"{b}_{n}")
+
+    # Weapons (picture above the word) and extras (picture beside it) stand free on the
+    # board, in rows: (words, picture, middle of the row in the sprite's box).
     low = a.game / "sprites" / "CTRLS"
     gun = lambda n, h: cut(Image.open(hd / f"{n}_N.png"), (0, 0, 360, h))
     ico = lambda n: cut(Image.open(a.icons / f"{n}.png"))
     items = {
-        "RIFLE": (["RIFLE"], curve(gun("RIFLE", 92), .72, 1.05), 5),
-        "SHOTGUN": (["SHOTGUN"], curve(gun("SHOTGUN", 96), .72, 1.05), 0),
-        "BOW": (["BOW"], curve(gun("BOW", 92), .62, .8, 1.0), 5),
-        "TREEST": (["USE TREE", "STAND"], curve(top_part(ico("stand"), .66), 1.5, 1.1), 23),
-        "BOTTLE": (["USE COVER", "SCENT"], curve(ico("cover"), 1.55, 1.15), 19),
-        "ATRSCNT": (["USE ATTRACTANT", "SCENT"], curve(ico("attract"), 1.6, 1.1), 12),
+        "RIFLE": (["RIFLE"], curve(gun("RIFLE", 92), .85, 1.05), 24),
+        "SHOTGUN": (["SHOTGUN"], curve(gun("SHOTGUN", 96), .85, 1.05), 21),
+        "BOW": (["BOW"], curve(gun("BOW", 92), .9, .8), 23),
+        "TREEST": (["USE TREE", "STAND"], curve(top_part(ico("stand"), .72), 1.6, 1.1), 42),
+        "BOTTLE": (["USE COVER", "SCENT"], curve(ico("cover"), 1.7, 1.15), 39),
+        "ATRSCNT": (["USE ATTRACTANT", "SCENT"], curve(ico("attract"), 1.7, 1.1), 32),
     }
-    small = text_size(["USE ATTRACTANT"], 87 * Q, 30 * Q)
-    for i, (b, (t, obj, top)) in enumerate(items.items()):
+    small = text_size(["USE ATTRACTANT"], 90 * Q, 30 * Q)
+    for b, (t, obj, mid) in items.items():
         orig = Image.open(low / f"{b}_N.png")
         w, h = orig.size
-        wide = w > 100
-
-        def content(im, s, k):
-            if wide:
-                place(im, fit(obj, 27 * Q, 34 * Q), 18.5 * Q + s, 20 * Q + s, k)
-                write(im, t, small, (80 * Q + s, 20 * Q + s), INK[k], 1.25)
-            else:
-                place(im, fit(obj, 80 * Q, 19 * Q), 45 * Q + s, 14 * Q + s, k, .42)
-                write(im, t, small, (45 * Q + s, 31.5 * Q + s), INK[k])
-
+        arts = {}
         for st, n in dict(n="N", h="I", p="P").items():
-            card = button(wood, w, 40, 1.7, content, st, screws=False, seed=i + 11)
-            full = Image.new("RGBA", (w * Q, h * Q))
-            full.paste(card, (0, top * Q))
-            save(full, f"{b}_{n}")
-        # The 8-bit sprites get the card's outline; what shows is the art above.
+            if w > 100:
+                art = free(w, h, fit(obj, 31 * Q, 44 * Q), (17.5, mid), t, small, (83, mid), st)
+            else:
+                art = free(w, h, fit(obj, 84 * Q, 25 * Q), (45, mid - 8), t, small, (45, mid + 13), st)
+            save(art, f"{b}_{n}")
+            arts[n] = np.asarray(art.resize((w * 4, h * 4), L).getchannel("A")).reshape(h, 4, w, 4).min((1, 3))
+        # The 8-bit sprites: only what is covered in every state, so no old pixel shows.
+        solid = np.minimum.reduce(list(arts.values())) >= 250
         for n in "NP":
             o = Image.open(low / f"{b}_{n}.png")
             pal = np.array(o.getpalette()[:768]).reshape(-1, 3)
             brown = 2 + int(np.abs(pal[2:] - (62, 38, 24)).sum(1).argmin())
-            v = np.full((h, w), 1, np.uint8)
-            v[top:top + 40] = brown
-            r = Image.fromarray(v, "P")
+            r = Image.fromarray(np.where(solid, brown, 1).astype(np.uint8), "P")
             r.putpalette(o.getpalette())
             r.save(out / f"{b}_{n}.png", transparency=1)
 
@@ -304,16 +392,20 @@ def main():
         bar = np.asarray(wood.grain(r - x, b - t, .5, i)).astype(float)
         v = np.linspace(-1, 1, b - t)[:, None, None]
         bg.paste(Image.fromarray((bar * (1.05 - .55 * v ** 2 - .2 * v)).clip(0, 255).astype(np.uint8)), (x, t))
-    x, t, r, b = g(93, 103, 267, 183)
-    drop((x, t, r, b), 2, 190)
-    board = wood.plank(r - x, b - t, round(3 * k), True, 4)
-    bg.paste(board, (x, t))
-    words = ["DEER HUNTER"]
-    write(bg, words, text_size(words, 146 * k, 40 * k), ((x + r) / 2, t + 62 * k), CREAM)
-    buck = fit(curve(ico("buck"), 1.7, .72, .92), 74 * k, 62 * k)
-
+    # Bare light wood of the old options board, away from its trees.
+    light = Image.open(a.pack / "pictures" / "DEERHUNT" / "159.png").convert("RGB").crop((290, 258, 985, 478))
+    two = Image.new("RGB", (light.width, 440))
+    two.paste(light, (0, 0))
+    two.paste(light.transpose(Image.ROTATE_180), (0, 220))
+    buck = fit(curve(ico("buck"), 1.7, .72, .92), 66 * k, 58 * k)
+    board = name_board(wood, two, buck, k)
+    x, y = round(180 * k - board.width / 2), round(92 * k)
+    sh = Image.new("L", bg.size)
+    sh.paste(board.getchannel("A").point(lambda v: int(v * .8)), (x + round(k), y + round(3 * k)))
+    bg.paste((8, 6, 4), (0, 0), sh.filter(ImageFilter.GaussianBlur(2.2 * k)))
+    bg.paste(board, (x, y), board)
     keep, Q = Q, k
-    place(bg, buck, (x + r) / 2, t + 19 * k, "n", .10)
+    place(bg, buck, 180 * k, y + 27 * k, "n", .05)
     Q = keep
     bg.save(a.out / "pictures" / "DEERHUNT" / "132.png")
 
