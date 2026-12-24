@@ -3226,7 +3226,8 @@ unsafe fn read_controls(hwnd: HWND) -> bool {
                 // WM_PRINT: the control paints itself into our DC (its window region is empty).
                 windows_sys::Win32::UI::WindowsAndMessaging::SendMessageA(child, 0x317, mem as usize, 0x2 | 0x4 | 0x8);
                 GdiFlush();
-                let px = core::slice::from_raw_parts(bits as *const u32, (w * h) as usize).iter().map(|v| v & 0xFF_FFFF).collect();
+                let mut px: Vec<u32> = core::slice::from_raw_parts(bits as *const u32, (w * h) as usize).iter().map(|v| v & 0xFF_FFFF).collect();
+                crate::colors::game_selection(&mut px, w as usize);
                 *pic = Some(ControlPic { x: r.left, y: r.top, w, h, px });
                 SelectObject(mem, old);
                 DeleteObject(bm as _);

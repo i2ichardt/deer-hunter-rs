@@ -49,6 +49,7 @@ pub(crate) unsafe fn patch_iat(slot: u32, f: usize) {
 }
 
 pub fn install_iat() {
+    unsafe { crate::colors::install_iat() };
     if !dd::windowed() {
         return;
     }

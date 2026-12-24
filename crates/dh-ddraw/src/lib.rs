@@ -43,6 +43,7 @@ mod deer_check;
 mod debug_menu;
 mod breath;
 mod coats;
+mod colors;
 mod dib;
 
 use core::ffi::c_void;
