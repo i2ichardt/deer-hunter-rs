@@ -2555,6 +2555,27 @@ pub unsafe extern "thiscall" fn ctor_420c60(this: *mut u8, a: u32, b: u32, c: u3
     this
 }
 
+/// Not in the original: the mod's voice lines (dh-ddraw's voice.rs). `fn(id, size: *mut u32)
+/// -> *const u8`: a WAV file to use for sound `id` instead of the resource, or null.
+pub static VOICE_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// Sound ids the original doesn't have, for the guide's lines about does. They are in the
+/// sound bank only when VOICE_HOOK has a file for them.
+pub const DOE_LINE: u32 = 0x200;
+pub const DOE_LINES: u32 = 9;
+/// `fn(deer) -> u32`: the sound for a click on this deer in the binoculars, 0 for the
+/// original's choice by points.
+pub static DOE_LINE_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+unsafe fn voice_file(id: u32) -> Option<(*const u8, u32)> {
+    let hook = VOICE_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+    if hook == 0 {
+        return None;
+    }
+    let f: unsafe fn(u32, *mut u32) -> *const u8 = unsafe { transmute(hook) };
+    let mut size = 0;
+    let p = unsafe { f(id, &mut size) };
+    (!p.is_null()).then_some((p, size))
+}
+
 /// 0x004210a0 (thiscall, ret 8): loads WAVE resource `id` from module `module`: frees the old
 /// data, marks it borrowed (field_18 = 1), then field_10 = the locked resource and field_14 =
 /// its size; true when found.
@@ -2562,6 +2583,11 @@ pub unsafe extern "thiscall" fn load_wave_resource(this: *mut u8, id: u32, modul
     unsafe {
         free_global_421480(this);
         wr(this, 0x18, 1u32);
+        if let Some((data, size)) = voice_file(id) {
+            wr(this, 0x10, data as u32);
+            wr(this, 0x14, size);
+            return 1;
+        }
         let find: unsafe extern "system" fn(u32, u32, *const u8) -> u32 = transmute(orig::import(0x0045_3878));
         let h = find(module, id & 0xffff, 0x0044_b78cusize as *const u8);
         if h == 0 {
@@ -12022,14 +12048,15 @@ pub unsafe extern "thiscall" fn load_game_sounds(this: *mut u8) -> u32 {
         if !old.is_null() {
             vdelete(old);
         }
-        let ids = GAME_SOUNDS;
+        let mut ids = GAME_SOUNDS.to_vec();
+        ids.extend((DOE_LINE..DOE_LINE + DOE_LINES).filter(|id| voice_file(*id).is_some()));
         let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
         let b = if m.is_null() { 0 } else { orig::thiscall0(0x0041_8cc0, m) };
         wr(this, 0x128, b);
         let state: unsafe extern "C" fn() -> *const u8 = transmute(0x0043_cd5fusize);
         let module: u32 = rd(state(), 8);
         let load: unsafe extern "thiscall" fn(*mut u8, *const u32, u32, u32, u32, u32, u32) -> u32 = transmute(0x0041_8ea0usize);
-        if load(rd(this, 0x128), ids.as_ptr(), 0x3e, module, 0xe2, 0, 0) == 0 {
+        if load(rd(this, 0x128), ids.as_ptr(), ids.len() as u32, module, 0xe2, 0, 0) == 0 {
             return 0;
         }
         orig::thiscall1(0x0041_9190, rd(this, 0x128), 1);
@@ -15002,7 +15029,11 @@ pub unsafe extern "thiscall" fn hunt_wndproc(this: *mut u8, msg: u32, w: u32, l:
                     let deer = orig::thiscall0(0x0040_c650, rd(game(), 4)) as *const u8;
                     if !deer.is_null() {
                         let pts: i32 = rd(deer, 0x60);
-                        let ev = if pts <= 5 {
+                        let hook = DOE_LINE_HOOK.load(core::sync::atomic::Ordering::Relaxed);
+                        let doe = if hook == 0 { 0 } else { transmute::<usize, unsafe fn(*const u8) -> u32>(hook)(deer) };
+                        let ev = if doe != 0 {
+                            doe
+                        } else if pts <= 5 {
                             0xce
                         } else if pts <= 7 {
                             0xcf

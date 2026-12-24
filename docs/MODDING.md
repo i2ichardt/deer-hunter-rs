@@ -85,6 +85,9 @@ mods/
           150.png            a new hunt panorama
       textures/
         640x56_f6927d1bb8a08d8a.png
+      voice/
+        190.wav              a new line for the hunting guide
+        doe1.wav
   settings.ini               your F9 settings
 ```
 
@@ -204,6 +207,30 @@ Some backgrounds are assembled by the game while it runs, and have no file of th
 Start the game with `tools\run.ps1 -Dump`: every one it builds is saved to
 `orig/dump/textures/<width>x<height>_<hash>.png`. Put your version in the pack's
 `textures/` folder under the same name.
+
+### The guide's voice (`voice/<ID>.wav`)
+
+A pack can have its own hunting guide. Save each line as a WAV file named after the number
+the original sound has in `DEERHUNT.EXE`:
+
+| File | When it plays |
+|---|---|
+| `190`, `191` | the hunt starts |
+| `192` to `198` | nothing has happened for a while (`193` is about the cold and plays at one place only, `198` is about the wind) |
+| `199`, `200`, `205` | the deer was hit in the wrong place and runs |
+| `201` to `204` | the deer was hit in the kill zone |
+| `206` to `210` | a click on a deer in the binoculars: up to 5 points, 6 or 7, 8 or 9, 10 or 11, 12 and more |
+| `211` to `213` | a shot into the woods that may scare the deer off |
+| `214` to `220` | the target range: `214` bull's-eye, `217` kill zone, `220` some other hit, `215`, `216` and `219` a miss (`218` is never used) |
+| `221` to `223` | a new trophy on the wall |
+| `241` | the deer is too small for the trophy room |
+| `doe1` to `doe9` | a click on a doe in the binoculars, picked at random (the original has none, so without them a doe gets the line for up to 5 points) |
+
+- Save them as 16-bit PCM, mono, at 44100 Hz or less. Other files are skipped, and
+  `dh_ddraw.log` says why.
+- A line you leave out keeps the original voice. The Original art always keeps all of it.
+- Cut the silence off both ends, and make the lines about as loud as the originals.
+- Use a voice you have the right to share. Don't clone the original actor.
 
 ## 7. Making a pack with AI
 
