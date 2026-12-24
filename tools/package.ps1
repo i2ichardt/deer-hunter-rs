@@ -7,8 +7,10 @@
 #   tools\package.ps1 -NoZip     only fill dist\Deer Hunter HD (for testing)
 #   -Pack <name> -PackDir <folder>  ship another pack, such as the one in the installed
 #                                   game (its backup* folders are left out)
+#   -WithVoice                   ship the pack's voice folder too: only when its recordings may
+#                                   be shared (the ones made on a free ElevenLabs plan may not)
 #   -Out <folder>                build there instead of in dist (outside a synced folder)
-param([switch]$NoZip, [string]$Pack = "i2ichardt Pack", [string]$PackDir = "", [string]$Pictures = "mods\pictures\index.txt", [string]$Out = "dist")
+param([switch]$NoZip, [switch]$WithVoice, [string]$Pack = "i2ichardt Pack", [string]$PackDir = "", [string]$Pictures = "mods\pictures\index.txt", [string]$Out = "dist")
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot)
 # No paths of this computer in the files that are shared.
@@ -28,7 +30,8 @@ Copy-Item "installer\Install Deer Hunter HD.bat", "installer\How to install.txt"
 Copy-Item installer\install.ps1, "$bin\ddraw.dll", "$bin\dh-extract.exe", tools\hitmask-editor.html, tools\pack-maker.html, tools\modding-guide.html $f
 Copy-Item tools\guide-images $f -Recurse
 if (-not $PackDir) { $PackDir = "mods\packs\$Pack" }
-robocopy $PackDir "$f\mods\packs\$Pack" /E /MT:16 /XD "backup*" /XF RIFLEold.png /NFL /NDL /NJH /NJS /NP | Out-Null
+$skip = @("backup*"); if (-not $WithVoice) { $skip += "$((Resolve-Path $PackDir).Path)\voice" }
+robocopy $PackDir "$f\mods\packs\$Pack" /E /MT:16 /XD $skip /XF RIFLEold.png /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "copying the pack failed" }
 $global:LASTEXITCODE = 0  # robocopy says 1 when it copied something
 # The full-screen pictures are found by the hash of the original picture: the same for
