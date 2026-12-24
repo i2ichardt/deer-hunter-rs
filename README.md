@@ -141,12 +141,13 @@ Press **F9** at any time in the game. Click a row or use the mouse wheel to chan
 | Widescreen hunts | More scenery beside the hunt on a wide screen instead of black |
 | RTX Video Super Resolution | On NVIDIA RTX cards, also upscales the picture on the GPU |
 | Art pack | `Original`, or any folder in `mods/packs/` |
+| Hunting guide | Who talks to you on the hunt, when the art pack has guides of its own. The `Original` art keeps the voice of 1997 |
 | Doe in heat, Stealth, Show deer on the map | The game's own cheats (`dhdoeinheat`, `dhstealth`, `dhbambi`). Deer you harvest with them are marked "Cheated!" |
 
 Display and window size change at once. The game prepares its art for the size it starts
-in, so after a big change a restart gives the sharpest picture. The art pack needs a restart:
-the menu then shows **Restart the game to apply**, which restarts it for you. Settings are
-saved in `mods/settings.ini`.
+in, so after a big change a restart gives the sharpest picture. The art pack and the
+hunting guide need a restart: the menu then shows **Restart the game to apply**, which
+restarts it for you. Settings are saved in `mods/settings.ini`.
 
 The game's picture is 4:3 and never stretched. Where the screen or a maximized window is
 wider, hunts and the target range show more of the scenery on both sides (*Widescreen hunts*
