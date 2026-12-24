@@ -160,8 +160,8 @@ the Pack Maker does the fiddly parts for you.
 ### The guide
 
 `tools/modding-guide.html` starts with one tree and goes on to hunt views, weapons, deer,
-trophy mounts and buttons. It has photos of each step, prompts you can copy, what the AI
-tools cost, and a list of things that go wrong with how to fix them.
+trophy mounts, buttons and the hunting guide's voice. It has photos of each step, prompts
+you can copy, what the AI tools cost, and a list of things that go wrong with how to fix them.
 
 | | |
 |---|---|
