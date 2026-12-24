@@ -36,6 +36,10 @@ static BREATH: AtomicBool = AtomicBool::new(true);
 static PACK: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 /// The pack the game started with (the art in use now).
 static LOADED: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+/// The guide chosen in the window ("" for the pack's first), and the one the game started
+/// with (voice.rs).
+static GUIDE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+static LOADED_GUIDE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 const MIN_PCT: i32 = 10;
 const MAX_PCT: i32 = 400;
@@ -56,6 +60,10 @@ pub fn load() {
         if let Some(v) = l.strip_prefix("pack=") {
             *PACK.lock().unwrap() = v.trim().to_string();
             *LOADED.lock().unwrap() = v.trim().to_string();
+        }
+        if let Some(v) = l.strip_prefix("guide=") {
+            *GUIDE.lock().unwrap() = v.trim().to_string();
+            *LOADED_GUIDE.lock().unwrap() = v.trim().to_string();
         }
         if let Some(v) = l.strip_prefix("hold_breath=") {
             BREATH.store(v.trim() != "0", Ordering::Relaxed);
@@ -91,11 +99,12 @@ pub fn load() {
 fn save() {
     let _ = std::fs::create_dir_all(crate::art::mods_dir());
     let pack = PACK.lock().unwrap().clone();
+    let guide = GUIDE.lock().unwrap().clone();
     let (w, h) = *SIZE.lock().unwrap();
     let _ = std::fs::write(
         ini(),
         format!(
-            "scroll_speed={}\nhold_breath={}\npack={}\nrtx_vsr={}\ndisplay={}\nwindow_size={w}x{h}\nwide_hunts={}\n",
+            "scroll_speed={}\nhold_breath={}\npack={}\nguide={guide}\nrtx_vsr={}\ndisplay={}\nwindow_size={w}x{h}\nwide_hunts={}\n",
             SCROLL_PCT.load(Ordering::Relaxed),
             BREATH.load(Ordering::Relaxed) as u8,
             pack,
@@ -167,6 +176,12 @@ pub fn hold_breath() -> bool {
 pub fn pack() -> String {
     load_once();
     PACK.lock().unwrap().clone()
+}
+
+/// The guide in mods/settings.ini ("" for the pack's first).
+pub fn guide() -> String {
+    load_once();
+    LOADED_GUIDE.lock().unwrap().clone()
 }
 
 fn load_once() {
@@ -293,6 +308,7 @@ enum Row {
     Wide,
     Rtx,
     Pack,
+    Guide,
     Doe,
     Stealth,
     MapDeer,
@@ -300,16 +316,17 @@ enum Row {
     Close,
 }
 
-const LAYOUT: [Row; 16] = [
+const LAYOUT: [Row; 17] = [
     Row::Head("Controls"),
     Row::Scroll,
     Row::Breath,
-    Row::Head("Video"),
+    Row::Head("Video and voice"),
     Row::Display,
     Row::Size,
     Row::Wide,
     Row::Rtx,
     Row::Pack,
+    Row::Guide,
     Row::Head("Cheats"),
     Row::Doe,
     Row::Stealth,
@@ -325,7 +342,7 @@ const PY: i32 = 3;
 const PW: i32 = 440;
 const PH: i32 = 474;
 const TOP: i32 = PY + 44;
-const ROW_H: i32 = 24;
+const ROW_H: i32 = 22;
 const HEAD_H: i32 = 22;
 /// The value column: "<" and ">" buttons around the value.
 const VAL_L: i32 = PX + PW - 190;
@@ -406,6 +423,12 @@ fn shown_pack(p: &str) -> String {
     if p.is_empty() { "Original".into() } else { p.into() }
 }
 
+/// The guide of the pack `pack` with the setting `guide`; None when the pack has none.
+fn shown_guide(pack: &std::sync::Mutex<String>, guide: &std::sync::Mutex<String>) -> Option<String> {
+    let guides = crate::voice::pack_guides(&pack.lock().unwrap());
+    crate::voice::pick(guides, &guide.lock().unwrap())
+}
+
 /// The cheat switches: (object, offset) of each flag, when the game has set them up.
 unsafe fn cheat_flag(row: Row) -> Option<*mut u32> {
     let mut g = GAME.load(Ordering::Relaxed) as *const u8;
@@ -430,6 +453,7 @@ unsafe fn cheat_flag(row: Row) -> Option<*mut u32> {
 /// Settings that only apply at the next start differ from the running game's.
 fn restart_needed() -> bool {
     !shown_pack(&PACK.lock().unwrap()).eq_ignore_ascii_case(&shown_pack(&LOADED.lock().unwrap()))
+        || shown_guide(&PACK, &GUIDE) != shown_guide(&LOADED, &LOADED_GUIDE)
         || art_enlarged()
 }
 
@@ -447,7 +471,7 @@ fn sizes() -> Vec<(i32, i32)> {
     v
 }
 
-/// Starts the game again (to apply video or art changes) and ends this one.
+/// Starts the game again (to apply video, art or voice changes) and ends this one.
 fn restart() {
     save();
     log::line("settings: restarting the game to apply the settings");
@@ -508,6 +532,15 @@ fn change(row: usize, dir: i32) {
             let i = names.iter().position(|n| n.eq_ignore_ascii_case(&cur)).unwrap_or(0);
             let n = names[step_in(&idx, i, dir, true)].clone();
             *PACK.lock().unwrap() = if n == "Original" { String::new() } else { n };
+        }
+        Row::Guide => {
+            let Some(cur) = shown_guide(&PACK, &GUIDE) else { return };
+            let names = crate::voice::pack_guides(&PACK.lock().unwrap());
+            let idx: Vec<usize> = (0..names.len()).collect();
+            let i = names.iter().position(|n| *n == cur).unwrap_or(0);
+            if let Some(n) = names.get(step_in(&idx, i, dir, true)) {
+                *GUIDE.lock().unwrap() = n.clone();
+            }
         }
         Row::Wide => {
             WIDE.fetch_xor(true, Ordering::Relaxed);
@@ -596,7 +629,7 @@ pub fn wheel(x: i32, y: i32, up: bool) {
 }
 
 fn has_arrows(r: Row) -> bool {
-    matches!(r, Row::Scroll | Row::Size | Row::Pack) || (r == Row::Display)
+    matches!(r, Row::Scroll | Row::Size | Row::Pack | Row::Guide) || (r == Row::Display)
 }
 
 /// What the RTX row says about the upscaler: text and colour.
@@ -676,6 +709,20 @@ fn row_text(r: Row) -> (String, String, u32) {
             };
             (chosen, n, c)
         }
+        Row::Guide => match (shown_guide(&PACK, &GUIDE), shown_guide(&LOADED, &LOADED_GUIDE)) {
+            (None, _) if shown_pack(&PACK.lock().unwrap()).eq_ignore_ascii_case("Original") => {
+                ("Original".into(), "The Original art keeps the guide of 1997.".into(), DIM)
+            }
+            (None, _) => ("Original".into(), "This art pack has no guides of its own.".into(), DIM),
+            (Some(g), now) => {
+                if now.as_ref() != Some(&g) {
+                    let now = now.unwrap_or("Original".into());
+                    (g, format!("Applies on restart (now: {now})."), AMBER)
+                } else {
+                    (g, "Who talks to you on the hunt.".into(), GREEN)
+                }
+            }
+        },
         r @ (Row::Doe | Row::Stealth | Row::MapDeer) => {
             let what = match r {
                 Row::Doe => "Doe-in-heat scent: bucks come to you (DHDOEINHEAT).",
@@ -689,7 +736,7 @@ fn row_text(r: Row) -> (String, String, u32) {
         }
         Row::Restart => {
             if restart_needed() {
-                (String::new(), "Starts the game again with the new video and art settings.".into(), AMBER)
+                (String::new(), "Starts the game again with the new video, art and voice settings.".into(), AMBER)
             } else {
                 (String::new(), "Nothing to apply: every setting is in effect.".into(), DIM)
             }
@@ -755,6 +802,7 @@ pub unsafe fn draw(dc: HDC, k: i32) {
                 Row::Wide => "Widescreen hunts",
                 Row::Rtx => "RTX Video Super Resolution",
                 Row::Pack => "Art pack",
+                Row::Guide => "Hunting guide",
                 Row::Doe => "Doe in heat",
                 Row::Stealth => "Stealth",
                 Row::MapDeer => "Show deer on the map",

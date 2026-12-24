@@ -6,10 +6,13 @@
 //! the game's. `doe1.wav` to `doe9.wav` are lines the game never had: with them, looking at
 //! a doe through the binoculars and clicking no longer gives a line about a buck's points.
 //!
+//! A pack can have several guides to choose from in the F9 menu, each in a folder of its
+//! own: `<pack>/voice/<Guide>/<ID>.wav`. The first is the one you get without choosing.
+//!
 //! The original art has no pack folder, so it keeps the voice of 1997.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -31,17 +34,67 @@ pub fn install() {
 /// pointers into them.
 fn lines() -> &'static HashMap<u32, Vec<u8>> {
     static L: OnceLock<HashMap<u32, Vec<u8>>> = OnceLock::new();
-    L.get_or_init(|| crate::art::pack_dir().map(|d| load(&d.join("voice"))).unwrap_or_default())
+    L.get_or_init(|| {
+        let Some(voice) = crate::art::pack_dir().map(|d| d.join("voice")) else { return HashMap::new() };
+        let Some(guide) = pick(guides(&voice), &crate::settings::guide()) else { return HashMap::new() };
+        log::line(&format!("voice: the guide is {guide}"));
+        load(&folder(&voice, &guide))
+    })
+}
+
+/// What the files' names are, by sound id.
+fn names() -> impl Iterator<Item = (u32, String)> {
+    let guide = (0..0x100).filter(|id| is_guide(*id)).map(|id| (id, id.to_string()));
+    guide.chain((0..game::DOE_LINES).map(|n| (game::DOE_LINE + n, format!("doe{}", n + 1))))
+}
+
+/// The guide whose files are in `voice` itself, not in a folder with a name.
+const STANDARD: &str = "Standard";
+
+fn has_lines(dir: &Path) -> bool {
+    let known: Vec<String> = names().map(|(_, n)| n + ".wav").collect();
+    let files = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    files.into_iter().any(|e| known.iter().any(|n| e.file_name().eq_ignore_ascii_case(n)))
+}
+
+/// The guides in a pack's `voice` folder, the one to use without a choice first.
+fn guides(voice: &Path) -> Vec<String> {
+    let mut v: Vec<String> = std::fs::read_dir(voice)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| has_lines(&e.path()))
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    v.sort_by_key(|n| n.to_lowercase());
+    if has_lines(voice) {
+        v.retain(|n| !n.eq_ignore_ascii_case(STANDARD));
+        v.insert(0, STANDARD.into());
+    }
+    v
+}
+
+/// The guides of the pack called `pack`; none for the original art.
+pub fn pack_guides(pack: &str) -> Vec<String> {
+    if pack.is_empty() || pack.eq_ignore_ascii_case("original") {
+        return Vec::new();
+    }
+    guides(&crate::art::mods_dir().join("packs").join(pack).join("voice"))
+}
+
+/// The guide called `wanted`, or the first when there is none of that name.
+pub fn pick(guides: Vec<String>, wanted: &str) -> Option<String> {
+    let i = guides.iter().position(|g| g.eq_ignore_ascii_case(wanted)).unwrap_or(0);
+    guides.into_iter().nth(i)
+}
+
+fn folder(voice: &Path, guide: &str) -> PathBuf {
+    if guide == STANDARD && has_lines(voice) { voice.into() } else { voice.join(guide) }
 }
 
 fn load(dir: &Path) -> HashMap<u32, Vec<u8>> {
     let mut v = HashMap::new();
-    if !dir.is_dir() {
-        return v;
-    }
-    let guide = (0..0x100).filter(|id| is_guide(*id)).map(|id| (id, id.to_string()));
-    let does = (0..game::DOE_LINES).map(|n| (game::DOE_LINE + n, format!("doe{}", n + 1)));
-    for (id, name) in guide.chain(does) {
+    for (id, name) in names() {
         let Ok(b) = std::fs::read(dir.join(format!("{name}.wav"))) else { continue };
         match wave(&b) {
             Ok(w) => {
@@ -189,5 +242,27 @@ mod tests {
         ids.sort();
         std::fs::remove_dir_all(&d).unwrap();
         assert_eq!(ids, [190, 241, game::DOE_LINE + 1]);
+    }
+
+    #[test]
+    fn a_pack_can_have_several_guides() {
+        let d = std::env::temp_dir().join(format!("dh-guides-{}", std::process::id()));
+        for n in ["Woman/190.wav", "Man/doe1.WAV", "notes/readme.txt", "young man/241.wav"] {
+            std::fs::create_dir_all(d.join(n).parent().unwrap()).unwrap();
+            std::fs::write(d.join(n), b"").unwrap();
+        }
+        let named = guides(&d);
+        std::fs::write(d.join("190.wav"), b"").unwrap();
+        let mixed = guides(&d);
+        let folders = [folder(&d, "Standard"), folder(&d, "Woman")];
+        std::fs::remove_dir_all(&d).unwrap();
+        assert_eq!(named, ["Man", "Woman", "young man"]);
+        assert_eq!(mixed, ["Standard", "Man", "Woman", "young man"]);
+        assert_eq!(folders, [d.clone(), d.join("Woman")]);
+        assert_eq!(guides(&d), [""; 0]);
+        assert_eq!(pick(named.clone(), "woman").unwrap(), "Woman");
+        assert_eq!(pick(named.clone(), "").unwrap(), "Man");
+        assert_eq!(pick(named, "Someone else").unwrap(), "Man");
+        assert_eq!(pick(vec![], "Woman"), None);
     }
 }

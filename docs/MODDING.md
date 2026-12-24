@@ -233,6 +233,12 @@ the original sound has in `DEERHUNT.EXE`. What each line says is in the voice se
 - Cut the silence off both ends, and make the lines about as loud as the originals.
 - Use a voice you have the right to share. Don't clone the original actor.
 
+A pack can also have several guides. Give each one a folder in `voice/`, such as
+`voice/Man/190.wav` and `voice/Woman/190.wav`. The player picks one with **Hunting guide**
+in the F9 menu, which shows the folders' names. Without a choice the game uses the lines
+straight in `voice/` (the menu calls that guide Standard), or else the first folder by
+name. A line the chosen guide doesn't have keeps the original voice.
+
 ## 7. Making a pack with AI
 
 ### Real-ESRGAN upscaling (free, on your PC)
