@@ -211,7 +211,8 @@ Start the game with `tools\run.ps1 -Dump`: every one it builds is saved to
 ### The guide's voice (`voice/<ID>.wav`)
 
 A pack can have its own hunting guide. Save each line as a WAV file named after the number
-the original sound has in `DEERHUNT.EXE`:
+the original sound has in `DEERHUNT.EXE`. What each line says is in the voice section of
+`tools/modding-guide.html`:
 
 | File | When it plays |
 |---|---|

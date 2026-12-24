@@ -49,6 +49,7 @@
   <a href="#mounts">Trophy mounts</a>
   <a href="#buttons">Buttons and screens</a>
   <a href="#ground">Map ground</a>
+  <a href="#voice">The guide's voice</a>
   <a href="#play">Play, check and share</a>
   <a href="#problems">When something looks wrong</a>
   <a href="#files">Where the files go</a>
@@ -286,6 +287,93 @@
 <div class="p" data-t="Map ground, Indiana (1:1)"><pre>Draw a straight-down aerial satellite photograph, seen from about 300 m up, of a snow-covered Indiana farm field in winter: mostly white snow with subtle blue-grey shading, wind drifts, faint tracks and a few patches where dry brown grass shows through. Image 1 is only a rough guide to where the ground is lighter and darker. No trees, no bushes, no rocks, no buildings, roads, water, text or grid: the trees are drawn on top separately. Fill the whole square edge to edge.</pre></div>
 <p>Keep it plain. We tried new grounds late in the project and went back to earlier, calmer ones, because the dots were hard to see on the detailed ones.</p>
 
+<h2 id="voice">The guide's voice</h2>
+<p><span class="level">Easy</span></p>
+<p>The hunting guide talks to you all through the game. Your pack can give him a new voice: yours, a friend's or one made by an AI. Each line is one sound file. Any line you leave out keeps the 1997 voice, so you can start with just one.</p>
+<div class="box"><p>This needs a version newer than 1.3. Older versions ignore the files.</p></div>
+<h3>Your first line</h3>
+<ol class="steps">
+  <li><b>Get <a href="https://www.audacityteam.org/download/" target="_blank" rel="noopener">Audacity</a></b>, a free sound recorder and editor.</li>
+  <li><b>Record the line</b>, or drop in a sound file you already have. Try "Okay, let's go hunting."</li>
+  <li><b>Cut off the silence</b> before and after the words. Drag over it and press <kbd>Delete</kbd>.</li>
+  <li><b>Export it</b> from the <b>File</b> menu to your computer, with these settings: format <b>WAV (Microsoft)</b>, <b>Mono</b>, <b>44100 Hz</b>, encoding <b>Signed 16-bit PCM</b>.</li>
+  <li><b>Name it <code>191.wav</code></b> and put it in a folder called <code>voice</code> inside your pack: <code>mods\packs\My Pack\voice\191.wav</code>. Make the folder if it isn't there.</li>
+  <li><b>Start the game, press <kbd>F9</kbd></b>, set <b>Art pack</b> to your pack and choose <b>Restart the game to apply</b>. Start a hunt to hear it. The game picks between 190 and 191, so it may take a few tries.</li>
+</ol>
+<h3>Every line, and when you hear it</h3>
+<p>These are the words we used. Yours can say anything that fits the moment. Where a moment has several lines, the game picks one at random.</p>
+<div class="scroll"><table>
+  <tr><th colspan="2">At the start, before the hunt</th></tr>
+  <tr><td style="white-space:nowrap"><code>190.wav</code></td><td>All right, let's find some bucks.</td></tr>
+  <tr><td style="white-space:nowrap"><code>191.wav</code></td><td>Okay, let's go hunting.</td></tr>
+  <tr><th colspan="2">Nothing has happened for a while</th></tr>
+  <tr><td style="white-space:nowrap"><code>192.wav</code></td><td>Maybe I should try someplace else.</td></tr>
+  <tr><td style="white-space:nowrap"><code>193.wav</code></td><td>I'm getting cold. <i>(one place only)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>194.wav</code></td><td>Where are those bucks at?</td></tr>
+  <tr><td style="white-space:nowrap"><code>195.wav</code></td><td><i>A tired sigh.</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>196.wav</code></td><td>Maybe I'd have better luck someplace else.</td></tr>
+  <tr><td style="white-space:nowrap"><code>197.wav</code></td><td>No luck yet.</td></tr>
+  <tr><td style="white-space:nowrap"><code>198.wav</code></td><td>Hmm, it's pretty windy out here.</td></tr>
+  <tr><th colspan="2">You hit the deer in the wrong place and it runs</th></tr>
+  <tr><td style="white-space:nowrap"><code>199.wav</code></td><td>Nice shooting. I'd probably do better blindfolded.</td></tr>
+  <tr><td style="white-space:nowrap"><code>200.wav</code></td><td>Oh, man.</td></tr>
+  <tr><td style="white-space:nowrap"><code>205.wav</code></td><td>Did I get him?</td></tr>
+  <tr><th colspan="2">You hit the kill zone</th></tr>
+  <tr><td style="white-space:nowrap"><code>201.wav</code></td><td>Now that's a nice shot.</td></tr>
+  <tr><td style="white-space:nowrap"><code>202.wav</code></td><td>Finally got one.</td></tr>
+  <tr><td style="white-space:nowrap"><code>203.wav</code></td><td>Nailed him. That's a clean kill.</td></tr>
+  <tr><td style="white-space:nowrap"><code>204.wav</code></td><td>I think I got him.</td></tr>
+  <tr><th colspan="2">You click a buck in the binoculars</th></tr>
+  <tr><td style="white-space:nowrap"><code>206.wav</code></td><td>That's a nice looking buck. Looks like at least four points. <i>(up to 5 points)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>207.wav</code></td><td>That's gotta be at least a six pointer. <i>(6 or 7)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>208.wav</code></td><td>Nice. I'd say at least eight points on him. <i>(8 or 9)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>209.wav</code></td><td>Ten points. He's a keeper. <i>(10 or 11)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>210.wav</code></td><td>There's gotta be at least a dozen points or more on that monster. <i>(12 and more)</i></td></tr>
+  <tr><th colspan="2">You click a doe in the binoculars</th></tr>
+  <tr><td style="white-space:nowrap"><code>doe1.wav</code></td><td>That's just a doe.</td></tr>
+  <tr><td style="white-space:nowrap"><code>doe2.wav</code></td><td>No antlers on that one. Let her walk.</td></tr>
+  <tr><td style="white-space:nowrap"><code>doe3.wav</code></td><td>Nice doe. Where there's does, there's usually a buck close by.</td></tr>
+  <tr><th colspan="2">You shoot into the woods and may scare the deer</th></tr>
+  <tr><td style="white-space:nowrap"><code>211.wav</code></td><td>Oh, sure. That'll attract bucks.</td></tr>
+  <tr><td style="white-space:nowrap"><code>212.wav</code></td><td>Right, let's just scare them all off now.</td></tr>
+  <tr><td style="white-space:nowrap"><code>213.wav</code></td><td>Why don't I just spook all the bucks in the county?</td></tr>
+  <tr><th colspan="2">On the target range</th></tr>
+  <tr><td style="white-space:nowrap"><code>214.wav</code></td><td>Bull's-eye. <i>(bull's-eye)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>217.wav</code></td><td>Right in the kill zone. <i>(kill zone)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>220.wav</code></td><td>Hmm, not too bad. <i>(some other hit)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>215.wav</code></td><td>Ooh, missed that one bad. <i>(miss)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>216.wav</code></td><td>Come on, I can do better than that. <i>(miss)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>219.wav</code></td><td>Let's try that again. <i>(miss)</i></td></tr>
+  <tr><td style="white-space:nowrap"><code>218.wav</code></td><td>Shoot. Missed. <i>(the game never plays this one)</i></td></tr>
+  <tr><th colspan="2">A new trophy goes on the wall</th></tr>
+  <tr><td style="white-space:nowrap"><code>221.wav</code></td><td>Now that's a nice addition to my trophy wall.</td></tr>
+  <tr><td style="white-space:nowrap"><code>222.wav</code></td><td>There's a buck worth displaying.</td></tr>
+  <tr><td style="white-space:nowrap"><code>223.wav</code></td><td>Take a look at that beauty.</td></tr>
+  <tr><th colspan="2">The deer is too small for the trophy room</th></tr>
+  <tr><td style="white-space:nowrap"><code>241.wav</code></td><td>Hmm, looks like it's a little too small for the trophy room.</td></tr>
+</table></div>
+<h3>Lines for does</h3>
+<p>The 1997 game has no words for a doe. Without these files, the guide says "at least four points" about her. Add up to nine, from <code>doe1.wav</code> to <code>doe9.wav</code>. The game picks one at random and never plays the same one twice in a row.</p>
+<h3>Making a voice with AI</h3>
+<p>We used <a href="https://elevenlabs.io" target="_blank" rel="noopener">ElevenLabs</a>. Its Voice Design tool makes a new voice from a description, so it isn't one that people have heard elsewhere. This is ours:</p>
+<div class="p" data-t="The guide's voice, for Voice Design"><pre>A middle-aged American man, around 50, an experienced deer hunting guide from the rural Midwest. Natural baritone, pitch around 110 Hz, slightly dry and weathered but not gravelly. Speaks quietly and matter-of-factly to a hunting partner beside him in the woods, brisk and plain, with fairly flat intonation and quiet confidence. Everyday regional accent, not a cowboy drawl, not an announcer.</pre></div>
+<p>Then let the voice read your lines with the Eleven v4 model. The words in square brackets tell it how to speak.</p>
+<div class="p" data-t="Hushed hunting lines"><pre>[hushed, low voice, speaking softly under his breath so the deer won't hear] Okay, quiet now. [pause]
+[hushed, softly under his breath] <mark>Where are those bucks at?</mark> [pause]
+[hushed, softly under his breath] <mark>No luck yet.</mark> [pause]
+[hushed, softly under his breath] <mark>I think I got him.</mark></pre></div>
+<ul>
+  <li><b>Do about five lines at a time</b>, and put the hushed words before every one. In longer recordings, our guide slowly went back to talking out loud.</li>
+  <li><b>Start with a line you don't need</b>, like "Okay, quiet now." The first one sometimes gets an extra word.</li>
+  <li><b>Hushed doesn't mean quiet.</b> Ask for a hushed voice, then use <b>Loudness Normalization</b> in Audacity's <b>Effect</b> menu, with the same setting on every line, so you can still hear him over the wind.</li>
+  <li><b>The word "does" comes out wrong.</b> Write it as <code>/doʊz/</code> and it rhymes with "toes".</li>
+  <li><b>Cut the recording into one file for each line</b>, and export them as above.</li>
+</ul>
+<div class="box warn"><p><b>Before you share a voice</b></p><ul>
+  <li>Don't copy the voice of the 1997 guide, or of anyone who hasn't said yes. He was a real actor.</li>
+  <li>ElevenLabs' free plan is not for commercial use, and anything you publish with it must have "elevenlabs.io" or "11.ai" in its title. Recordings made during a paid month don't need that. Prices and rules change, so <a href="https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform" target="_blank" rel="noopener">check their page</a> first.</li>
+</ul></div>
+
 <h2 id="play">Play, check and share</h2>
 <ol class="steps">
   <li><b>Check it.</b> In the Pack Maker, click <b>Check my pack</b>. It finds pink edges, old art showing through, squashed pictures and wrong names, and can fix some of them.</li>
@@ -313,6 +401,7 @@
   <tr><td>A picture looks squashed</td><td>It has another shape than the old one</td><td>Put it through the Pack Maker, which keeps the shape.</td></tr>
   <tr><td>Wrong or strange letters</td><td>AIs can't spell well</td><td>Ask for no lettering, and use <b>Add words</b>.</td></tr>
   <tr><td>Nothing changed in the game</td><td>Another pack is chosen, or the game is still running</td><td>Press <kbd>F9</kbd>, check <b>Art pack</b>, then restart the game.</td></tr>
+  <tr><td>The old voice still plays</td><td>The file has another name, format or folder</td><td>Check that it is in <code>voice</code> in your pack, is named like <code>191.wav</code>, and was exported as Signed 16-bit PCM. The file <code>dh_ddraw.log</code> in the game folder says which ones were skipped.</td></tr>
   <tr><td>I made it worse</td><td></td><td>What was there before is in <code>backup-pack-maker</code> in your pack. Copy it back.</td></tr>
 </table></div>
 
@@ -327,6 +416,7 @@
   <tr><td><code>DEER\hd\WALKE01.png</code></td><td>The deer, one file for each pose.</td></tr>
   <tr><td><code>pictures\MAP1\150.png</code></td><td>The hunt view in Indiana. 10240 x 3200 is ideal. The target range's is <code>pictures\MAP4\129.png</code>.</td></tr>
   <tr><td><code>pictures\DEERHUNT\132.png</code></td><td>The main menu. The other screens are in the same folder.</td></tr>
+  <tr><td><code>voice\191.wav</code></td><td>A line for the hunting guide. <a href="#voice">All the names</a>.</td></tr>
 </table></div>
 <p>Everything else, for people who like details, is in <a href="https://github.com/i2ichardt/deer-hunter-rs/blob/master/docs/MODDING.md" target="_blank" rel="noopener">MODDING.md</a>.</p>
 <p><a class="btn go" href="pack-maker.html">Open the Pack Maker</a></p>
