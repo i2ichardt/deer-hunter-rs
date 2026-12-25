@@ -226,6 +226,7 @@ the original sound has in `DEERHUNT.EXE`. What each line says is in the voice se
 | `221` to `223` | a new trophy on the wall |
 | `241` | the deer is too small for the trophy room |
 | `doe1` to `doe9` | a click on a doe in the binoculars, picked at random (the original has none, so without them a doe gets the line for up to 5 points) |
+| `breath-in`, `breath-out` | Shift is pressed while aiming, to hold the breath; it is let go or runs out (the original has neither) |
 
 - Save them as 16-bit PCM, mono, at 44100 Hz or less. Other files are skipped, and
   `dh_ddraw.log` says why.

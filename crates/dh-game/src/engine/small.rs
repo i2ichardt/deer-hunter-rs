@@ -2562,6 +2562,13 @@ pub static VOICE_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::Ato
 /// sound bank only when VOICE_HOOK has a file for them.
 pub const DOE_LINE: u32 = 0x200;
 pub const DOE_LINES: u32 = 9;
+/// The guide's breath in and out for holding the breath, in the bank on the same terms.
+pub const BREATH_IN: u32 = 0x210;
+pub const BREATH_OUT: u32 = 0x211;
+/// Every sound id the original doesn't have.
+pub fn extra_sounds() -> impl Iterator<Item = u32> {
+    (DOE_LINE..DOE_LINE + DOE_LINES).chain([BREATH_IN, BREATH_OUT])
+}
 /// `fn(deer) -> u32`: the sound for a click on this deer in the binoculars, 0 for the
 /// original's choice by points.
 pub static DOE_LINE_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
@@ -6721,7 +6728,7 @@ pub unsafe extern "C" fn load_deer_art(app: *mut u8) {
 
 // --- batch 48 --------------------------------------------------------------------------
 
-/// When set, the mod's breath state, asked at each sway step: 0 breathing normally, 1
+/// When set, the mod's breath state, asked every tick while aiming: 0 breathing normally, 1
 /// holding the breath (steadier), 2 out of breath (shakier).
 pub static BREATH_HOOK: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
@@ -6763,6 +6770,8 @@ unsafe fn jiggle_with(this: *mut u8, pick: impl Fn() -> (u32, [i32; 4], [i32; 4]
     unsafe {
         let f30: unsafe extern "thiscall" fn(*mut u8) -> u32 = transmute(vfn(this, 0x30));
         f30(this);
+        // Mod: asked every tick, not only when the aim moves, so the breath is heard at once.
+        let breath = breath();
         let t = rd::<i32>(this, 0x14) - 1;
         wr(this, 0x14, t);
         if t > 0 {
@@ -6779,7 +6788,6 @@ unsafe fn jiggle_with(this: *mut u8, pick: impl Fn() -> (u32, [i32; 4], [i32; 4]
         let (period, calm, shaky) = pick();
         // Mod: holding the breath (Shift) keeps the sway's pace but makes it much smaller;
         // running out of breath makes it twice as fast for a while.
-        let breath = breath();
         let period = if breath == 2 { (period / 2).max(1) } else { period };
         wr(this, 0x14, period);
         let mut b = if shake { shaky } else { calm };
@@ -12049,7 +12057,7 @@ pub unsafe extern "thiscall" fn load_game_sounds(this: *mut u8) -> u32 {
             vdelete(old);
         }
         let mut ids = GAME_SOUNDS.to_vec();
-        ids.extend((DOE_LINE..DOE_LINE + DOE_LINES).filter(|id| voice_file(*id).is_some()));
+        ids.extend(extra_sounds().filter(|id| voice_file(*id).is_some()));
         let m = orig::cdecl1(0x0043_31a5, 0x3c) as *mut u8;
         let b = if m.is_null() { 0 } else { orig::thiscall0(0x0041_8cc0, m) };
         wr(this, 0x128, b);
