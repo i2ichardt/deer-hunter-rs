@@ -5,6 +5,7 @@
 //! lists what each one says). A line the pack doesn't have, or that can't be used, stays
 //! the game's. `doe1.wav` to `doe9.wav` are lines the game never had: with them, looking at
 //! a doe through the binoculars and clicking no longer gives a line about a buck's points.
+//! `breath-in.wav` and `breath-out.wav` are heard when the breath is held and let go (breath.rs).
 //!
 //! A pack can have several guides to choose from in the F9 menu, each in a folder of its
 //! own: `<pack>/voice/<Guide>/<ID>.wav`. The first is the one you get without choosing.
@@ -42,10 +43,20 @@ fn lines() -> &'static HashMap<u32, Vec<u8>> {
     })
 }
 
+/// Whether the pack's guide has this sound.
+pub fn has(id: u32) -> bool {
+    lines().contains_key(&id)
+}
+
 /// What the files' names are, by sound id.
 fn names() -> impl Iterator<Item = (u32, String)> {
     let guide = (0..0x100).filter(|id| is_guide(*id)).map(|id| (id, id.to_string()));
-    guide.chain((0..game::DOE_LINES).map(|n| (game::DOE_LINE + n, format!("doe{}", n + 1))))
+    let does = (0..game::DOE_LINES).map(|n| (game::DOE_LINE + n, format!("doe{}", n + 1)));
+    guide.chain(does).chain([(game::BREATH_IN, "breath-in".into()), (game::BREATH_OUT, "breath-out".into())])
+}
+
+fn is_doe_line(id: u32) -> bool {
+    (game::DOE_LINE..game::DOE_LINE + game::DOE_LINES).contains(&id)
 }
 
 /// The guide whose files are in `voice` itself, not in a folder with a name.
@@ -103,8 +114,10 @@ fn load(dir: &Path) -> HashMap<u32, Vec<u8>> {
             Err(e) => log::line(&format!("voice: {name}.wav not used: {e}")),
         }
     }
-    let does = v.keys().filter(|id| **id >= game::DOE_LINE).count();
-    log::line(&format!("voice: {} of the guide's lines and {does} for does from the pack", v.len() - does));
+    let count = |f: fn(u32) -> bool| v.keys().filter(|id| f(**id)).count();
+    let (guide, does) = (count(is_guide), count(is_doe_line));
+    let breath = v.len() - guide - does;
+    log::line(&format!("voice: {guide} of the guide's lines, {does} for does and {breath} breath sounds from the pack"));
     v
 }
 
@@ -176,7 +189,7 @@ unsafe fn doe_line(deer: *const u8) -> u32 {
         return 0;
     }
     static LAST: AtomicU32 = AtomicU32::new(0);
-    let mut ids: Vec<u32> = lines().keys().copied().filter(|id| *id >= game::DOE_LINE).collect();
+    let mut ids: Vec<u32> = lines().keys().copied().filter(|id| is_doe_line(*id)).collect();
     ids.sort_unstable();
     let last = LAST.load(Ordering::Relaxed);
     if ids.len() > 1 {
@@ -234,14 +247,14 @@ mod tests {
         let d = std::env::temp_dir().join(format!("dh-voice-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let w = wav(1, 1, 22050, 16, &[0; 8]);
-        for n in ["190.wav", "241.wav", "doe2.wav", "136.wav"] {
+        for n in ["190.wav", "241.wav", "doe2.wav", "breath-out.wav", "136.wav"] {
             std::fs::write(d.join(n), &w).unwrap();
         }
         std::fs::write(d.join("191.wav"), b"nothing").unwrap();
         let mut ids: Vec<u32> = load(&d).into_keys().collect();
         ids.sort();
         std::fs::remove_dir_all(&d).unwrap();
-        assert_eq!(ids, [190, 241, game::DOE_LINE + 1]);
+        assert_eq!(ids, [190, 241, game::DOE_LINE + 1, game::BREATH_OUT]);
     }
 
     #[test]
