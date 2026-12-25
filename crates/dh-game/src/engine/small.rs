@@ -2565,6 +2565,23 @@ pub const DOE_LINES: u32 = 9;
 /// The guide's breath in and out for holding the breath, in the bank on the same terms.
 pub const BREATH_IN: u32 = 0x210;
 pub const BREATH_OUT: u32 = 0x211;
+/// The game object, whose field_128 is the sound bank, from when its sounds are loaded.
+static SOUNDS_OF: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// Plays one of the mod's sounds from its start and stops sound `other`, on any screen
+/// (GAME is set only in the hunt, not at the target range).
+pub fn play_extra(id: u32, other: u32) {
+    let g = SOUNDS_OF.load(core::sync::atomic::Ordering::Relaxed) as *mut u8;
+    if g.is_null() {
+        return;
+    }
+    unsafe {
+        let bank: *mut u8 = rd(g, 0x128);
+        if !bank.is_null() {
+            sound_stop(bank, other);
+            child128_407df0(g, id);
+        }
+    }
+}
 /// Every sound id the original doesn't have.
 pub fn extra_sounds() -> impl Iterator<Item = u32> {
     (DOE_LINE..DOE_LINE + DOE_LINES).chain([BREATH_IN, BREATH_OUT])
@@ -12068,6 +12085,7 @@ pub unsafe extern "thiscall" fn load_game_sounds(this: *mut u8) -> u32 {
             return 0;
         }
         orig::thiscall1(0x0041_9190, rd(this, 0x128), 1);
+        SOUNDS_OF.store(this as usize, core::sync::atomic::Ordering::Relaxed);
     }
     1
 }

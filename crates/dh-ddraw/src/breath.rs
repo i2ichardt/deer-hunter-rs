@@ -100,19 +100,12 @@ impl Breath {
 
 /// Plays one of the two breaths, cutting off the other. Silent when the pack has none.
 fn play(id: u32) {
-    let g = game::GAME.load(std::sync::atomic::Ordering::Relaxed) as *mut u8;
-    if g.is_null() || !crate::voice::has(id) {
+    if !crate::voice::has(id) {
         return;
     }
-    log::line(if id == game::BREATH_IN { "breath: in" } else { "breath: out" });
-    unsafe {
-        // The game's sound bank; `child128_407df0` checks it the same way.
-        let bank = *(g.add(0x128) as *const *mut u8);
-        if !bank.is_null() {
-            game::sound_stop(bank, if id == game::BREATH_IN { game::BREATH_OUT } else { game::BREATH_IN });
-            game::child128_407df0(g, id);
-        }
-    }
+    let (name, other) = if id == game::BREATH_IN { ("in", game::BREATH_OUT) } else { ("out", game::BREATH_IN) };
+    log::line(&format!("breath: {name}"));
+    game::play_extra(id, other);
 }
 
 pub fn install() {
